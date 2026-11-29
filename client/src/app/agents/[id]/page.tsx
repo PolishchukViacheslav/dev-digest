@@ -11,10 +11,11 @@ import { AppShell } from "../../../components/app-shell";
 import { NotFoundState } from "@/components/NotFoundState/NotFoundState";
 import { AgentCard } from "../_components/AgentCard";
 import { AgentEditor } from "./_components/AgentEditor";
+import { TABS } from "./_components/AgentEditor/constants";
 import { useAgents, useAgent, useUpdateAgent } from "../../../lib/hooks/agents";
 import { ApiError } from "../../../lib/api";
 
-const VALID_TABS = ["config"];
+const VALID_TABS = TABS.map((tb) => tb.key);
 
 export default function AgentEditorPage() {
   const params = useParams<{ id: string }>();
@@ -27,7 +28,8 @@ export default function AgentEditorPage() {
   const { data: agent, isLoading, isError, error, refetch } = useAgent(id);
   const update = useUpdateAgent();
 
-  const tab = VALID_TABS.includes(search.get("tab") ?? "") ? search.get("tab")! : "config";
+  const requestedTab = search.get("tab") ?? "";
+  const tab = VALID_TABS.includes(requestedTab) ? requestedTab : "config";
   const setTab = (t: string) => {
     const sp = new URLSearchParams(search.toString());
     sp.set("tab", t);

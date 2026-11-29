@@ -5,6 +5,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Icon, Modal } from "@devdigest/ui";
+import { estimateTokens } from "@/lib/tokenEstimate";
 import { PROMPT_COPIED_MS } from "../../constants";
 import { s } from "../../styles";
 import { useCopyToClipboard } from "../../useCopyToClipboard";
@@ -45,6 +46,7 @@ export function PromptBlock({ label, text, color }: { label: string; text: strin
           <span style={s.promptDot(color)} />
           <span style={s.promptLabel}>{label}</span>
         </button>
+        <span style={s.promptHint}>{t("trace.prompt.tokens", { count: estimateTokens(text) })}</span>
         <span style={s.promptActions}>
           <button
             type="button"

@@ -96,7 +96,20 @@
     "title": "Skills",
     "enabledCount": "{linked} of {total} enabled",
     "filterPlaceholder": "Filter skills…",
-    "orderHint": "Order matters — earlier skills appear earlier in the assembled prompt. Toggle to attach."
+    "orderHint": "Order matters — earlier skills appear earlier in the assembled prompt. Toggle to attach.",
+    "filterLabel": "Filter skills",
+    "linkedHeading": "Linked — in prompt order",
+    "availableHeading": "Available",
+    "noneLinked": "No skills linked yet. Tick one below to add it to this agent’s prompt.",
+    "noSkills": "No skills in this workspace yet.",
+    "manageSkills": "Manage skills",
+    "noMatch": "No skills match “{q}”.",
+    "loadError": "Could not load skills.",
+    "reorderLabel": "Reorder {name}",
+    "reorderHint": "Drag the handle, or focus it and press the up and down arrow keys.",
+    "position": "#{position}",
+    "disabled": "disabled",
+    "disabledTitle": "Disabled in Skills: linked, but not added to the prompt until it is enabled."
   },
   "mount": {
     "body": "Mount point for {owner}. The Agent Editor shell + tab routing are wired by A2 — {owner} renders this tab."

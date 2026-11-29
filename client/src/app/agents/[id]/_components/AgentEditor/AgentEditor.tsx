@@ -1,12 +1,12 @@
-/* AgentEditor — basic agent config editor (model + system prompt). Later
-   milestones add Skills/Evals/Stats/CI tabs; the starter ships Config only.
-   Tab state still lives in ?tab= for forward-compatibility. */
+/* AgentEditor — agent editor tabs: Config (model + system prompt) and Skills (linked
+   skills, in prompt order). Later milestones add Evals/Stats/CI. Tab state lives in ?tab=. */
 "use client";
 
 import { useTranslations } from "next-intl";
 import { Tabs } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
 import { ConfigTab } from "./_components/ConfigTab";
+import { SkillsTab } from "./_components/SkillsTab/SkillsTab";
 import { TABS } from "./constants";
 import { s } from "./styles";
 
@@ -20,7 +20,8 @@ export function AgentEditor({ agent, tab, onTab }: { agent: Agent; tab: string; 
       </div>
       <div style={s.body}>
         {/* Keyed by agent: switching agents starts the form from that agent's values. */}
-        <ConfigTab key={agent.id} agent={agent} />
+        {tab === "config" && <ConfigTab key={agent.id} agent={agent} />}
+        {tab === "skills" && <SkillsTab agentId={agent.id} />}
       </div>
     </div>
   );
