@@ -66,7 +66,9 @@ describe("Create skill from conventions", () => {
 
     // whole accepted set first
     expect(await screen.findByDisplayValue("repo-conventions")).toBeInTheDocument();
-    expect((screen.getByRole("textbox", { name: /Skill body/ }) as HTMLTextAreaElement).value).toContain(A.rule);
+    expect((screen.getByRole("textbox", { name: /Skill body/ }) as HTMLTextAreaElement).value).toContain(
+      A.rule,
+    );
 
     // untick A → the draft is rebuilt from B only
     await userEvent.click(screen.getByRole("checkbox", { name: A.rule }));
@@ -79,7 +81,11 @@ describe("Create skill from conventions", () => {
     await userEvent.click(screen.getByRole("button", { name: /Create skill/ }));
     await waitFor(() =>
       expect(created).toEqual([
-        expect.objectContaining({ convention_ids: ["b2"], name: "repo-conventions-api-layer", enabled: false }),
+        expect.objectContaining({
+          convention_ids: ["b2"],
+          name: "repo-conventions-api-layer",
+          enabled: false,
+        }),
       ]),
     );
     expect(onClose).toHaveBeenCalled();

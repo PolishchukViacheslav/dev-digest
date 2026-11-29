@@ -1,18 +1,8 @@
-/* Conventions — /repos/:repoId/conventions. Extract house rules from the repo, decide each
-   candidate, and turn the accepted ones into a skill. */
-"use client";
+import { ConventionsScreen } from "./_components/ConventionsScreen";
 
-import { useParams } from "next/navigation";
-import { useTranslations } from "next-intl";
-import { AppShell } from "@/components/app-shell/AppShell";
-import { ConventionsView } from "./_components/ConventionsView/ConventionsView";
-
-export default function ConventionsPage() {
-  const t = useTranslations("conventions");
-  const { repoId } = useParams<{ repoId: string }>();
-  return (
-    <AppShell crumb={[{ label: t("page.crumbLab") }, { label: t("page.crumbConventions") }]}>
-      <ConventionsView repoId={repoId} />
-    </AppShell>
-  );
+/* Route: /repos/:repoId/conventions. Thin server entry: extract house rules from the repo,
+   decide each candidate, and turn the accepted ones into skills — all in the client screen. */
+export default async function ConventionsPage({ params }: { params: Promise<{ repoId: string }> }) {
+  const { repoId } = await params;
+  return <ConventionsScreen repoId={repoId} />;
 }

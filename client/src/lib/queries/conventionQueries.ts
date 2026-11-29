@@ -14,16 +14,23 @@ export const conventionQueries = {
     }),
 
   /**
-   * Draft from the accepted candidates — all of them, or the subset in `ids` (one skill per
-   * subset). Rebuilt each time the modal opens — never served stale.
+   * Draft from the accepted candidates: all of them (`ids` undefined) or the ticked subset, one
+   * skill per subset. An empty subset has nothing to draft, so the query stays idle. Rebuilt each
+   * time the modal opens — never served stale.
    */
-  skillDraft: (repoId: string, ids: string[] = []) =>
+  skillDraft: (repoId: string, ids?: string[]) =>
     queryOptions({
-      queryKey: [...conventionQueries.all(), "skill-draft", repoId, [...ids].sort().join(",")] as const,
+      queryKey: [
+        ...conventionQueries.all(),
+        "skill-draft",
+        repoId,
+        ids ? [...ids].sort().join(",") : "all",
+      ] as const,
       queryFn: () =>
         api.get<ConventionSkillDraft>(
-          `/repos/${repoId}/conventions/skill-draft${ids.length ? `?ids=${encodeURIComponent(ids.join(","))}` : ""}`,
+          `/repos/${repoId}/conventions/skill-draft${ids ? `?ids=${encodeURIComponent(ids.join(","))}` : ""}`,
         ),
+      enabled: ids === undefined || ids.length > 0,
       staleTime: 0,
       gcTime: 0,
     }),

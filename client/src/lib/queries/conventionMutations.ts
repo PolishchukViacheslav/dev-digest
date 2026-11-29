@@ -16,7 +16,7 @@ export const conventionMutations = {
   /** One extraction run; the response is the fresh list (plus scan stats). */
   extract: (repoId: string) =>
     mutationOptions({
-      mutationKey: ["conventions", "extract", repoId],
+      mutationKey: [...conventionQueries.all(), "extract", repoId] as const,
       mutationFn: () => api.post<ConventionList>(`/repos/${repoId}/conventions/extract`),
       onSuccess: (list, _vars, _onMutateResult, { client }) => {
         client.setQueryData(conventionQueries.list(repoId).queryKey, list);

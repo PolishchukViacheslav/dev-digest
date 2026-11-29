@@ -33,7 +33,12 @@ function mockApi(initial: ConventionList) {
         return jsonResponse({
           candidates: [candidate],
           last_scan_at: candidate.created_at,
-          scan: { sample_files: ["src/api/client.ts"], proposed: 3, dropped_no_evidence: 2, skipped_duplicates: 0 },
+          scan: {
+            sample_files: ["src/api/client.ts"],
+            proposed: 3,
+            dropped_no_evidence: 2,
+            skipped_duplicates: 0,
+          },
         } satisfies ConventionList);
       }
       if (path === `/conventions/${candidate.id}` && init?.method === "PATCH") {

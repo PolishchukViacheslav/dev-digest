@@ -28,14 +28,9 @@ export function CreateSkillModal({ repoId, repoName, onClose }: Props) {
   const accepted = (list?.candidates ?? []).filter((c) => c.status === "accepted");
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
   const selected = accepted.filter((c) => !excluded.has(c.id));
-  // The whole set needs no ids; a subset sends exactly the ticked ones.
-  const ids = excluded.size === 0 ? [] : selected.map((c) => c.id);
-  const {
-    data: draft,
-    isLoading,
-    isError,
-    error,
-  } = useGetConventionSkillDraft(repoId, ids, selected.length > 0);
+  // The whole set needs no ids (undefined); a subset sends exactly the ticked ones.
+  const ids = excluded.size === 0 ? undefined : selected.map((c) => c.id);
+  const { data: draft, isLoading, isError, error } = useGetConventionSkillDraft(repoId, ids);
 
   const toggle = (id: string, on: boolean) =>
     setExcluded((prev) => {
@@ -75,7 +70,13 @@ export function CreateSkillModal({ repoId, repoName, onClose }: Props) {
         )}
         {/* Keyed by the selection: a new subset starts from its own draft. */}
         {draft && selected.length > 0 && (
-          <DraftForm key={ids.join(",")} repoId={repoId} ids={ids} draft={draft} onClose={onClose} />
+          <DraftForm
+            key={ids?.join(",") ?? "all"}
+            repoId={repoId}
+            ids={ids}
+            draft={draft}
+            onClose={onClose}
+          />
         )}
       </div>
     </Modal>
@@ -90,7 +91,7 @@ function DraftForm({
   onClose,
 }: {
   repoId: string;
-  ids: string[];
+  ids: string[] | undefined;
   draft: ConventionSkillDraft;
   onClose: () => void;
 }) {
@@ -108,7 +109,7 @@ function DraftForm({
   const save = () =>
     create.mutate(
       {
-        ...(ids.length ? { convention_ids: ids } : {}),
+        ...(ids ? { convention_ids: ids } : {}),
         name: name.trim(),
         description: description.trim(),
         body,
