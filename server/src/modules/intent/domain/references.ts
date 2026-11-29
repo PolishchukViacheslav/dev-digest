@@ -38,6 +38,20 @@ const IMAGE_EXT_RE = /\.(png|jpe?g|gif|svg|webp)$/i;
 const IGNORED_HOST_RE =
   /^(img\.shields\.io|badgen\.net|(user-images|private-user-images|camo|avatars)\.githubusercontent\.com)$/i;
 
+// External (non-GitHub) links count as plan/spec/ticket references only when they look like a
+// document; anything else (marketing pages, the "Generated with Claude Code" attribution link,
+// demos…) is ignored instead of being fetched as a spec and capping confidence as low-context.
+const DOC_HOST_RE =
+  /(^|\.)(notion\.so|notion\.site|docs\.google\.com|atlassian\.net|linear\.app|gitbook\.io|readthedocs\.io|readthedocs\.org|coda\.io|raw\.githubusercontent\.com|gist\.github\.com|gist\.githubusercontent\.com)$/i;
+const DOC_PATH_SEGMENTS = new Set(['docs', 'doc', 'spec', 'specs', 'plan', 'plans', 'rfc', 'rfcs', 'adr', 'adrs', 'design', 'wiki', 'prd']);
+
+function isDocLikeUrl(url: URL): boolean {
+  if (DOC_HOST_RE.test(url.hostname)) return true;
+  const path = url.pathname.toLowerCase();
+  if (SPEC_EXTS.some((ext) => path.endsWith(ext))) return true;
+  return path.split('/').some((seg) => DOC_PATH_SEGMENTS.has(seg));
+}
+
 /** origin + pathname — no query string or fragment (they may carry tokens). */
 export function redactUrl(u: string): string {
   try {
@@ -102,6 +116,8 @@ function classifyUrl(raw: string, repo: RepoRef, selfNumber: number): ParsedRefe
   if ((host === 'github.com' || host === 'www.github.com') && url.pathname.startsWith('/user-attachments/')) {
     return null;
   }
+  const isGitHub = host === 'github.com' || host === 'www.github.com';
+  if (!isGitHub && !isDocLikeUrl(url)) return null; // not a plan/spec/ticket link
   if (url.protocol === 'http:') {
     return { kind: 'skipped', ref: redactUrl(trimmed), reason: 'only https URLs are fetched', target: 'spec' };
   }

@@ -90,8 +90,10 @@ export class IntentService implements IntentFacade {
     const gh = await this.deps.getGitHub().catch(() => null);
 
     let files: OutlineFile[] | null = null;
+    let rawDiffChars: number | undefined;
     const detail = gh ? await gh.getPullRequest(pull.repo, pull.number).catch(() => null) : null;
     if (detail) {
+      rawDiffChars = detail.files.reduce((n, f) => n + (f.patch?.length ?? 0), 0);
       const snapshot = { title: detail.title, body: detail.body ?? null, headSha: detail.head_sha };
       await this.deps.store.refreshPullSnapshot(prId, snapshot);
       pull = { ...pull, ...snapshot };
@@ -102,7 +104,7 @@ export class IntentService implements IntentFacade {
       files = await this.storedOutline(pull);
     }
 
-    const intent = await this.classifyAndSave(pull, files, gh, ctx, plog);
+    const intent = await this.classifyAndSave(pull, files, gh, ctx, plog, rawDiffChars);
     return { pr_id: pull.id, current_head_sha: pull.headSha, stale: false, record: intent };
   }
 
@@ -336,6 +338,7 @@ export class IntentService implements IntentFacade {
       outline: outline.text,
     });
     const totalChars = messages.reduce((n, m) => n + m.content.length, 0);
+    const inputTokens = sections.reduce((n, s) => n + s.estTokens, 0);
     plog.info(
       {
         event: 'llm.prompt',
@@ -344,7 +347,7 @@ export class IntentService implements IntentFacade {
         headSha: pull.headSha,
         sections,
         totalChars,
-        estTokens: sections.reduce((n, s) => n + s.estTokens, 0),
+        estTokens: inputTokens,
         ...(rawDiffChars !== undefined
           ? { diffBodyCharsExcluded: Math.max(0, rawDiffChars - outline.text.length) }
           : {}),
@@ -363,6 +366,11 @@ export class IntentService implements IntentFacade {
     );
 
     // 6. Classifier call.
+    // Live Log: how much the classifier reads vs. what sending the whole diff would cost.
+    ctx.log?.info(
+      `Intent input: ~${inputTokens} est. tokens` +
+        (rawDiffChars !== undefined ? ` (vs ~${Math.ceil(rawDiffChars / 4)} for the full diff — bodies are never sent)` : ''),
+    );
     ctx.log?.tool(`Calculating intent… (${provider}/${model})`);
     const started = Date.now();
     let res: StructuredResult<IntentClassification>;
