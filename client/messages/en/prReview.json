@@ -169,5 +169,8 @@
     "notFoundTitle": "Pull request #{number} not found",
     "notFoundBody": "This repository has no pull request with that number. It may not be synced yet: refresh the list to fetch new PRs from GitHub.",
     "backToList": "Back to pull requests"
+  },
+  "overview": {
+    "description": "Description"
   }
 }

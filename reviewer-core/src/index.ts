@@ -15,8 +15,12 @@
 export {
   assemblePrompt,
   wrapUntrusted,
+  estimateTokens,
+  renderIntentSection,
   type PromptParts,
   type AssembledPrompt,
+  type PromptIntent,
+  type PromptSectionStat,
 } from './prompt.js';
 
 // Citation grounding — the mandatory mechanical gate for diff findings.
@@ -44,7 +48,11 @@ export {
   type ReviewEvent,
   type ReviewStrategy,
   type ReviewMode,
+  type ReviewLogger,
 } from './review/run.js';
+
+// Intent scope gate (runs inside reviewPullRequest after grounding when an intent is set).
+export { applyScopeGate, type ScopeGateResult } from './review/scope.js';
 
 // Output: grounded Review → GitHubReviewPayload (body + inline comments + event).
 export {

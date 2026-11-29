@@ -33,7 +33,7 @@ describe("SettingsModels", () => {
     await waitFor(() => expect(queryClient.getQueryData(["settings"])).toBeDefined());
 
     // Onboarding Tour (default deepseek/…) → model-a; Conventions (default gpt-5.4) → model-b.
-    await user.click(screen.getByText("deepseek/deepseek-v4-flash"));
+    await user.click(screen.getAllByText("deepseek/deepseek-v4-flash")[0]!);
     await user.click(await screen.findByRole("button", { name: "vendor/model-a" }));
     await user.click(screen.getByText("gpt-5.4"));
     await user.click(await screen.findByRole("button", { name: "vendor/model-b" }));

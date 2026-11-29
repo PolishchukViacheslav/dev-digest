@@ -224,6 +224,8 @@ export interface GitClient {
   blame(repo: RepoRef, path: string): Promise<BlameLine[]>;
   log(repo: RepoRef, path?: string): Promise<GitCommit[]>;
   readFile(repo: RepoRef, path: string): Promise<string>;
+  /** File content at a commit (`git show <ref>:<path>`); throws when missing. */
+  readFileAt(repo: RepoRef, ref: string, path: string): Promise<string>;
   clonePathFor(repo: RepoRef): string;
 }
 
@@ -251,6 +253,28 @@ export interface CodeIndex {
   grep(repo: RepoRef, pattern: string): Promise<CodeMatch[]>;
   symbols(repo: RepoRef): Promise<CodeSymbol[]>;
   references(repo: RepoRef, symbol: string): Promise<CodeReference[]>;
+}
+
+// ---------- Web fetch (SSRF-guarded) ----------
+export type WebFetchFailure =
+  | 'invalid_url'
+  | 'blocked_scheme'
+  | 'blocked_port'
+  | 'blocked_address'
+  | 'dns_failed'
+  | 'timeout'
+  | 'too_many_redirects'
+  | 'http_status'
+  | 'unsupported_content_type'
+  | 'network_error';
+
+export type WebFetchResult =
+  | { ok: true; finalUrl: string; contentType: string; text: string; bytes: number; truncated: boolean }
+  | { ok: false; reason: WebFetchFailure; detail: string };
+
+export interface WebFetchClient {
+  /** GET a public https URL as text. Never throws for policy/network failures — returns ok:false. */
+  fetchText(url: string): Promise<WebFetchResult>;
 }
 
 // ---------- Auth (pluggable; MVP = LocalNoAuthProvider) ----------
