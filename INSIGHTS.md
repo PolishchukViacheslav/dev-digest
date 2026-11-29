@@ -6,9 +6,11 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 
 ## What Works
 <!-- Approaches and solutions proven to work in this module -->
+- 2026-11-29 — LLM reviewers cite wrong line numbers when they count lines in a raw unified diff (a real R6 finding landed 6 lines off) and sometimes return HTML-escaped quotes (`=&gt;` for `=>`) → give reviewers the diff annotated with new-file line numbers, and entity-decode quotes before grounding them against the file (.claude/skills/pr-self-review/scripts/lib.mjs:121, :253)
 
 ## What Doesn't Work
 <!-- Dead ends and antipatterns: what was tried, why it failed, what to do instead (highest value) -->
+- 2026-11-29 — relying on a headless `claude -p --json-schema` orchestrator to run a mandatory step: it launched the 4 reviewer agents, then skipped the verifier and returned the schema JSON noting "verifier did not run" → run every step a gate depends on as its own `claude -p --agent <name>` session from the shell script, and never let an unverified CRITICAL block (.claude/skills/pr-self-review/scripts/hook.sh:84)
 
 ## Codebase Patterns
 <!-- Non-obvious conventions, hidden dependencies between files, architecture decisions and their reason -->
@@ -17,6 +19,9 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 ## Tool & Library Notes
 <!-- Dependency/tool/env quirks and measured facts (timings, limits, sizes) -->
 - 2026-11-22 — a fresh `git worktree` typechecks without reinstalling if you symlink `server/`, `client/` and `reviewer-core/node_modules` from the main checkout. The `node_modules/` ignore pattern only matches directories, so the symlinks show up as untracked → stage explicit paths in a worktree, never `git add .` (.gitignore:1)
+- 2026-11-29 — `claude -p --agent <name> --json-schema …` returns no `structured_output` when the agent's frontmatter restricts `tools:`; the JSON comes back as a fenced block in `result` (Claude Code 2.1.326) → read `structured_output` first, then fall back to the JSON block in `result` (.claude/skills/pr-self-review/scripts/lib.mjs:379)
+- 2026-11-29 — with `server/node_modules` symlinked into a worktree (entry above), dependency-cruiser resolves npm imports to `../../../../server/node_modules/…`, so baseline entries for npm edges stop matching and `--ignore-known` reports legacy edges (drizzle-orm in pulls/routes.ts) as new errors. The onion PostToolUse hook also did not block a new R2 violation written under `.claude/worktrees/`, probably because its root resolves to the main checkout via `$CLAUDE_PROJECT_DIR` → trust depcruise baseline results only in the main checkout or with a real install (.claude/hooks/onion-arch-check.sh:10)
+- 2026-11-29 — measured: one headless pr-self-review run on a 3-file diff (Sonnet orchestrator and 4 reviewers, Opus verifier) took 80–144 s and $0.43–0.75; dependency-cruiser alone < 1 s → use these numbers for the pre-commit vs pre-push decision (move the LLM part to pre-push if the team median passes ~2 min) (.claude/skills/pr-self-review/scripts/hook.sh:84)
 
 ## Recurring Errors & Fixes
 <!-- Exact error → root cause → fix -->
@@ -24,6 +29,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 ## Session Notes
 <!-- One line per session that added entries: date — task — entries -->
 - 2026-11-22 — severity-testing reviewer fixture PR — 2 entries
+- 2026-11-29 — pr-self-review skill (gate, hook, agents) — 5 entries
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->

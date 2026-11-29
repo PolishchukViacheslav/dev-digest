@@ -1,0 +1,7 @@
+#!/bin/sh
+# Installed by scripts/install-hooks.sh (core.hooksPath=.githooks).
+# pr-self-review: architecture skills on staged client/src + server/src changes; one CRITICAL blocks the commit.
+# Bypass once (not recommended): git commit --no-verify · Report-only rollout: PR_SELF_REVIEW_MODE=warn
+hook="$(git rev-parse --show-toplevel)/.claude/skills/pr-self-review/scripts/hook.sh"
+[ -x "$hook" ] || exit 0
+exec "$hook" --staged

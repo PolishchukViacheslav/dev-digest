@@ -19,6 +19,7 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [security](security/SKILL.md) | Full-stack | OWASP Top 10:2025, auth, injection, uploads, secrets |
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
 | [engineering-insights](engineering-insights/SKILL.md) | Workflow | Capture substantial session findings into the module INSIGHTS.md |
+| [pr-self-review](pr-self-review/SKILL.md) | Workflow | Pre-PR gate: runs the architecture skills on changed client/server files; one verified CRITICAL blocks the commit (ours) |
 
 ## What Are Skills?
 

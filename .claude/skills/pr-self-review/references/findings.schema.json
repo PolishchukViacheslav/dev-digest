@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["findings"],
+  "properties": {
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["skill", "rule", "severity", "file", "line", "quote", "problem", "fix", "verified"],
+        "properties": {
+          "skill": {
+            "type": "string",
+            "enum": ["react-frontend-architecture", "react-best-practices", "next-best-practices", "onion-architecture"]
+          },
+          "rule": { "type": "string", "description": "Rule ID from references/severity-map.md, e.g. R2, NXT-1, RBP-keys, NEXT-rsc-boundaries" },
+          "severity": { "type": "string", "enum": ["CRITICAL", "WARNING", "SUGGESTION"] },
+          "file": { "type": "string", "description": "Repo-relative path, e.g. client/src/app/agents/page.tsx" },
+          "line": { "type": "integer", "description": "1-based line in the new version of the file" },
+          "quote": { "type": "string", "description": "Exact text of that line, trimmed" },
+          "problem": { "type": "string" },
+          "fix": { "type": "string" },
+          "verified": { "type": "boolean", "description": "true only when pr-review-verifier confirmed this CRITICAL" },
+          "verifierNote": { "type": "string" }
+        }
+      }
+    }
+  }
+}
