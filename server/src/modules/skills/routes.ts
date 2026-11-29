@@ -6,6 +6,7 @@ import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
 import { createSkillsService } from './wiring.js';
+import { IMPORT_BODY_LIMIT } from './constants.js';
 
 /** `/skills/:id/restore` — id is a uuid, version a positive integer. */
 const RestoreBody = z.object({
@@ -59,7 +60,7 @@ export default async function skillsRoutes(appBase: FastifyInstance) {
 
   // POST /skills/import must be registered BEFORE /skills/:id to avoid
   // "import" being treated as a uuid param.
-  app.post('/skills/import', { schema: { body: ImportBody } }, async (req) => {
+  app.post('/skills/import', { schema: { body: ImportBody }, bodyLimit: IMPORT_BODY_LIMIT }, async (req) => {
     await getContext(app.container, req);
     return service.importPreview(req.body.filename, req.body.content_base64);
   });
