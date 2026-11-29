@@ -40,7 +40,8 @@
       },
       "showOnly": "Show only {label} findings",
       "clear": "Click again to show all findings"
-    }
+    },
+    "shortcutsLabel": "Findings. Keyboard: j and k move between findings, a accepts, d dismisses."
   },
   "runReview": {
     "runAll": "Run all enabled agents",
@@ -59,7 +60,13 @@
     "cancelled": "cancelled",
     "running": "running",
     "findings": "{count} finding(s)",
-    "blockers": " · {count} blockers"
+    "blockers": " · {count} blockers",
+    "announce": {
+      "running": "{count, plural, one {Review running (# agent)} other {Review running (# agents)}}",
+      "finished": "{count, plural, one {Review finished: # finding} other {Review finished: # findings}}",
+      "cancelled": "Review cancelled",
+      "failed": "Review failed"
+    }
   },
   "smartDiff": {
     "coreLabel": "Core",
@@ -93,10 +100,12 @@
     "refresh": "Refresh",
     "refreshing": "Refreshing…",
     "filterPlaceholder": "Filter pull requests…",
+    "filterLabel": "Filter pull requests by title or number",
     "sort": {
       "newest": "Sort: Newest",
       "oldest": "Sort: Oldest"
     },
+    "sortLabel": "Sort order",
     "columns": {
       "pullRequest": "Pull request",
       "author": "Author",
@@ -112,7 +121,8 @@
       "header": "{count, plural, one {# finding} other {# findings}} in the latest review",
       "goToFinding": "Open this PR’s findings",
       "loading": "Loading findings…",
-      "error": "Couldn’t load findings."
+      "error": "Couldn’t load findings.",
+      "empty": "No findings in the latest review."
     },
     "filesCount": "{count} files",
     "errorTitle": "Couldn’t load pull requests",
@@ -128,5 +138,12 @@
     "showFindings": "show this run’s findings",
     "findingsHeader": "{count} findings in this run",
     "goToFinding": "Jump to this run’s findings in Review runs below"
+  },
+  "detail": {
+    "loadErrorTitle": "Couldn’t load this pull request",
+    "loadErrorBody": "PR #{number} could not be loaded.",
+    "notFoundTitle": "Pull request #{number} not found",
+    "notFoundBody": "This repository has no pull request with that number. It may not be synced yet: refresh the list to fetch new PRs from GitHub.",
+    "backToList": "Back to pull requests"
   }
 }

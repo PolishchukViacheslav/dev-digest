@@ -2,7 +2,6 @@
    request_changes / approve / comment + summary + finding/blocker counts + score. */
 "use client";
 
-import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, Badge, CircularScore } from "@devdigest/ui";
 import type { Verdict } from "@devdigest/shared";

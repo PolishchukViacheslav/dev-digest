@@ -1,0 +1,93 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "root": ".." },
+  "files": {
+    "includes": ["src/**", "*.ts", "*.mts", "*.mjs", "!src/vendor/shared", "!**/*.css"]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 110
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "jsxQuoteStyle": "double",
+      "semicolons": "always",
+      "trailingCommas": "all"
+    }
+  },
+  "assist": { "enabled": true, "actions": { "source": { "organizeImports": "off" } } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        "useImportType": "error",
+        "noNonNullAssertion": "warn",
+        "useFilenamingConvention": {
+          "level": "warn",
+          "options": { "filenameCases": ["PascalCase", "camelCase"], "requireAscii": true }
+        },
+        "useComponentExportOnlyModules": "warn",
+        "noProcessEnv": "warn"
+      },
+      "performance": {
+        "noBarrelFile": "warn",
+        "noReExportAll": "warn"
+      },
+      "suspicious": {
+        "noImportCycles": "error",
+        "noArrayIndexKey": "warn"
+      },
+      "correctness": {
+        "useExhaustiveDependencies": "warn",
+        "noNestedComponentDefinitions": "error"
+      },
+      "a11y": {
+        "noStaticElementInteractions": "warn",
+        "useKeyWithClickEvents": "warn",
+        "useButtonType": "warn",
+        "useSemanticElements": "warn",
+        "noLabelWithoutControl": "warn",
+        "useFocusableInteractive": "warn",
+        "noSvgWithoutTitle": "warn"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/components/**", "src/lib/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@/app/**", "**/app/**"],
+                    "message": "Shared code (src/components, src/lib) must not import from src/app (react-frontend-architecture STR-1). Promote the code instead."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/app/**/not-found.tsx", "src/app/**/global-error.tsx", "src/app/**/*.test.tsx", "src/**/*.test.ts"],
+      "linter": { "rules": { "style": { "useFilenamingConvention": "off" } } }
+    },
+    {
+      "includes": ["src/app/**/page.tsx", "src/app/**/layout.tsx", "src/app/**/loading.tsx", "src/app/**/error.tsx", "src/app/**/not-found.tsx", "src/app/**/global-error.tsx", "*.config.*", "*.mjs", "*.mts"],
+      "linter": { "rules": { "style": { "useComponentExportOnlyModules": "off" } } }
+    },
+    {
+      "includes": ["next.config.mjs", "src/lib/env.ts", "src/i18n/**"],
+      "linter": { "rules": { "style": { "noProcessEnv": "off" } } }
+    }
+  ]
+}

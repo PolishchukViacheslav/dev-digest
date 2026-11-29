@@ -183,6 +183,16 @@ export class ReviewRunExecutor {
 
       const task = taskLine(pull) + rankNote;
 
+      // Skills linked to this agent, in the agent's order; globally disabled ones
+      // are skipped. Each body gets a heading so the model (and the trace's
+      // "Skills" block) can tell them apart; assemblePrompt joins them under
+      // "## Skills / rules".
+      const linkedSkills = await this.container.agentsRepo.linkedSkills(agent.id);
+      const skillBlocks = linkedSkills
+        .filter((l) => l.skill.enabled)
+        .map((l) => `### Skill: ${l.skill.name} (${l.skill.type})\n${l.skill.body.trim()}`);
+      if (skillBlocks.length) runLog.info(`skills: ${skillBlocks.length} enabled skill(s) attached`);
+
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
@@ -204,6 +214,7 @@ export class ReviewRunExecutor {
         // truncates it. Omitted when the PR has no body.
         ...(pull.body ? { prDescription: pull.body } : {}),
         task,
+        ...(skillBlocks.length ? { skills: skillBlocks } : {}),
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
         checkCancelled: () => {

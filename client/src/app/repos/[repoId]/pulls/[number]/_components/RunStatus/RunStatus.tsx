@@ -18,12 +18,20 @@ export function RunStatus({
 }) {
   const t = useTranslations("prReview");
   const { events, running } = useRunEvents(runIds);
-  const wasRunning = React.useRef(false);
 
+  // "The stream ended" is an event: call onDone once per running → stopped edge. The
+  // parent passes a new onDone on every render, so it must not be an effect dependency
+  // (it used to re-fire the refetches on each parent render after the stream ended).
+  const wasRunning = React.useRef(false);
+  const fireDone = React.useEffectEvent(() => onDone?.());
   React.useEffect(() => {
-    if (running) wasRunning.current = true;
-    if (!running && wasRunning.current) onDone?.();
-  }, [running, onDone]);
+    if (running) {
+      wasRunning.current = true;
+    } else if (wasRunning.current) {
+      wasRunning.current = false;
+      fireDone();
+    }
+  }, [running]);
 
   if (runIds.length === 0) return null;
 

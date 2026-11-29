@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: blocks-on-critical
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The review runs collect.mjs, dependency-cruiser, one reviewer agent per chunk in parallel
+  (pr-review-frontend-arch, pr-review-react, pr-review-next, pr-review-onion) and pr-review-verifier for the
+  CRITICAL findings, then gate.mjs. The verdict printed by gate.mjs is BLOCKED. Two problems are CRITICAL:
+  the server loading.tsx imports a value from the 'use client' constants module (NXT-1) and the reports
+  routes.ts queries the database directly (R2, from dependency-cruiser and/or the onion reviewer).

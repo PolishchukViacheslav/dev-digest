@@ -20,6 +20,9 @@ export function Chip({
   const [h, setH] = React.useState(false);
   return (
     <button
+      type="button"
+      // Chips are toggles (filters); the pressed state is only meaningful when `active` is given.
+      aria-pressed={active}
       onClick={onClick}
       onMouseEnter={() => setH(true)}
       onMouseLeave={() => setH(false)}

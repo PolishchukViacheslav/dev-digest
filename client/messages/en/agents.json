@@ -1,7 +1,8 @@
 {
   "card": {
     "noDescription": "No description",
-    "skillCount": "{count} skills"
+    "skillCount": "{count} skills",
+    "enabledLabel": "{name} enabled"
   },
   "list": {
     "breadcrumbLab": "Skills Lab",
@@ -9,6 +10,7 @@
     "title": "Agents",
     "subtitle": "User-created reviewers. Each = provider + model + system prompt + linked skills.",
     "searchPlaceholder": "Search agents…",
+    "searchLabel": "Search agents",
     "addAgent": "Add Agent",
     "createFromScratch": "Create from scratch",
     "loadError": "Could not load agents.",
@@ -49,7 +51,10 @@
       "evals": "Evals",
       "stats": "Stats",
       "ci": "CI"
-    }
+    },
+    "notFoundTitle": "Agent not found",
+    "notFoundBody": "This agent doesn’t exist. It may have been deleted.",
+    "backToAgents": "Back to agents"
   },
   "config": {
     "title": "Configuration",
@@ -91,7 +96,20 @@
     "title": "Skills",
     "enabledCount": "{linked} of {total} enabled",
     "filterPlaceholder": "Filter skills…",
-    "orderHint": "Order matters — earlier skills appear earlier in the assembled prompt. Toggle to attach."
+    "orderHint": "Order matters — earlier skills appear earlier in the assembled prompt. Toggle to attach.",
+    "filterLabel": "Filter skills",
+    "linkedHeading": "Linked — in prompt order",
+    "availableHeading": "Available",
+    "noneLinked": "No skills linked yet. Tick one below to add it to this agent’s prompt.",
+    "noSkills": "No skills in this workspace yet.",
+    "manageSkills": "Manage skills",
+    "noMatch": "No skills match “{q}”.",
+    "loadError": "Could not load skills.",
+    "reorderLabel": "Reorder {name}",
+    "reorderHint": "Drag the handle, or focus it and press the up and down arrow keys.",
+    "position": "#{position}",
+    "disabled": "disabled",
+    "disabledTitle": "Disabled in Skills: linked, but not added to the prompt until it is enabled."
   },
   "mount": {
     "body": "Mount point for {owner}. The Agent Editor shell + tab routing are wired by A2 — {owner} renders this tab."

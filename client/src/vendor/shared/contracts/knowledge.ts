@@ -140,18 +140,120 @@ export const CommunitySkill = z.object({
 });
 export type CommunitySkill = z.infer<typeof CommunitySkill>;
 
+export const SkillVersion = z.object({
+  skill_id: z.string(),
+  version: z.number().int(),
+  body: z.string(),
+  message: z.string().nullable().optional(),
+  created_at: z.string(),
+});
+export type SkillVersion = z.infer<typeof SkillVersion>;
+
+export const SkillStats = z.object({
+  used_by_count: z.number().int(),
+  agents: z.array(z.object({ id: z.string(), name: z.string() })),
+  version_count: z.number().int(),
+  findings_by_category: z.record(z.string(), z.number()),
+  findings_last_30d: z.number().int(),
+});
+export type SkillStats = z.infer<typeof SkillStats>;
+
+export const SkillImportPreview = z.object({
+  name: z.string(),
+  description: z.string(),
+  type: SkillType,
+  source: SkillSource,
+  body: z.string(),
+  ignored_files: z.array(z.string()),
+});
+export type SkillImportPreview = z.infer<typeof SkillImportPreview>;
+
+/** A skill name is a slug: it names the skill file and its prompt heading. */
+export const SkillSlug = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, digits and dashes');
+
 // ---- Conventions ----
+/** Review state of an extracted convention: only `accepted` ones go into a skill. */
+export const ConventionStatus = z.enum(['pending', 'accepted', 'rejected']);
+export type ConventionStatus = z.infer<typeof ConventionStatus>;
+
 export const ConventionCandidate = z.object({
   id: z.string(),
   rule: z.string(),
   evidence_path: z.string(),
   evidence_snippet: z.string(),
   confidence: z.number().min(0).max(1),
+  /** Kept for older readers; always equals `status === 'accepted'`. */
   accepted: z.boolean(),
+  status: ConventionStatus,
+  /** Short area label from the model ("error handling", "api layer"…). */
+  category: z.string().nullable(),
+  /** 1-based line range of `evidence_snippet` in `evidence_path`, located by code (not by the model). */
+  evidence_start_line: z.number().int().nullable(),
+  evidence_end_line: z.number().int().nullable(),
+  created_at: z.string(),
 });
 export type ConventionCandidate = z.infer<typeof ConventionCandidate>;
 
+/** What one extraction run did — returned by the extract endpoint only. */
+export const ConventionScanStats = z.object({
+  /** Files the code picked and sent to the model (configs first, then ranked samples). */
+  sample_files: z.array(z.string()),
+  /** Candidates the model proposed. */
+  proposed: z.number().int(),
+  /** Dropped by code: file missing or snippet not found in it. */
+  dropped_no_evidence: z.number().int(),
+  /** Dropped by code: same rule already accepted/rejected on an earlier scan. */
+  skipped_duplicates: z.number().int(),
+});
+export type ConventionScanStats = z.infer<typeof ConventionScanStats>;
+
+export const ConventionList = z.object({
+  candidates: z.array(ConventionCandidate),
+  /** When the newest candidate was stored; null = extraction never ran for this repo. */
+  last_scan_at: z.string().nullable(),
+  scan: ConventionScanStats.optional(),
+});
+export type ConventionList = z.infer<typeof ConventionList>;
+
+/** Edit one candidate: decide it, reword it, or both. */
+export const ConventionPatch = z
+  .object({
+    status: ConventionStatus.optional(),
+    rule: z.string().trim().min(1).max(1000).optional(),
+  })
+  .refine((p) => p.status !== undefined || p.rule !== undefined, {
+    message: 'Provide status or rule',
+  });
+export type ConventionPatch = z.infer<typeof ConventionPatch>;
+
+/** Pre-filled skill built from the accepted candidates; the user edits it before saving. */
+export const ConventionSkillDraft = z.object({
+  name: z.string(),
+  description: z.string(),
+  body: z.string(),
+  convention_ids: z.array(z.string()),
+});
+export type ConventionSkillDraft = z.infer<typeof ConventionSkillDraft>;
+
+/** Save the (edited) draft as a skill. Type and source are fixed by the server: convention / extracted. */
+export const ConventionSkillInput = z.object({
+  /** Accepted candidates this skill is built from; omitted = all accepted (one skill per subset → several skills). */
+  convention_ids: z.array(z.string().uuid()).min(1).optional(),
+  name: SkillSlug,
+  description: z.string().trim().min(1).max(500),
+  body: z.string().trim().min(1).max(50_000),
+  enabled: z.boolean().default(false),
+});
+export type ConventionSkillInput = z.infer<typeof ConventionSkillInput>;
+
 // ---- Agents ----
+// 'openrouter' routes through the OpenAI-compatible API (OpenAIProvider with a
+// custom baseURL) — used by the CI runner for cheap models (DeepSeek/GLM/MiniMax).
 export const Provider = z.enum(['openai', 'anthropic', 'openrouter']);
 export type Provider = z.infer<typeof Provider>;
 
@@ -162,8 +264,12 @@ export type Provider = z.infer<typeof Provider>;
 export const ReviewStrategy = z.enum(['single-pass', 'map-reduce', 'auto']);
 export type ReviewStrategy = z.infer<typeof ReviewStrategy>;
 
-// CI gate policy — when a CI review should BLOCK (REQUEST_CHANGES + fail the
-// check) vs just comment. Deterministic from severities; acted on ONLY in CI.
+// CI gate policy — when a review should BLOCK (REQUEST_CHANGES + fail the check)
+// vs just comment. Deterministic from finding severities, NOT the model's verdict:
+//  - never:    never block, always comment (advisory only)
+//  - critical: block iff >=1 CRITICAL finding (default)
+//  - warning:  block iff >=1 WARNING or CRITICAL finding
+//  - any:      block iff >=1 finding of any severity
 export const CiFailOn = z.enum(['never', 'critical', 'warning', 'any']);
 export type CiFailOn = z.infer<typeof CiFailOn>;
 
@@ -191,3 +297,28 @@ export const AgentSkillLink = z.object({
   order: z.number().int(),
 });
 export type AgentSkillLink = z.infer<typeof AgentSkillLink>;
+
+// The immutable config snapshot captured in `agent_versions` whenever an agent's
+// config changes (everything but `enabled`). Mirrors the shape written by the
+// agents repository — provider/model/prompt/output_schema/strategy/gate/repo_intel
+// plus the ordered skill ids linked at snapshot time. Used for reproducibility
+// (eval replays a past version) and for surfacing an agent's edit history.
+export const AgentVersionConfig = z.object({
+  provider: Provider,
+  model: z.string(),
+  system_prompt: z.string(),
+  output_schema: z.unknown().nullish(),
+  strategy: ReviewStrategy,
+  ci_fail_on: CiFailOn,
+  repo_intel: z.boolean(),
+  skills: z.array(z.string()),
+});
+export type AgentVersionConfig = z.infer<typeof AgentVersionConfig>;
+
+export const AgentVersion = z.object({
+  agent_id: z.string(),
+  version: z.number().int(),
+  config: AgentVersionConfig,
+  created_at: z.string(),
+});
+export type AgentVersion = z.infer<typeof AgentVersion>;

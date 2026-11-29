@@ -30,12 +30,21 @@ function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): Commen
   return out;
 }
 
+/** Stable React key for a parsed line, unique within one file: add lines carry
+ *  newNo, del lines oldNo, context lines both, and hunk headers differ by range. A
+ *  CodeLine holds hover state and an unsent comment draft, so an index key would move
+ *  the draft to another line when the patch changes. */
+function lineKeyOf(ln: Line): string {
+  return ln.kind === "hunk" ? `hunk:${ln.text}` : `${ln.kind}:${ln.oldNo ?? ""}:${ln.newNo ?? ""}`;
+}
+
 export function FileCard({ file, commenting }: { file: PrFile; commenting?: DiffCommentApi }) {
   const t = useTranslations("shell");
   const [open, setOpen] = React.useState(
     (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
   );
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
+  const bodyId = React.useId();
 
   // Group this file's comments into threads, then split into ones we can anchor
   // to a rendered line vs. "outdated" (GitHub dropped the line / it's not here).
@@ -54,9 +63,15 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
 
   return (
     <div style={s.fileCard}>
-      <div onClick={() => setOpen((o) => !o)} style={s.fileHeader}>
-        <Icon.ChevronRight size={13} style={chevronFor(open)} />
-        <Icon.FileText size={14} style={s.fileIcon} />
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={() => setOpen((o) => !o)}
+        style={s.fileHeader}
+      >
+        <Icon.ChevronRight aria-hidden="true" size={13} style={chevronFor(open)} />
+        <Icon.FileText aria-hidden="true" size={14} style={s.fileIcon} />
         <span className="mono" style={s.filePath}>
           {file.path}
         </span>
@@ -68,19 +83,19 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
           <span
             style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, color: "var(--text-muted)" }}
           >
-            <Icon.MessageSquare size={12} />
+            <Icon.MessageSquare aria-hidden="true" size={12} />
             {commentCount}
           </span>
         )}
-      </div>
+      </button>
       {open && (
-        <div style={s.fileBody}>
+        <div id={bodyId} style={s.fileBody}>
           {lines.length === 0 ? (
             <div style={s.noDiff}>{t("diffViewer.noDiffText")}</div>
           ) : (
-            lines.map((ln, i) => (
+            lines.map((ln) => (
               <CodeLine
-                key={i}
+                key={lineKeyOf(ln)}
                 ln={ln}
                 path={file.path}
                 threads={threadsForLine(ln, matched)}
@@ -88,7 +103,7 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
               />
             ))
           )}
-          {commenting && commenting.showComments && <OutdatedComments threads={outdated} />}
+          {commenting?.showComments && <OutdatedComments threads={outdated} />}
         </div>
       )}
     </div>

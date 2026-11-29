@@ -11,6 +11,7 @@ import type { ReviewRecord, Verdict } from "@devdigest/shared";
 import { FindingsPanel } from "../FindingsPanel";
 import { VerdictBanner } from "../VerdictBanner";
 import { useDeleteReview } from "../../../../../../../lib/hooks/reviews";
+import { s } from "./styles";
 
 const VERDICT_COLOR: Record<string, string> = {
   request_changes: "var(--crit)",
@@ -43,6 +44,7 @@ export function ReviewRunAccordion({
   targetNonce?: number;
 }) {
   const [open, setOpen] = React.useState(defaultOpen);
+  const bodyId = React.useId();
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   React.useEffect(() => {
     if (review.run_id && review.run_id === targetRunId) {
@@ -69,46 +71,41 @@ export function ReviewRunAccordion({
         scrollMarginTop: 16,
       }}
     >
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => setOpen((o) => !o)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") setOpen((o) => !o);
-        }}
-        style={{
-          width: "100%",
-          display: "flex",
-          alignItems: "center",
-          gap: 12,
-          padding: "13px 16px",
-          cursor: "pointer",
-          color: "var(--text-primary)",
-        }}
-      >
-        <Icon.Cpu size={15} style={{ color: "var(--text-muted)" }} />
-        <span style={{ fontWeight: 600, fontSize: 14 }}>{review.agent_name ?? "Agent"}</span>
-        {review.verdict && (
-          <Badge color={verdictColor} bg="transparent">
-            {review.verdict.replace("_", " ")}
-          </Badge>
-        )}
-        <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
-          {findings.length} finding{findings.length === 1 ? "" : "s"}
-          {blockers > 0 ? ` · ${blockers} blocker${blockers === 1 ? "" : "s"}` : ""}
-        </span>
-        <span style={{ flex: 1 }} />
+      {/* The summary button is stretched over the header row (.dd-stretch), so a click anywhere
+          on it toggles the run; the delete button sits above it, next to (not inside) the toggle. */}
+      <div style={s.header}>
+        <button
+          type="button"
+          className="dd-stretch"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => setOpen((o) => !o)}
+          style={s.toggle}
+        >
+          <Icon.Cpu aria-hidden="true" size={15} style={s.mutedIcon} />
+          <span style={s.agentName}>{review.agent_name ?? "Agent"}</span>
+          {review.verdict && (
+            <Badge color={verdictColor} bg="transparent">
+              {review.verdict.replace("_", " ")}
+            </Badge>
+          )}
+          <span style={s.counts}>
+            {findings.length} finding{findings.length === 1 ? "" : "s"}
+            {blockers > 0 ? ` · ${blockers} blocker${blockers === 1 ? "" : "s"}` : ""}
+          </span>
+        </button>
+        <span style={s.spacer} />
         {review.score != null && (
           <Badge mono color="var(--text-secondary)">
             {review.score}
           </Badge>
         )}
-        <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
+        <span className="mono" style={s.when}>
           {formatWhen(review.created_at)}
         </span>
         <button
-          onClick={(e) => {
-            e.stopPropagation();
+          type="button"
+          onClick={() => {
             if (window.confirm(`Delete this "${review.agent_name ?? "agent"}" review run and its findings?`)) {
               del.mutate(review.id);
             }
@@ -116,25 +113,15 @@ export function ReviewRunAccordion({
           disabled={del.isPending}
           title="Delete this review run"
           aria-label="Delete this review run"
-          style={{
-            background: "none",
-            border: "none",
-            cursor: del.isPending ? "not-allowed" : "pointer",
-            color: "var(--text-muted)",
-            display: "inline-flex",
-            padding: 4,
-          }}
+          style={s.deleteBtn(del.isPending)}
         >
-          <Icon.Trash size={14} style={del.isPending ? { animation: "ddspin 1s linear infinite" } : undefined} />
+          <Icon.Trash size={14} style={del.isPending ? s.spin : undefined} />
         </button>
-        <Icon.ChevronDown
-          size={16}
-          style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform .15s", color: "var(--text-muted)" }}
-        />
+        <Icon.ChevronDown aria-hidden="true" size={16} style={s.chevron(open)} />
       </div>
 
       {open && (
-        <div style={{ padding: "0 16px 16px" }}>
+        <div id={bodyId} style={{ padding: "0 16px 16px" }}>
           {review.verdict && (
             <div style={{ marginBottom: 16 }}>
               <VerdictBanner

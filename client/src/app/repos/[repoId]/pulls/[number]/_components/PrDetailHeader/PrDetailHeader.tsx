@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useCallback } from "react";
-import { Icon, Avatar, Badge, Button, Tabs } from "@devdigest/ui";
+import { useCallback } from "react";
+import { Icon, Avatar, Badge, Button, ButtonLink, Tabs } from "@devdigest/ui";
 import { RunReviewDropdown } from "../RunReviewDropdown";
 import { s } from "./styles";
 import type { PrDetail } from "@/lib/types";
@@ -78,17 +78,23 @@ export function PrDetailHeader({
           </div>
         </div>
         <div style={s.actions}>
-          <Button
-            kind="ghost"
-            size="sm"
-            icon="ExternalLink"
-            disabled={!githubUrl}
-            onClick={() =>
-              githubUrl && window.open(githubUrl, "_blank", "noopener,noreferrer")
-            }
-          >
-            View on GitHub
-          </Button>
+          {githubUrl ? (
+            <ButtonLink
+              href={githubUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              kind="ghost"
+              size="sm"
+              icon="ExternalLink"
+            >
+              View on GitHub
+            </ButtonLink>
+          ) : (
+            // The repo's owner/name isn't loaded yet, so there is no URL to link to.
+            <Button kind="ghost" size="sm" icon="ExternalLink" disabled>
+              View on GitHub
+            </Button>
+          )}
           {prId && (
             <RunReviewDropdown
               prId={prId}

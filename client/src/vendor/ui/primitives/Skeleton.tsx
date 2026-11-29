@@ -1,4 +1,4 @@
-import React from "react";
+import type React from "react";
 
 /** Skeleton loading bar (uses .skeleton from styles.css). */
 export function Skeleton({

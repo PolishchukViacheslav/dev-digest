@@ -2,7 +2,6 @@
    current diff (the anchored line is gone). */
 "use client";
 
-import React from "react";
 import { useTranslations } from "next-intl";
 import { type CommentThread, cs } from "../comments";
 import { CommentCard } from "../CommentCard";

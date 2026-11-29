@@ -1,5 +1,4 @@
-// Type-only on purpose: a runtime import of @devdigest/shared breaks Next's webpack (500 on every page).
-import type { Severity } from "@devdigest/shared";
+import type { PrStatus, Severity } from "@devdigest/shared";
 import type { PrMeta } from "../../../../lib/types";
 
 /** Constants for the PR list page (/repos/:repoId/pulls). */
@@ -9,14 +8,14 @@ import type { PrMeta } from "../../../../lib/types";
  * carry a derived review status (needs_review / reviewed / stale); merged/closed
  * keep their GitHub merge state.
  */
-export const STATUS_META: Record<string, { c: string; labelKey: string }> = {
+export const STATUS_META = {
   needs_review: { c: "var(--warn)", labelKey: "needs_review" },
   reviewed: { c: "var(--ok)", labelKey: "reviewed" },
   stale: { c: "var(--stale)", labelKey: "stale" },
   open: { c: "var(--warn)", labelKey: "open" },
   merged: { c: "var(--ok)", labelKey: "merged" },
   closed: { c: "var(--stale)", labelKey: "closed" },
-};
+} as const satisfies Record<PrStatus, { c: string; labelKey: string }>;
 
 /** Size bucket → colour token. */
 export const SIZE_COLOR: Record<string, string> = {

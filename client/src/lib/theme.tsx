@@ -1,6 +1,8 @@
 /* theme.tsx — dark/light theming via data-theme on <html>. */
 "use client";
 
+import { THEME_STORAGE_KEY } from "./themeScript";
+
 import React from "react";
 
 type Theme = "dark" | "light";
@@ -23,7 +25,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setTheme(t);
     document.documentElement.setAttribute("data-theme", t);
     try {
-      localStorage.setItem("dd-theme", t);
+      localStorage.setItem(THEME_STORAGE_KEY, t);
     } catch {
       /* ignore */
     }
@@ -40,5 +42,3 @@ export function useTheme() {
   return React.useContext(ThemeCtx);
 }
 
-/** Inline script string injected in <head> to set data-theme before paint. */
-export const themeNoFlashScript = `(function(){try{var t=localStorage.getItem('dd-theme')||'dark';document.documentElement.setAttribute('data-theme',t);document.documentElement.setAttribute('data-density','regular');}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();`;

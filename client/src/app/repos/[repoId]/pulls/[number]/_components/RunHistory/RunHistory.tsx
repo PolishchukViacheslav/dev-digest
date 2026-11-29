@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import type React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, Icon, CircularScore, type IconName } from "@devdigest/ui";
 import type { RunSummary, PrCommit, FindingRecord } from "@devdigest/shared";
@@ -60,6 +60,17 @@ const iconBtnStyle: React.CSSProperties = {
   color: "var(--text-muted)",
   cursor: "pointer",
   flexShrink: 0,
+};
+
+const deleteBtnStyle: React.CSSProperties = {
+  display: "inline-flex",
+  padding: 3,
+  borderRadius: 5,
+  border: "none",
+  background: "none",
+  color: "var(--text-muted)",
+  flexShrink: 0,
+  cursor: "pointer",
 };
 
 // Commits are markers, not actions — lighter (dashed, transparent) so they read
@@ -230,15 +241,15 @@ export function RunHistory({
               <Icon.FileText size={13} />
             </button>
             {onDelete && r.status !== "running" && (
-              <span
-                role="button"
+              <button
+                type="button"
                 aria-label={t("timeline.deleteRun")}
                 title={t("timeline.deleteRun")}
                 onClick={() => onDelete(r.run_id)}
-                style={{ display: "inline-flex", padding: 3, borderRadius: 5, color: "var(--text-muted)", flexShrink: 0, cursor: "pointer" }}
+                style={deleteBtnStyle}
               >
                 <Icon.Trash size={13} />
-              </span>
+              </button>
             )}
           </div>
         );

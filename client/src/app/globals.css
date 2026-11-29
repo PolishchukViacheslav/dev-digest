@@ -22,3 +22,15 @@
     transform: translateY(0);
   }
 }
+
+/* PR list row (PRRow): the row highlights on hover and its title takes the accent colour.
+   The title link is stretched over the row (.dd-stretch in vendor/ui/styles.css). */
+.dd-pr-row:hover {
+  background: var(--bg-surface);
+}
+.dd-pr-row-title {
+  color: var(--text-primary);
+}
+.dd-pr-row:hover .dd-pr-row-title {
+  color: var(--accent-text);
+}

@@ -9,17 +9,21 @@
     "menu": {
       "fromFile": "Import from file",
       "fromUrl": "Import from URL",
-      "community": "Search community skills…"
+      "community": "Search community skills…",
+      "create": "Create from scratch"
     },
     "empty": {
       "title": "No skills yet",
-      "body": "Import a skill from a file, a URL, or the community catalog.",
+      "body": "Create one from scratch or import a .md / .zip file with Add Skill.",
       "cta": "Import from file"
     },
     "selectPrompt": {
       "title": "Select a skill",
       "body": "Pick a skill on the left to preview its body."
-    }
+    },
+    "subtitle": "Reusable markdown rules. Link a skill to an agent and it is added to that agent's review prompt.",
+    "searchLabel": "Search skills",
+    "noMatch": "No skills match “{q}”."
   },
   "detail": {
     "crumbSkill": "Skill",
@@ -27,7 +31,73 @@
     "loadError": "Could not load this skill.",
     "notFound": {
       "title": "Skill not found",
-      "body": "It may have been deleted."
+      "body": "It may have been deleted.",
+      "back": "Back to skills"
+    },
+    "loadErrorTitle": "Couldn’t load this skill",
+    "disabled": "disabled",
+    "version": "v{version}",
+    "editor": {
+      "tabs": {
+        "config": "Config",
+        "preview": "Preview",
+        "versions": "Versions",
+        "stats": "Stats"
+      },
+      "config": {
+        "title": "Configuration",
+        "enabled": "Enabled",
+        "enabledHint": "Only enabled skills are added to the prompts of the agents they are linked to.",
+        "name": "Name",
+        "namePlaceholder": "pr-quality-rubric",
+        "nameHint": "A slug: lowercase letters, digits and dashes. It names the skill in the prompt.",
+        "nameInvalid": "Use lowercase letters, digits and dashes (up to 64 characters).",
+        "description": "Description",
+        "descriptionHint": "Write as a directive — what this skill instructs the agent to do.",
+        "type": "Type",
+        "body": "Skill body",
+        "bodyHint": "Markdown. Saving a changed body creates a new immutable version.",
+        "bodyRequired": "The body can’t be empty.",
+        "unsaved": "unsaved",
+        "tokens": "~{count} tokens",
+        "versionMessage": "Version message (optional)",
+        "versionMessagePlaceholder": "What changed in this version?",
+        "save": "Save",
+        "saving": "Saving…",
+        "saved": "Saved (v{version})",
+        "savedToast": "Skill saved (v{version})",
+        "cancel": "Cancel"
+      },
+      "preview": {
+        "caption": "Rendered as the reviewing agent receives it",
+        "empty": "This skill has no body yet."
+      },
+      "versions": {
+        "title": "Version history",
+        "subtitle": "{count, plural, one {# version} other {# versions}}",
+        "current": "Current",
+        "diff": "Diff",
+        "hideDiff": "Hide diff",
+        "diffLabel": "Changes in v{version} compared with v{previous}",
+        "restore": "Restore",
+        "restoreConfirm": "Restore v{version}? This creates a new version with the old body.",
+        "restoredToast": "Restored v{version} as v{newVersion}",
+        "noMessage": "No message",
+        "noneYet": "No version history yet.",
+        "loadError": "Could not load the version history.",
+        "reproducibilityNote": "Every save snapshots the body so eval runs stay reproducible."
+      },
+      "stats": {
+        "usedBy": "Used by",
+        "usedByUnit": "agents",
+        "versions": "Versions",
+        "findings30d": "Findings (30d)",
+        "agentsUsing": "Agents using this skill",
+        "findingsByCategory": "Findings by category",
+        "noAgents": "No agents linked yet.",
+        "noFindings": "No findings in the last 30 days.",
+        "loadError": "Could not load stats for this skill."
+      }
     }
   },
   "drawer": {
@@ -97,5 +167,42 @@
     "bodyLabel": "Skill body (Markdown)",
     "bodyHint": "Saving a changed body creates a new immutable version.",
     "version": "v{version}"
+  },
+  "card": {
+    "noDescription": "No description",
+    "enabledLabel": "{name} enabled",
+    "delete": "Delete skill {name}",
+    "deleteConfirm": "Delete skill “{name}”? This cannot be undone. Agents that use it lose it."
+  },
+  "create": {
+    "title": "New skill",
+    "subtitle": "A skill is a block of markdown rules that linked agents add to their review prompt.",
+    "name": "Name",
+    "namePlaceholder": "pr-quality-rubric",
+    "description": "Description",
+    "descriptionPlaceholder": "What this skill tells the agent to check",
+    "type": "Type",
+    "body": "Skill body (Markdown)",
+    "bodyPlaceholder": "# Rule\nDescribe the rule…",
+    "cancel": "Cancel",
+    "create": "Create skill",
+    "creating": "Creating…"
+  },
+  "import": {
+    "title": "Import skill from file",
+    "subtitle": "Upload a .md file, or a .zip that contains one. You review it before it is saved.",
+    "fileLabel": "File (.md or .zip)",
+    "reading": "Reading file…",
+    "name": "Name",
+    "nameHint": "Taken from the file. Lowercase letters, digits and dashes.",
+    "type": "Type",
+    "description": "Description",
+    "bodyPreview": "Body preview",
+    "ignoredFiles": "Ignored files (never executed)",
+    "disabledNotice": "The skill is saved disabled. Vet its body before you enable it.",
+    "cancel": "Cancel",
+    "save": "Save skill",
+    "saving": "Saving…",
+    "savedToast": "Imported “{name}”. It stays disabled until you enable it."
   }
 }

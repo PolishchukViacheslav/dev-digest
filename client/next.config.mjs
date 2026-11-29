@@ -32,6 +32,16 @@ const csp = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // `@devdigest/shared` is TS source that imports its own files with NodeNext-style `.js` specifiers
+  // (`./contracts/findings.js`). tsc and Vite map those to `.ts`; webpack needs extensionAlias, or any
+  // value import from the package fails with "Module not found" (500 on the importing route).
+  webpack(config) {
+    config.resolve.extensionAlias = {
+      ...config.resolve.extensionAlias,
+      ".js": [".ts", ".tsx", ".js"],
+    };
+    return config;
+  },
   env: {
     NEXT_PUBLIC_API_BASE: API_BASE,
   },

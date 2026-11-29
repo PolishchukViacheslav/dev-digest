@@ -3,17 +3,18 @@ import { GRID } from "./constants";
 
 /** Co-located styles for the PR list page (extracted from inline styles). */
 export const s = {
-  row: (hover: boolean): CSSProperties => ({
+  /** Hover background comes from the .dd-pr-row class (globals.css); the title link covers the row
+   *  from here (position: relative). */
+  row: {
+    position: "relative",
     display: "grid",
     gridTemplateColumns: GRID,
     alignItems: "center",
     gap: 14,
     padding: "12px 20px",
     borderBottom: "1px solid var(--border)",
-    cursor: "pointer",
-    background: hover ? "var(--bg-surface)" : "transparent",
     transition: "background .1s",
-  }),
+  } satisfies CSSProperties,
   rowTitleCell: {
     minWidth: 0,
     display: "flex",
@@ -22,14 +23,15 @@ export const s = {
   } satisfies CSSProperties,
   rowIcon: (color: string): CSSProperties => ({ color, flexShrink: 0 }),
   rowTitleWrap: { minWidth: 0 } satisfies CSSProperties,
-  rowTitle: (hover: boolean): CSSProperties => ({
+  /** Text colour (and its hover colour) comes from the .dd-pr-row-title class (globals.css). */
+  rowTitle: {
+    display: "block",
     fontSize: 14,
     fontWeight: 550,
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
-    color: hover ? "var(--accent-text)" : "var(--text-primary)",
-  }),
+  } satisfies CSSProperties,
   rowNumber: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   authorCell: {
     display: "flex",
