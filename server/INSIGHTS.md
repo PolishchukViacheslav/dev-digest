@@ -19,6 +19,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 
 ## Tool & Library Notes
 <!-- Dependency/tool/env quirks and measured facts (timings, limits, sizes) -->
+- 2026-11-29 — dependency-cruiser 17 (already a server dep) resolves our `.js`→`.ts` imports and the `@devdigest/shared` alias from `tsConfig` alone, but with `tsPreCompilationDeps: true` npm packages resolve to their typings (`node_modules/drizzle-orm/index.d.ts`) → match packages in rules as `(^|/)node_modules/<pkg>/`, never the bare name; measured: whole `src` 0.5 s, one file with `--max-depth 1` 0.3 s (server/.dependency-cruiser.cjs:29)
 
 ## Recurring Errors & Fixes
 <!-- Exact error → root cause → fix -->
@@ -27,6 +28,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 <!-- One line per session that added entries: date — task — entries -->
 
 - 2026-11-22 — run cost badge (M1) — 3 entries
+- 2026-11-29 — onion-architecture skill + dependency-cruiser guard — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
