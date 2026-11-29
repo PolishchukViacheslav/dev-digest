@@ -1,5 +1,5 @@
-import type { FindingRecord, PrFile, ReviewRecord } from "@devdigest/shared";
-import { ROLE_ORDER, RULES, type SmartDiffRole } from "./constants";
+import type { FindingRecord, PrFile, ReviewRecord, SmartDiff, SmartDiffRole } from "@devdigest/shared";
+import { ROLE_ORDER, RULES } from "./constants";
 
 /** Pure: path → role. First matching rule in RULES wins; everything else is core. */
 export function classifyFile(path: string): SmartDiffRole {
@@ -14,18 +14,45 @@ export interface SmartGroup {
   files: PrFile[];
 }
 
-/** Files grouped in the fixed role order; GitHub order is kept inside a group. */
-export function groupFiles(files: PrFile[]): SmartGroup[] {
-  const byRole = new Map<SmartDiffRole, PrFile[]>(ROLE_ORDER.map((r) => [r, []]));
-  for (const f of files) byRole.get(classifyFile(f.path))?.push(f);
-  return ROLE_ORDER.map((role) => ({ role, files: byRole.get(role) ?? [] }));
+function bucket(
+  files: PrFile[],
+  order: readonly SmartDiffRole[],
+  roleOf: (path: string) => SmartDiffRole,
+): SmartGroup[] {
+  const byRole = new Map<SmartDiffRole, PrFile[]>(order.map((r) => [r, []]));
+  for (const f of files) byRole.get(roleOf(f.path))?.push(f);
+  return order.map((role) => ({ role, files: byRole.get(role) ?? [] }));
 }
 
-/** Findings of the latest review of each agent, keyed by file path. */
+/** Files grouped in the fixed role order by the local classifier; GitHub order is kept inside a group. */
+export function groupFiles(files: PrFile[]): SmartGroup[] {
+  return bucket(files, ROLE_ORDER, classifyFile);
+}
+
+/**
+ * Groups from the server's smart diff: its group order and its role per path. The
+ * files and their order come from `files` (the PR detail, GitHub order), so a stale
+ * response never drops a file: a path it doesn't know is classified locally.
+ * Without a response (loading or failed) the local classifier groups everything.
+ */
+export function groupFilesBySmartDiff(files: PrFile[], smartDiff: SmartDiff | undefined): SmartGroup[] {
+  if (!smartDiff) return groupFiles(files);
+  const roleByPath = new Map<string, SmartDiffRole>();
+  for (const g of smartDiff.groups) for (const f of g.files) roleByPath.set(f.path, g.role);
+  const order = [...new Set<SmartDiffRole>([...smartDiff.groups.map((g) => g.role), ...ROLE_ORDER])];
+  return bucket(files, order, (path) => roleByPath.get(path) ?? classifyFile(path));
+}
+
+/**
+ * Findings of the latest review of each agent, keyed by file path. Same rule as the
+ * server (`server/src/modules/smart-diff/domain.ts`): only `kind === "review"` rows count,
+ * and reviews without an agent (`agent_id` null) share one bucket.
+ */
 export function findingsByFile(reviews: ReviewRecord[] | undefined): Map<string, FindingRecord[]> {
-  const latest = new Map<string, ReviewRecord>();
+  const latest = new Map<string | null, ReviewRecord>();
   for (const r of reviews ?? []) {
-    const key = r.agent_id ?? r.agent_name ?? "none";
+    if (r.kind !== "review") continue;
+    const key = r.agent_id;
     const prev = latest.get(key);
     if (!prev || r.created_at > prev.created_at) latest.set(key, r);
   }

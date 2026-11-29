@@ -2,7 +2,9 @@ import { describe, it, expect, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PrFile } from "@/lib/types";
+import type { FindingRecord, Severity } from "@devdigest/shared";
 import type { DiffCommentApi } from "../comments";
+import type { DiffFindingsApi } from "../findings";
 import { renderWithProviders } from "@/test/utils";
 import { DiffViewer } from "./DiffViewer";
 
@@ -69,5 +71,62 @@ describe("DiffViewer — keyboard", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.getAllByRole("button", { name: "Add a comment on this line" })[0]).toHaveFocus();
+  });
+});
+
+describe("DiffViewer — finding line marks", () => {
+  const finding = (id: string, severity: Severity, start_line: number): FindingRecord => ({
+    id,
+    severity,
+    category: "bug",
+    title: `${severity} finding`,
+    file: "src/a.ts",
+    start_line,
+    end_line: start_line,
+    rationale: "why",
+    confidence: 0.9,
+    review_id: "r1",
+    accepted_at: null,
+    dismissed_at: null,
+  });
+  const labels: Record<Severity, string> = { CRITICAL: "blocker", WARNING: "warning", SUGGESTION: "suggestion" };
+  const api = (findings: FindingRecord[], show = true): DiffFindingsApi => ({
+    byFile: new Map([["src/a.ts", findings]]),
+    show,
+    render: (f) => <div>card: {f.title}</div>,
+    severityLabel: (sev) => labels[sev],
+  });
+  // Line 1 = context, line 2 = the added line.
+  const rowOf = (text: string) => screen.getByText(text).parentElement as HTMLElement;
+
+  it("a cited line gets a severity stripe and the worst severity's label; other lines stay plain", () => {
+    renderWithProviders(
+      <DiffViewer
+        files={[file("src/a.ts", "const a = 1;")]}
+        findings={api([finding("f1", "SUGGESTION", 2), finding("f2", "CRITICAL", 2)])}
+      />,
+    );
+    const cited = rowOf("const a = 1;");
+    expect(cited).toHaveTextContent("blocker");
+    expect(cited.style.boxShadow).toBe("inset 3px 0 0 var(--crit)");
+    expect(screen.queryByText("suggestion")).toBeNull();
+
+    const plain = rowOf("src/a.ts context");
+    expect(plain.style.boxShadow).toBe("");
+    expect(screen.getAllByText(/^card:/)).toHaveLength(2);
+  });
+
+  it("hiding findings hides the cards but keeps the line mark", () => {
+    renderWithProviders(
+      <DiffViewer files={[file("src/a.ts", "const a = 1;")]} findings={api([finding("f1", "WARNING", 2)], false)} />,
+    );
+    expect(rowOf("const a = 1;")).toHaveTextContent("warning");
+    expect(screen.queryByText(/^card:/)).toBeNull();
+  });
+
+  it("without a findings api the diff renders no marks", () => {
+    renderWithProviders(<DiffViewer files={[file("src/a.ts", "const a = 1;")]} />);
+    expect(rowOf("const a = 1;").style.boxShadow).toBe("");
+    expect(rowOf("const a = 1;")).not.toHaveTextContent(/blocker|warning|suggestion/);
   });
 });

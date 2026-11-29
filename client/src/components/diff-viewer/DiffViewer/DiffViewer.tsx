@@ -8,7 +8,8 @@ import { useTranslations } from "next-intl";
 import type { PrFile } from "@/lib/types";
 import type { DiffCommentApi } from "../comments";
 import { s } from "../styles";
-import { FileCard, type DiffFindingsApi } from "../FileCard/FileCard";
+import { FileCard } from "../FileCard/FileCard";
+import type { DiffFindingsApi } from "../findings";
 
 export function DiffViewer({
   files,

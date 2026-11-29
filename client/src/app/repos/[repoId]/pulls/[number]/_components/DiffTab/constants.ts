@@ -1,20 +1,28 @@
-/** Smart Diff — role order and classification rules (first matching rule wins). */
-
-export type SmartDiffRole = "core" | "tests" | "wiring" | "docs" | "boilerplate";
+/** Smart Diff — role order and classification rules (first matching rule wins).
+ *  The server (`server/src/modules/smart-diff/constants.ts`) owns the same rules and
+ *  is the source of the grouping; this copy groups the files while that loads or if it
+ *  fails. Change both together — the table tests use the same cases. */
+import type { SmartDiffRole } from "@devdigest/shared";
 
 /** Display order of the groups on the Files changed tab. */
-export const ROLE_ORDER: SmartDiffRole[] = ["core", "tests", "wiring", "docs", "boilerplate"];
+export const ROLE_ORDER = [
+  "core",
+  "tests",
+  "wiring",
+  "docs",
+  "boilerplate",
+] as const satisfies readonly SmartDiffRole[];
 
 /** Groups collapsed on open (unless one of their files has a finding). */
 export const COLLAPSED_BY_DEFAULT: ReadonlySet<SmartDiffRole> = new Set(["docs", "boilerplate"]);
 
-export const ROLE_COLOR: Record<SmartDiffRole, string> = {
+export const ROLE_COLOR = {
   core: "var(--accent)",
   tests: "var(--success, #3fb950)",
   wiring: "var(--warning, #d29922)",
   docs: "var(--info, #58a6ff)",
   boilerplate: "var(--text-muted)",
-};
+} satisfies Record<SmartDiffRole, string>;
 
 interface Rule {
   role: SmartDiffRole;

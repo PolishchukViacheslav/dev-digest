@@ -3,20 +3,22 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { SectionLabel, Button, Icon } from "@devdigest/ui";
-import { DiffViewer, type DiffCommentApi, type DiffFindingsApi } from "@/components/diff-viewer";
+import { DiffViewer, type DiffCommentApi } from "@/components/diff-viewer";
+import type { DiffFindingsApi } from "@/components/diff-viewer/findings";
 import {
   usePrComments,
   useCreatePrComment,
   usePrReviews,
   useFindingAction,
 } from "@/lib/hooks/reviews";
-import type { PrFile } from "@devdigest/shared";
+import { useGetSmartDiff } from "@/lib/hooks/useGetSmartDiff";
+import type { PrFile, Severity, SmartDiffRole } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard";
-import { COLLAPSED_BY_DEFAULT, ROLE_COLOR, type SmartDiffRole } from "./constants";
-import { findingsByFile, groupFiles } from "./helpers";
+import { COLLAPSED_BY_DEFAULT, ROLE_COLOR } from "./constants";
+import { findingsByFile, groupFilesBySmartDiff } from "./helpers";
 
 interface DiffTabProps {
-  prId: string | null;
+  prId: string;
   filesCount: number;
   files: PrFile[];
   /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
@@ -31,46 +33,69 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
   const create = useCreatePrComment(prId);
   // Same cached query as the Agent runs tab — no extra request, no model call.
   const { data: reviews } = usePrReviews(prId);
+  // Group membership and order come from the server; until it answers (or if it fails)
+  // the same rules run locally, so the tab never blanks.
+  const { data: smartDiff } = useGetSmartDiff(prId);
   const action = useFindingAction();
-  // Comments start hidden so the diff is clean by default — toggle to reveal.
-  const [showComments, setShowComments] = React.useState(false);
-  const [showFindings, setShowFindings] = React.useState(true);
+  // One toggle for GitHub comment threads AND finding cards. Until the user picks, it
+  // follows the data: shown when the PR has findings, hidden (clean diff) otherwise.
+  const [annotationsOverride, setAnnotationsOverride] = React.useState<boolean | null>(null);
   const [order, setOrder] = React.useState<Order>("smart");
   const [groupOpen, setGroupOpen] = React.useState<Partial<Record<SmartDiffRole, boolean>>>({});
 
   const commentCount = comments?.length ?? 0;
   const byFile = React.useMemo(() => findingsByFile(reviews), [reviews]);
-  const groups = React.useMemo(() => groupFiles(files), [files]);
+  const hasFindings = byFile.size > 0;
+  const showAnnotations = annotationsOverride ?? hasFindings;
+  const groups = React.useMemo(() => groupFilesBySmartDiff(files, smartDiff), [files, smartDiff]);
   const reviewed = (reviews?.length ?? 0) > 0;
   const additions = files.reduce((n, f) => n + (f.additions ?? 0), 0);
   const deletions = files.reduce((n, f) => n + (f.deletions ?? 0), 0);
 
   const commenting: DiffCommentApi = {
     comments: comments ?? [],
-    canComment: !!canComment && !!prId,
-    showComments,
+    canComment: !!canComment,
+    showComments: showAnnotations,
     posting: create.isPending,
     // A failure is reported once, by the global mutation error toast; the rejection
     // reaches InlineComposer, which keeps the draft open.
     onSubmit: async (input) => {
       const res = await create.mutateAsync(input);
-      setShowComments(true); // a just-posted comment shouldn't stay hidden
+      setAnnotationsOverride(true); // a just-posted comment shouldn't stay hidden
       return res;
     },
   };
 
+  const lineLabel: Record<Severity, string> = {
+    CRITICAL: t("smartDiff.lineLabel.CRITICAL"),
+    WARNING: t("smartDiff.lineLabel.WARNING"),
+    SUGGESTION: t("smartDiff.lineLabel.SUGGESTION"),
+  };
   const findings: DiffFindingsApi = {
     byFile,
-    show: showFindings,
+    show: showAnnotations,
     render: (f) => (
       <FindingCard
         f={f}
         defaultExpanded
         pending={action.isPending}
-        onAction={(act) => action.mutate({ findingId: f.id, action: act, prId: prId ?? undefined })}
+        onAction={(act) => action.mutate({ findingId: f.id, action: act, prId })}
       />
     ),
+    severityLabel: (severity) => lineLabel[severity],
   };
+
+  // Name what the toggle actually hides on this PR.
+  let annotationsLabel: string;
+  if (hasFindings && commentCount > 0) {
+    annotationsLabel = showAnnotations ? t("smartDiff.hideAnnotations") : t("smartDiff.showAnnotations");
+  } else if (hasFindings) {
+    annotationsLabel = showAnnotations ? t("smartDiff.hideFindings") : t("smartDiff.showFindings");
+  } else {
+    annotationsLabel = showAnnotations
+      ? t("smartDiff.hideComments", { count: commentCount })
+      : t("smartDiff.showComments", { count: commentCount });
+  }
 
   const label: Record<SmartDiffRole, string> = {
     core: t("smartDiff.coreLabel"),
@@ -112,28 +137,16 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
       <SectionLabel
         icon="Code"
         right={
-          <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
-            {byFile.size > 0 && (
-              <Button
-                kind="ghost"
-                size="sm"
-                icon={showFindings ? "EyeOff" : "Eye"}
-                onClick={() => setShowFindings((v) => !v)}
-              >
-                {showFindings ? t("smartDiff.hideFindings") : t("smartDiff.showFindings")}
-              </Button>
-            )}
-            {commentCount > 0 && (
-              <Button
-                kind="ghost"
-                size="sm"
-                icon={showComments ? "EyeOff" : "Eye"}
-                onClick={() => setShowComments((v) => !v)}
-              >
-                {showComments ? "Hide comments" : "Show comments"} ({commentCount})
-              </Button>
-            )}
-          </span>
+          (hasFindings || commentCount > 0) && (
+            <Button
+              kind="ghost"
+              size="sm"
+              icon={showAnnotations ? "EyeOff" : "Eye"}
+              onClick={() => setAnnotationsOverride(!showAnnotations)}
+            >
+              {annotationsLabel}
+            </Button>
+          )
         }
       >
         {t("smartDiff.eyebrow")}
@@ -156,12 +169,13 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
             −{deletions}
           </span>
         </span>
-        <div
-          role="group"
+        <fieldset
           aria-label={t("smartDiff.groupedByRole")}
           style={{
             display: "inline-flex",
             gap: 2,
+            margin: 0,
+            minWidth: 0,
             padding: 2,
             border: "1px solid var(--border)",
             borderRadius: 8,
@@ -169,7 +183,7 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
         >
           {toggleBtn("smart", t("smartDiff.smartOrder"))}
           {toggleBtn("original", t("smartDiff.originalOrder"))}
-        </div>
+        </fieldset>
       </div>
 
       {order === "original" ? (

@@ -5,6 +5,7 @@
    Tab state lives in query (?tab). */
 "use client";
 
+import { useEffect, useRef } from "react";
 import { notFound, useParams, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Skeleton, ErrorState } from "@devdigest/ui";
@@ -65,6 +66,23 @@ export default function PRDetailPage() {
   const invalidateRunHistory = () => {
     if (prId) qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
   };
+  // A run can finish while another tab is open (FindingsTab's onRunDone only fires while
+  // it is mounted), so refresh findings on every running → idle edge
+  // of the server-polled active runs. Files changed then updates its counters, dots and
+  // line marks without a reload.
+  // Plain deps instead of useEffectEvent: the React build Next 15.5 bundles for SSR has no
+  // `useEffectEvent` named export (the page 500s). refetch and the query client are
+  // stable, so the effect still only acts on the running → idle edge.
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (reviewRunning) {
+      wasRunning.current = true;
+    } else if (wasRunning.current) {
+      wasRunning.current = false;
+      if (!prId) return;
+      void refetchReviews();
+    }
+  }, [reviewRunning, prId, refetchReviews]);
 
   const tab = search.get("tab") ?? "overview";
   const traceRunId = search.get("trace");

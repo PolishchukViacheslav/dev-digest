@@ -1,5 +1,6 @@
 /** Pure helpers for the DiffViewer. */
-import { HUNK_HEADER_RE } from "./constants";
+import type { Severity } from "@devdigest/shared";
+import { HUNK_HEADER_RE, SEVERITY_RANK } from "./constants";
 
 export interface Line {
   kind: "add" | "del" | "ctx" | "hunk";
@@ -35,4 +36,13 @@ export function parsePatch(patch: string | null | undefined): Line[] {
     }
   }
   return out;
+}
+
+/** The worst severity among findings (CRITICAL > WARNING > SUGGESTION), or null for none. */
+export function worstSeverity(findings: readonly { severity: Severity }[]): Severity | null {
+  let worst: Severity | null = null;
+  for (const f of findings) {
+    if (worst === null || SEVERITY_RANK[f.severity] > SEVERITY_RANK[worst]) worst = f.severity;
+  }
+  return worst;
 }

@@ -1,13 +1,16 @@
 /* CodeLine — one rendered diff line: gutter number, +/- sign, text, plus the
    "+" add-comment button, any anchored comment threads, and an inline composer.
    The "+" is always in the DOM (so Tab reaches it) and shows on row hover or focus
-   (.dd-hover-scope / .dd-hover-reveal in styles.css). */
+   (.dd-hover-scope / .dd-hover-reveal in styles.css). A line cited by a review finding
+   gets a severity stripe and a right-side label when `marker` is set. */
 "use client";
 
 import React from "react";
+import { Icon, SEV } from "@devdigest/ui";
 import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
 import type { Line } from "../helpers";
-import { s, lineRowFor, lineSignFor } from "../styles";
+import type { LineMarker } from "../findings";
+import { s, lineRowFor, lineSignFor, findingStripeFor } from "../styles";
 import { CommentThreadView } from "../CommentThreadView";
 import { InlineComposer } from "../InlineComposer";
 
@@ -16,11 +19,14 @@ export function CodeLine({
   path,
   threads,
   commenting,
+  marker,
 }: {
   ln: Line;
   path: string;
   threads: CommentThread[];
   commenting?: DiffCommentApi;
+  /** Set only for a line a finding cites; without it the line renders as a plain diff line. */
+  marker?: LineMarker;
 }) {
   const [composing, setComposing] = React.useState(false);
   const addRef = React.useRef<HTMLButtonElement>(null);
@@ -44,10 +50,11 @@ export function CodeLine({
 
   const sign = ln.kind === "add" ? "+" : ln.kind === "del" ? "−" : "";
   const target = commenting?.canComment ? commentTargetFor(ln) : null;
+  const MarkerIcon = marker ? Icon[SEV[marker.severity].icon] : null;
 
   return (
     <div className="dd-hover-scope" style={cs.rowWrap}>
-      <div style={lineRowFor(ln.kind)}>
+      <div style={marker ? { ...lineRowFor(ln.kind), ...findingStripeFor(marker.severity) } : lineRowFor(ln.kind)}>
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {target && !composing && (
             <button
@@ -70,6 +77,12 @@ export function CodeLine({
         <span className="mono" style={s.lineText}>
           {ln.text || " "}
         </span>
+        {marker && MarkerIcon && (
+          <span style={{ ...s.findingLabel, color: SEV[marker.severity].c }}>
+            <MarkerIcon aria-hidden="true" size={12} />
+            {marker.label}
+          </span>
+        )}
       </div>
 
       {commenting &&
