@@ -19,6 +19,8 @@ Next.js 15 + React 19 · TanStack Query 5 · Vitest 2
 ## Commands
 - Full local boot: `./scripts/dev.sh` (Docker must be running; flags `--db-only`, `--no-client`)
 - Per-package test / typecheck: see the package CLAUDE.md
+- Pre-PR self-review: `/pr-self-review` (whole branch) · `scripts/install-hooks.sh` once → runs on every commit;
+  one verified CRITICAL blocks (`PR_SELF_REVIEW_MODE=warn` reports only)
 
 ## Cross-package gotchas
 - NOT a workspace: no root package.json — install and run commands inside each package.

@@ -26,6 +26,7 @@ export function RunFindingsPopover({
   const [open, setOpen] = React.useState(false);
   const [pinned, setPinned] = React.useState(false);
   const wrapRef = React.useRef<HTMLDivElement | null>(null);
+  const triggerRef = React.useRef<HTMLButtonElement | null>(null);
   const popoverId = React.useId();
 
   const counts = React.useMemo(() => countBySeverity(findings), [findings]);
@@ -36,11 +37,15 @@ export function RunFindingsPopover({
     setPinned(false);
   }, []);
 
-  // While open: Escape and clicks outside close it.
+  // While open: Escape and clicks outside close it. Escape with focus inside the card puts focus
+  // back on the trigger (the card unmounts).
   React.useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key !== "Escape") return;
+      const focusInside = wrapRef.current?.contains(document.activeElement) ?? false;
+      close();
+      if (focusInside) triggerRef.current?.focus();
     };
     const onDown = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) close();
@@ -62,6 +67,7 @@ export function RunFindingsPopover({
     .join(", ");
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: hover opening is a pointer-only extra; the button inside opens and pins the card for keyboard users, Escape closes it
     <div
       ref={wrapRef}
       style={s.wrap}
@@ -71,6 +77,7 @@ export function RunFindingsPopover({
       }}
     >
       <button
+        ref={triggerRef}
         type="button"
         aria-label={`${countsLabel} · ${t("timeline.showFindings")}`}
         aria-expanded={open}
@@ -88,7 +95,7 @@ export function RunFindingsPopover({
           const I = Icon[SEV[sev].icon];
           return (
             <span key={sev} style={s.count(SEV[sev].c)}>
-              <I size={13} />
+              <I aria-hidden="true" size={13} />
               <span className="tnum">{counts[sev]}</span>
             </span>
           );

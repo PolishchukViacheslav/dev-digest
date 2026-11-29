@@ -1,11 +1,16 @@
 /* CodeLine — one rendered diff line: gutter number, +/- sign, text, plus the
-   hover "+" affordance, any anchored comment threads, and an inline composer. */
+   "+" add-comment button, any anchored comment threads, and an inline composer.
+   The "+" is always in the DOM (so Tab reaches it) and shows on row hover or focus
+   (.dd-hover-scope / .dd-hover-reveal in styles.css). A line cited by a review finding
+   gets a severity stripe and a right-side label when `marker` is set. */
 "use client";
 
 import React from "react";
+import { Icon, SEV } from "@devdigest/ui";
 import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
-import { type Line } from "../helpers";
-import { s, lineRowFor, lineSignFor } from "../styles";
+import type { Line } from "../helpers";
+import type { LineMarker } from "../findings";
+import { s, lineRowFor, lineSignFor, findingStripeFor } from "../styles";
 import { CommentThreadView } from "../CommentThreadView";
 import { InlineComposer } from "../InlineComposer";
 
@@ -14,14 +19,26 @@ export function CodeLine({
   path,
   threads,
   commenting,
+  marker,
 }: {
   ln: Line;
   path: string;
   threads: CommentThread[];
   commenting?: DiffCommentApi;
+  /** Set only for a line a finding cites; without it the line renders as a plain diff line. */
+  marker?: LineMarker;
 }) {
-  const [hover, setHover] = React.useState(false);
   const [composing, setComposing] = React.useState(false);
+  const addRef = React.useRef<HTMLButtonElement>(null);
+  // Set when the composer closes, so focus goes back to the "+" that opened it.
+  const refocusAdd = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!composing && refocusAdd.current) {
+      refocusAdd.current = false;
+      addRef.current?.focus();
+    }
+  }, [composing]);
 
   if (ln.kind === "hunk") {
     return (
@@ -33,19 +50,17 @@ export function CodeLine({
 
   const sign = ln.kind === "add" ? "+" : ln.kind === "del" ? "−" : "";
   const target = commenting?.canComment ? commentTargetFor(ln) : null;
-  const showAdd = hover && !!target && !composing;
+  const MarkerIcon = marker ? Icon[SEV[marker.severity].icon] : null;
 
   return (
-    <div
-      style={cs.rowWrap}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-    >
-      <div style={lineRowFor(ln.kind)}>
+    <div className="dd-hover-scope" style={cs.rowWrap}>
+      <div style={marker ? { ...lineRowFor(ln.kind), ...findingStripeFor(marker.severity) } : lineRowFor(ln.kind)}>
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
-          {showAdd && target && (
+          {target && !composing && (
             <button
+              ref={addRef}
               type="button"
+              className="dd-hover-reveal"
               title="Add a comment on this line"
               aria-label="Add a comment on this line"
               onClick={() => setComposing(true)}
@@ -62,6 +77,12 @@ export function CodeLine({
         <span className="mono" style={s.lineText}>
           {ln.text || " "}
         </span>
+        {marker && MarkerIcon && (
+          <span style={{ ...s.findingLabel, color: SEV[marker.severity].c }}>
+            <MarkerIcon aria-hidden="true" size={12} />
+            {marker.label}
+          </span>
+        )}
       </div>
 
       {commenting &&
@@ -76,7 +97,10 @@ export function CodeLine({
           path={path}
           line={target.line}
           side={target.side}
-          onClose={() => setComposing(false)}
+          onClose={() => {
+            refocusAdd.current = true;
+            setComposing(false);
+          }}
         />
       )}
     </div>

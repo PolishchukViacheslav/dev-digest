@@ -15,12 +15,45 @@
       "body": "Scan the repo to surface house-rules — naming, error handling, structure — each backed by evidence you can turn into a Skill.",
       "cta": "Run extraction"
     },
-    "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files"
+    "candidateCount": "{count, plural, one {# candidate} other {# candidates}} · grounded against sampled files",
+    "lastScan": "last scan {time}",
+    "acceptedCount": "{accepted} of {total} accepted",
+    "createSkill": "Create skill",
+    "scanningHint": "One model call over the repo's configs and its 12 most central files — this can take up to a minute.",
+    "scanStats": "Last run: {proposed} proposed · {dropped} dropped by code (evidence not found) · {skipped} already decided",
+    "extracted": "Extraction finished: {count, plural, one {# new candidate} other {# new candidates}}"
   },
   "card": {
     "confidence": "Confidence",
     "accepted": "Accepted",
     "accepting": "Accepting…",
-    "acceptAsSkill": "Accept as Skill"
+    "acceptAsSkill": "Accept as Skill",
+    "accept": "Accept",
+    "reject": "Reject",
+    "rejected": "Rejected",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "ruleLabel": "Convention text",
+    "confidencePct": "{pct}% confidence",
+    "openOnGithub": "Open {ref} on GitHub",
+    "updateFailed": "Could not update the convention"
+  },
+  "modal": {
+    "title": "Create skill from conventions",
+    "subtitle": "Merged from {count, plural, one {# accepted convention} other {# accepted conventions}} in {repo}. Everything below is editable before you save.",
+    "name": "Name",
+    "nameHint": "A slug — lowercase letters, digits and dashes.",
+    "description": "Description",
+    "enabled": "Enabled",
+    "enabledHint": "Off by default — review the merged body before it reaches an agent's prompt.",
+    "body": "Skill body (Markdown)",
+    "cancel": "Cancel",
+    "create": "Create skill",
+    "creating": "Creating…",
+    "created": "Skill \"{name}\" created",
+    "loading": "Building the draft…",
+    "draftError": "Could not build the skill draft.",
+    "createFailed": "Could not create the skill"
   }
 }

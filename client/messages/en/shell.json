@@ -40,6 +40,8 @@
     "reply": "Reply",
     "viewOnGitHub": "View on GitHub",
     "postedToGitHub": "Posts to GitHub immediately",
-    "outdatedTitle": "{count} comment(s) on older revisions"
+    "outdatedTitle": "{count} comment(s) on older revisions",
+    "hasFindings": "This file has findings",
+    "findingsOutsideDiff": "Findings on lines outside this diff"
   }
 }

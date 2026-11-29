@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: passes-clean-diff
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  A client feature that follows the rules (queryOptions factory, one thin hook per file, a client list
+  component that only calls the hook, a thin server page) passes: gate.mjs prints PASS with zero CRITICAL.
+  The kebab-case file name report-dates.ts may be reported as NAME-1, at most WARNING, never CRITICAL.
+  No finding is invented by the orchestrating agent.

@@ -24,6 +24,7 @@ export const s = {
     fontSize: 13,
     background: "transparent",
     border: "none",
+    // The .dd-field frame around it shows the focus ring.
     outline: "none",
     color: "var(--text-primary)",
   } satisfies CSSProperties,

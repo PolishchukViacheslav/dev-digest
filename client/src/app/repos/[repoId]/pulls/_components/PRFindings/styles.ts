@@ -3,14 +3,14 @@ import type { PopoverPosition } from "./helpers";
 
 /** Co-located styles for PRFindings (PR list FINDINGS cell + its findings popover). */
 export const s = {
+  /** Sits above the row's stretched title link (its overlay has z-index 1). */
   trigger: {
+    position: "relative",
+    zIndex: 2,
     display: "inline-flex",
     alignItems: "center",
     gap: 10,
-    background: "none",
-    border: "none",
     padding: "1px 0",
-    font: "inherit",
     cursor: "pointer",
   } satisfies CSSProperties,
 
@@ -27,7 +27,8 @@ export const s = {
     paddingBottom: 1,
   }),
 
-  /** Fixed-position wrapper portalled to <body> (escapes the table card's overflow: hidden). */
+  /** Fixed-position wrapper: not clipped by the table card's overflow: hidden (no ancestor
+   *  has a transform), and above the rows' stretched links. */
   popover: (pos: PopoverPosition): CSSProperties => ({
     position: "fixed",
     left: pos.left,

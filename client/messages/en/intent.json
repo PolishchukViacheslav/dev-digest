@@ -1,0 +1,48 @@
+{
+  "title": "Intent",
+  "subtitle": "How DevDigest understood this PR — check it before reading the review.",
+  "run": "Run intent",
+  "recalculate": "Recalculate",
+  "recalculateAria": "Recalculate the intent from the latest PR description and commits",
+  "deriving": "Deriving intent…",
+  "empty": {
+    "title": "No intent derived yet",
+    "body": "Run intent now, or run any review agent — the intent is derived automatically before the review."
+  },
+  "loadError": "Could not load the intent.",
+  "retry": "Retry",
+  "deriveError": "Could not derive the intent: {message}",
+  "summary": "Summary",
+  "inScope": "In scope",
+  "outOfScope": "Out of scope",
+  "noneStated": "None stated",
+  "confidence": {
+    "label": "Confidence",
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low"
+  },
+  "lowContext": {
+    "title": "Low context",
+    "body": "The intent may be incomplete:"
+  },
+  "sources": {
+    "title": "Sources",
+    "kind": {
+      "pr_title": "PR title",
+      "pr_body": "PR description",
+      "issue": "Issue",
+      "spec": "Spec",
+      "file_outline": "File outline"
+    },
+    "status": {
+      "used": "Used",
+      "truncated": "Truncated",
+      "empty": "Empty",
+      "unreachable": "Unreachable",
+      "skipped": "Skipped"
+    }
+  },
+  "meta": "Derived {when} · {model} · {sha}",
+  "stale": "New commits since this intent was derived ({from} → {to}). It will be re-derived on the next review — or recalculate now."
+}

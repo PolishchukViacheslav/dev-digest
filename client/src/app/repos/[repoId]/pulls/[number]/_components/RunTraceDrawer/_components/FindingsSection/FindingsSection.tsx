@@ -2,7 +2,6 @@
    "Review runs" list), rendered inside a collapsible TraceSection. */
 "use client";
 
-import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@devdigest/ui";
 import type { FindingRecord } from "@devdigest/shared";

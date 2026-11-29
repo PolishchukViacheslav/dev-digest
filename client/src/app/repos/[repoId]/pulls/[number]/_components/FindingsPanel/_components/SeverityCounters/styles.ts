@@ -4,11 +4,16 @@ import type { Severity } from "@devdigest/shared";
 
 /** Co-located styles for SeverityCounters. Colours come from the shared SEV map. */
 export const s = {
+  // A <fieldset> (the group of severity filters) without its default frame.
   row: {
     display: "flex",
     alignItems: "center",
     gap: 8,
     flexWrap: "wrap",
+    border: 0,
+    margin: 0,
+    padding: 0,
+    minWidth: 0,
   } satisfies CSSProperties,
 
   /** One severity pill. The active pill is filled with its severity colour; while a

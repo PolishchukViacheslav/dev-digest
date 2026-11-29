@@ -26,8 +26,8 @@ components live as flat files at the root.
 | Layer | Folder | What's in it |
 |-------|--------|--------------|
 | **Tokens** | `primitives/tokens.ts` | `Severity`/`Category` unions, the `SEV` & `CAT` maps (color + icon + label), `ButtonProps` |
-| **Primitives** | `primitives/` | `Button`, `IconBtn`, `Badge`/`SeverityBadge`/`CategoryTag`, `Chip`, `Avatar`, `ConfidenceNum`, `MonoLink`, `ProgressBar`/`PercentProgress`, `CircularScore`, `Toggle`, `Kbd`, `SectionLabel`, `Card`, `EmptyState`, `Skeleton`, `ErrorState`, `Markdown` |
-| **Kit** | `kit/` | `Drawer`, `Modal`, `Tabs`, `Dropdown`, `FormField`, `TextInput`, `SelectInput`, `SearchableSelect`, `Textarea`, `Checkbox` |
+| **Primitives** | `primitives/` | `Button`, `ButtonLink`, `IconBtn`, `Badge`/`SeverityBadge`/`CategoryTag`, `Chip`, `Avatar`, `ConfidenceNum`, `MonoLink`, `ProgressBar`/`PercentProgress`, `CircularScore`, `Toggle`, `Kbd`, `SectionLabel`, `Card`, `EmptyState`, `Skeleton`, `ErrorState`, `Markdown` |
+| **Kit** | `kit/` | `Drawer`, `Modal`, `Tabs`, `Dropdown`, `FormField`, `TextInput`, `SelectInput`, `SearchableSelect`, `Textarea`, `Checkbox`, `useDialog` (focus + Escape for overlays) |
 | **Charts** | `charts/` | `Sparkline`, `LineChart`, `Donut`, `BarRow`, `MetricCard` (Recharts + lightweight inline SVG) |
 | **Shell** | `shell/` | `AppFrame`, `Sidebar`, `Topbar`, `NavItem`, `RepoSwitcher` — the app frame |
 | **Command palette** | `command-palette/` | `CommandPalette` (Cmd+K), `ShortcutsHelp` (`?`) |
@@ -64,3 +64,8 @@ fails CI. When you add or change a component, add it to the showcase.
 - **Inline styles** keyed off CSS variables (no per-component stylesheet).
 - Prop types are exported alongside the component when consumers need them
   (e.g. `ButtonProps`, `Command`, `ChartSeries`).
+- **Accessibility contract.** Overlays (`Drawer`, `Modal`, command palette, shortcuts help) move focus in on
+  open, return it on close, trap Tab and close on Escape (`useDialog`). `FormField` ties its label and hint to
+  the kit control inside it. `Dropdown` is a menu button: its `trigger` is a render prop whose props must be
+  spread onto the trigger button. Pseudo-class styles that inline styles can't express (stretched links,
+  field focus rings, hover-reveal, screen-reader-only text) are the `dd-*` classes in `styles.css`.

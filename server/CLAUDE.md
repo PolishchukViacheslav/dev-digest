@@ -6,6 +6,7 @@
 - Integration, needs Docker: `pnpm exec vitest run .it.test`
 - Schema change: edit `src/db/schema/*` → `pnpm db:generate` → review the SQL → `pnpm db:migrate`
 - `pnpm db:seed` — idempotent
+- `pnpm arch:check` — layer rules (dependency-cruiser, new violations only) · `pnpm arch:baseline` ONLY after fixing violations
 
 ## Where things are
 - `src/app.ts` bootstrap · `src/platform/` container (DI), jobs, sse (RunBus), config, errors
@@ -14,6 +15,8 @@
 - `src/vendor/shared/` = `@devdigest/shared`, contracts for ALL packages
 
 ## Conventions (non-default)
+- Layering = Onion: routes → service (ports only, wired in `modules/<name>/wiring.ts`) ← repository/mapper.
+  Rules R1–R11 + why → `onion-architecture` skill; a PostToolUse hook blocks new violations.
 - New module: `modules/<name>/routes.ts` (default plugin) + one line in `modules/index.ts`.
   Static registry — `@fastify/autoload` is in deps but deliberately unused.
 - Validation: Zod via `app.withTypeProvider<ZodTypeProvider>()` + `schema: { params, body }`; no manual `.parse(req.body)`.
@@ -22,7 +25,8 @@
   + `ContainerOverrides` entry + mock in `adapters/mocks.ts`.
 - Secrets only via `container.secrets`; never `process.env`, never in AppConfig.
 - Errors: throw `AppError` / `NotFoundError` from `platform/errors.ts`.
-- Background job: `container.jobs.register(KIND, …)` in the service constructor.
+- Background job: register its handler in the service constructor (`deps.jobs.register(KIND, …)` in new code;
+  legacy services still use `container.jobs`); parse the payload with Zod first.
 - A test importing `test/helpers/pg.ts` MUST be named `*.it.test.ts`.
 
 ## Gotchas

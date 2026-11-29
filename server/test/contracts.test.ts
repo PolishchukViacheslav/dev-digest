@@ -7,6 +7,7 @@ import {
   Risks,
   PrHistory,
   SmartDiff,
+  SmartDiffRole,
   Conformance,
   Onboarding,
   EvalRun,
@@ -115,6 +116,17 @@ describe('AI contracts parse fixtures', () => {
       split_suggestion: { too_big: false, total_lines: 285, proposed_splits: [] },
     });
     expect(d.groups[0]!.role).toBe('core');
+  });
+
+  it('SmartDiffRole lists the five roles in display order and rejects others', () => {
+    expect(SmartDiffRole.options).toEqual(['core', 'tests', 'wiring', 'docs', 'boilerplate']);
+    const group = (role: string) => ({ role, files: [] });
+    const diff = (roles: string[]) => ({
+      groups: roles.map(group),
+      split_suggestion: { too_big: false, total_lines: 0, proposed_splits: [] },
+    });
+    expect(() => SmartDiff.parse(diff([...SmartDiffRole.options]))).not.toThrow();
+    expect(() => SmartDiff.parse(diff(['generated']))).toThrow();
   });
 
   it('Conformance / Onboarding / EvalRun / MemoryItem', () => {

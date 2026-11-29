@@ -1,4 +1,4 @@
-import { type IconName } from "../icons";
+import type { IconName } from "../icons";
 
 export type Severity = "CRITICAL" | "WARNING" | "SUGGESTION" | "INFO";
 export type Category = "bug" | "security" | "perf" | "style" | "test";
@@ -32,4 +32,17 @@ export interface ButtonProps
   /** Shows a spinning indicator and disables the button while a task runs. */
   loading?: boolean;
   children?: React.ReactNode;
+  ref?: React.Ref<HTMLButtonElement>;
+}
+
+/** A link that looks like a Button. `as` renders it with a router link (e.g. Next's `Link`) instead of
+ *  a plain <a>; every other prop goes to that element. */
+export interface ButtonLinkProps extends Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, "children"> {
+  href: string;
+  kind?: ButtonProps["kind"];
+  size?: ButtonProps["size"];
+  icon?: IconName;
+  iconRight?: IconName;
+  children?: React.ReactNode;
+  as?: React.ElementType;
 }

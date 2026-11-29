@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { Agent } from "@devdigest/shared";
 import messages from "../../../../../../messages/en/agents.json";
@@ -44,5 +45,37 @@ describe("A2 Agent Editor (smoke)", () => {
     expect(screen.getByText("Config")).toBeInTheDocument();
     expect(screen.getByText("Configuration")).toBeInTheDocument();
     expect(screen.getByText("Save agent")).toBeInTheDocument();
+  });
+});
+
+describe("Agent Editor — Config form", () => {
+  it("opening another agent shows that agent's values, not the previous draft", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderWithIntl(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
+    const name = screen.getByDisplayValue("Security Reviewer");
+    await user.clear(name);
+    await user.type(name, "Unsaved draft");
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ agents: messages }}>
+        <ToastProvider>
+          <AgentEditor agent={{ ...AGENT, id: "ag2", name: "Style Reviewer" }} tab="config" onTab={() => {}} />
+        </ToastProvider>
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByDisplayValue("Style Reviewer")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Unsaved draft")).toBeNull();
+  });
+
+  it("changing the provider clears the model, and Save waits for a new one", async () => {
+    const user = userEvent.setup();
+    renderWithIntl(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
+    expect(screen.getByRole("button", { name: "Save agent" })).toBeEnabled();
+
+    await user.selectOptions(screen.getByDisplayValue("openai"), "anthropic");
+
+    expect(screen.getByText(messages.config.modelSearch)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save agent" })).toBeDisabled();
   });
 });

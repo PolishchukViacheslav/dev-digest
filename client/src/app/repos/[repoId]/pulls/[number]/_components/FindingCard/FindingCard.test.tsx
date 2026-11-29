@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord } from "@devdigest/shared";
 import messages from "../../../../../../../../messages/en/prReview.json";
@@ -56,5 +57,25 @@ describe("FindingCard (smoke, both themes)", () => {
     expect(onAction).toHaveBeenCalledWith("accept");
     fireEvent.click(screen.getByText("Dismiss"));
     expect(onAction).toHaveBeenCalledWith("dismiss");
+  });
+});
+
+describe("FindingCard — keyboard", () => {
+  it("the title is a button: Enter expands the card and reveals Accept/Dismiss", async () => {
+    const user = userEvent.setup();
+    const onAction = vi.fn();
+    renderWithIntl(<FindingCard f={FINDING} onAction={onAction} />);
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+
+    await user.tab();
+    const toggle = screen.getByRole("button", { name: "Hardcoded Stripe secret key", expanded: false });
+    expect(toggle).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Accept" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(onAction).toHaveBeenCalledWith("accept");
   });
 });

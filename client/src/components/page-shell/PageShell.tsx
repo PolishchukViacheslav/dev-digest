@@ -3,7 +3,7 @@
    Feature agents (A1–A6) replace `FeaturePlaceholder` with their real screen. */
 "use client";
 
-import React from "react";
+import type React from "react";
 import { useTranslations } from "next-intl";
 import { EmptyState, type IconName } from "@devdigest/ui";
 import type { Crumb } from "@devdigest/ui";

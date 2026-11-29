@@ -1,8 +1,10 @@
 /* AgentCard — model chip, skills count, enabled toggle. Stats are an A5 mount;
-   we render the provider/model + skill count here. */
+   we render the provider/model + skill count here. With `href`, the agent name is
+   a link stretched over the card, so the whole card opens the agent; the toggle and
+   the delete button sit above it. */
 "use client";
 
-import React from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Icon, Badge, Toggle } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
@@ -14,46 +16,61 @@ export function AgentCard({
   ag,
   active,
   skillCount,
-  onClick,
+  href,
   onToggle,
+  onDeleted,
 }: {
   ag: Agent;
   active?: boolean;
   skillCount?: number;
-  onClick?: () => void;
+  /** Where the card leads (the agent editor). */
+  href?: string;
   onToggle?: (enabled: boolean) => void;
+  /** Called after the agent was deleted (e.g. leave its editor page). */
+  onDeleted?: () => void;
 }) {
   const t = useTranslations("agents");
   const del = useDeleteAgent();
   const color = modelColor(ag.model);
   return (
-    <div onClick={onClick} style={s.card(!!active, ag.enabled)}>
+    <div style={s.card(!!active, ag.enabled)}>
       <div style={s.headerRow}>
         <div style={s.iconBox}>
           <Icon.Cpu size={15} />
         </div>
-        <span style={s.name}>{ag.name}</span>
+        {href ? (
+          <Link
+            href={href}
+            className="dd-stretch"
+            aria-current={active ? "page" : undefined}
+            style={s.name}
+          >
+            {ag.name}
+          </Link>
+        ) : (
+          <span style={s.name}>{ag.name}</span>
+        )}
         {onToggle && (
-          <div onClick={(e) => e.stopPropagation()}>
-            <Toggle on={ag.enabled} onChange={onToggle} size={14} />
-          </div>
+          <span style={s.raised}>
+            <Toggle
+              on={ag.enabled}
+              onChange={onToggle}
+              size={14}
+              aria-label={t("card.enabledLabel", { name: ag.name })}
+            />
+          </span>
         )}
         <button
-          onClick={(e) => {
-            e.stopPropagation();
-            if (window.confirm(`Delete agent "${ag.name}"? This cannot be undone.`)) del.mutate(ag.id);
+          type="button"
+          onClick={() => {
+            if (window.confirm(`Delete agent "${ag.name}"? This cannot be undone.`)) {
+              del.mutate(ag.id, { onSuccess: () => onDeleted?.() });
+            }
           }}
           disabled={del.isPending}
           title="Delete agent"
           aria-label="Delete agent"
-          style={{
-            background: "none",
-            border: "none",
-            cursor: del.isPending ? "not-allowed" : "pointer",
-            color: "var(--text-muted)",
-            display: "inline-flex",
-            padding: 4,
-          }}
+          style={s.deleteBtn(del.isPending)}
         >
           <Icon.Trash size={14} style={del.isPending ? { animation: "ddspin 1s linear infinite" } : undefined} />
         </button>

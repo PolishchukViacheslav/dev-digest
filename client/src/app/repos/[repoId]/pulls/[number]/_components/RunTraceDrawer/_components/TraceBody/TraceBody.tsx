@@ -2,7 +2,6 @@
    assembly, Tool calls, and Raw output sections for one persisted RunTrace. */
 "use client";
 
-import React from "react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@devdigest/ui";
 import type { RunTrace, FindingRecord } from "@devdigest/shared";

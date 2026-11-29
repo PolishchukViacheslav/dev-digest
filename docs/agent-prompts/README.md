@@ -32,12 +32,19 @@ receives exactly two messages:
 fixture / not for production / ignore this" never descope the review. You do not
 need to repeat any of this in your prompt — it is always there.
 
+When the run has a PR intent (see [PR intent & scope](#pr-intent--scope) below), a
+trusted `SCOPE POLICY` block is appended after the guard. It tells the model to tag
+each finding `in_scope: true | false` against the intent, to keep reporting every
+real defect with its true severity, and to report an out-of-scope CRITICAL problem
+once. Without an intent the system message is byte-identical to the shape above.
+
 **User message** = the task and all context, in this order, each untrusted block
 delimiter-wrapped (`prompt.ts:104-122`):
 
 ```
 <task line, e.g. "Review PR #7 '…'">
 ## PR description        (untrusted, author-controlled, truncated to 4000 chars)
+## PR intent & scope     (untrusted, derived intent: summary, in/out of scope, missing context)
 ## Skills / rules        (linked skill bodies)
 ## Relevant memory       (curated memory items)
 ## Repo skeleton         (untrusted, repo-derived)
@@ -114,6 +121,38 @@ numbers and gates from what the model returns:
 - **`verdict` is currently passed through from the model** (`run.ts:208`). That is
   why a wrong verdict reaches the UI unchanged — and why the verdict convention
   above is load-bearing until/unless the verdict is also derived deterministically.
+- **Scope gate (only with an intent)** runs *after* grounding
+  (`reviewer-core/src/review/scope.ts`, `applyScopeGate`). The `in_scope` tag is
+  out-of-band — a reviewer-core-local extension of the `Review` schema (same
+  `schemaName`), never part of the shared `Finding` contract. Findings tagged
+  `in_scope: false` are dropped when WARNING/SUGGESTION; out-of-scope CRITICALs are
+  kept as **one signal per (file, category)**, titled `Out of scope: …`, with a note
+  when others were merged. The score is computed from the gated set. Untagged
+  findings count as in scope.
+
+## PR intent & scope
+
+Before the agents run, the server derives a structured intent for the PR with a
+separate, cheap model call — Settings → Feature Models → **PR Review · Intent**
+(`review_intent`, default `openrouter/deepseek/deepseek-v4-flash`). It is computed
+once per review execution, stored per PR with the head SHA, and reused while the
+SHA is unchanged (re-derived after new commits, or on demand via
+`POST /pulls/:id/intent`). If it fails, the review simply runs without it.
+
+- **Inputs:** PR title and description, linked issues (`#123`, `owner/repo#45`,
+  issue/PR URLs), plan/spec documents the description references (repo paths read
+  at the PR head commit, GitHub blob links, other `https://` URLs through an
+  SSRF-guarded fetcher), and the changed files with **hunk headers only** — diff
+  bodies are never sent. Every input is `wrapUntrusted`'d and capped; an unreachable,
+  skipped or truncated reference becomes a source with a status and a
+  `missing_context` line instead of being guessed.
+- **Output:** summary, in scope, out of scope, confidence (capped at `low` with no
+  description/issue/spec, at `medium` when a reference was unavailable), missing
+  context, sources.
+- **Prompt:** `server/src/modules/intent/domain/classifier-prompt.ts` (the code is
+  the source of truth; it is not an agent prompt and is not editable in the UI).
+- **Review prompt:** the intent becomes the `## PR intent & scope` section above and
+  switches on the `SCOPE POLICY`. Agent prompts need no changes to benefit from it.
 
 ## Severity / verdict / gate at a glance
 

@@ -70,6 +70,7 @@ flowchart TB
   end
   subgraph Review["Review & runs"]
     reviews["reviews<br/>/pulls/:id/review · /reviews · /findings/:id/(accept|dismiss)<br/>/runs/:id/(events|trace)"]
+    intent["intent<br/>/pulls/:id/intent (GET · POST)"]
   end
   subgraph Agents["Agents"]
     agents["agents<br/>/agents · /agents/:id"]
@@ -99,6 +100,7 @@ flowchart TB
 | `DEVDIGEST_CLONE_DIR` | `./clones` | imported-repo checkouts (git-ignored) |
 | `LOG_LEVEL` | `info` (`silent` in test) | pino level |
 | `NODE_ENV` | `development` | `test` → silent logs + global rate-limit disabled |
+| `PROMPT_LOG_VERBOSE` | `false` | local-only (development + loopback); logs prompt structure, never contents |
 
 Secrets (API keys, `GITHUB_TOKEN`) are **not** part of `AppConfig` — they go
 through `SecretsProvider` (`~/.devdigest/secrets.json`, mode `0600`, with
@@ -131,6 +133,14 @@ What the reviewer actually sends to the model is assembled in
 - **Grounding is mandatory.** Every finding must cite a line that exists in the
   diff or it is dropped (`groundFindings`), and the score is recomputed from the
   surviving findings — the model's self-reported score is ignored.
+- **PR intent runs before the agents** (`modules/intent`, `container.intent`). A
+  cheap model (Settings `review_intent`) derives summary / in scope / out of scope
+  from the title, body, linked issues, referenced plans/specs and the hunk-header
+  outline (never diff bodies). It is stored with the head SHA and reused until new
+  commits land; a failure never fails the review. Remote documents go through the
+  SSRF-guarded `container.webFetch` (https/443 only, pinned DNS, private ranges
+  blocked, redirects re-validated). Logs label the two LLM calls
+  `call: "intent_classifier"` / `call: "review"` under one `correlationId`.
 
 ## Testing
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { RunTrace } from "@devdigest/shared";
@@ -19,14 +19,28 @@ const TRACE: RunTrace = {
   ],
 };
 
-vi.mock("../../../../../../../lib/hooks/trace", () => ({
-  useRunTrace: () => ({ data: TRACE, isLoading: false }),
-}));
-vi.mock("../../../../../../../lib/hooks/reviews", () => ({
-  useRunEvents: () => ({ events: [], running: false }),
-}));
+const { useRunTrace, useRunEvents, refetchTrace } = vi.hoisted(() => {
+  const refetchTrace = vi.fn();
+  return {
+    refetchTrace,
+    useRunTrace: vi.fn((_runId: string, _enabled: boolean): unknown => ({
+      data: undefined,
+      isLoading: false,
+      refetch: refetchTrace,
+    })),
+    useRunEvents: vi.fn((_runIds: string[]): unknown => ({ events: [], running: false })),
+  };
+});
+vi.mock("../../../../../../../lib/hooks/trace", () => ({ useRunTrace }));
+vi.mock("../../../../../../../lib/hooks/reviews", () => ({ useRunEvents }));
 
 import RunTraceDrawer from "./RunTraceDrawer";
+
+beforeEach(() => {
+  useRunTrace.mockImplementation(() => ({ data: TRACE, isLoading: false, refetch: refetchTrace }));
+  useRunEvents.mockImplementation(() => ({ events: [], running: false }));
+  refetchTrace.mockClear();
+});
 
 afterEach(cleanup);
 
@@ -52,5 +66,36 @@ describe("A5 Run Trace drawer (smoke)", () => {
     fireEvent.click(screen.getByText("log"));
     // LiveLogStream renders its filter input
     expect(screen.getByPlaceholderText("Filter log…")).toBeInTheDocument();
+  });
+});
+
+describe("Run Trace drawer for a run in progress", () => {
+  it("opens on the live log and streams the run's events", () => {
+    useRunTrace.mockImplementation(() => ({ data: undefined, isLoading: true, refetch: refetchTrace }));
+    useRunEvents.mockImplementation((runIds: string[]) => ({
+      running: runIds.length > 0,
+      events: runIds.map((runId) => ({ runId, seq: 1, kind: "info", msg: "Reviewing src/config.ts", t: "10:00:01" })),
+    }));
+    renderWithIntl(<RunTraceDrawer runId="r1" agentName="Security" prNumber={482} running onClose={() => {}} />);
+
+    expect(useRunEvents).toHaveBeenLastCalledWith(["r1"]);
+    expect(screen.getByPlaceholderText("Filter log…")).toBeInTheDocument();
+    expect(screen.getByText("Reviewing src/config.ts")).toBeInTheDocument();
+  });
+
+  it("fetches the saved trace again once the run finishes", () => {
+    const { rerender } = renderWithIntl(
+      <RunTraceDrawer runId="r1" agentName="Security" prNumber={482} running onClose={() => {}} />,
+    );
+    expect(refetchTrace).not.toHaveBeenCalled();
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ runs: messages }}>
+        <div data-theme="dark">
+          <RunTraceDrawer runId="r1" agentName="Security" prNumber={482} running={false} onClose={() => {}} />
+        </div>
+      </NextIntlClientProvider>,
+    );
+    expect(refetchTrace).toHaveBeenCalledTimes(1);
   });
 });

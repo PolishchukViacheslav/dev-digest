@@ -6,6 +6,7 @@
 import React from "react";
 import {
   Button,
+  ButtonLink,
   IconBtn,
   Badge,
   SeverityBadge,
@@ -85,6 +86,9 @@ export function Gallery() {
         </Button>
         <IconBtn icon="RefreshCw" label="Refresh" />
         <IconBtn icon="Bell" label="Notifications" active />
+        <ButtonLink href="#showcase" kind="ghost" size="sm" icon="ExternalLink">
+          Link as button
+        </ButtonLink>
       </Group>
 
       <Group title="Badges & Severity (icon + label, WCAG AA)">
@@ -184,7 +188,11 @@ export function Gallery() {
           />
         </div>
         <Dropdown
-          trigger={<Button kind="secondary" iconRight="ChevronDown">Menu</Button>}
+          trigger={(props) => (
+            <Button {...props} kind="secondary" iconRight="ChevronDown">
+              Menu
+            </Button>
+          )}
           items={[
             { label: "Run all", icon: "Play" },
             { divider: true },

@@ -6,6 +6,7 @@ import type {
   CodeIndex,
   Embedder,
   LLMProvider,
+  WebFetchClient,
 } from '@devdigest/shared';
 import type { AppConfig } from './config.js';
 import type { Db } from '../db/client.js';
@@ -15,6 +16,7 @@ import { LocalSecretsProvider } from '../adapters/secrets/local.js';
 import { LocalNoAuthProvider } from '../adapters/auth/local.js';
 import { OctokitGitHubClient } from '../adapters/github/octokit.js';
 import { SimpleGitClient } from '../adapters/git/simple-git.js';
+import { SafeWebFetchClient } from '../adapters/http/safe-web-fetch.js';
 import { RipgrepCodeIndex } from '../adapters/codeindex/ripgrep.js';
 import { OpenAIProvider } from '../adapters/llm/openai.js';
 import { AnthropicProvider } from '../adapters/llm/anthropic.js';
@@ -24,9 +26,12 @@ import { estimateCost } from '../adapters/llm/pricing.js';
 import { PriceBook } from './price-book.js';
 import { ConfigError } from './errors.js';
 import { AgentsRepository } from '../modules/agents/repository.js';
+import { DrizzleSkillStore } from '../modules/skills/repository.js';
 import { ReviewRepository } from '../modules/reviews/repository.js';
 import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
+import type { IntentFacade } from '../modules/intent/types.js';
+import { createIntentService } from '../modules/intent/wiring.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
 import { type Tokenizer, TiktokenTokenizer } from '../adapters/tokenizer/index.js';
 
@@ -42,12 +47,16 @@ export interface ContainerOverrides {
   auth?: AuthProvider;
   github?: GitHubClient;
   git?: GitClient;
+  /** SSRF-guarded fetcher for public https documents (intent sources). */
+  webFetch?: WebFetchClient;
   codeIndex?: CodeIndex;
   embedder?: Embedder;
   /** Pre-built providers by id (skip key lookup). */
   llm?: Partial<Record<'openai' | 'anthropic' | 'openrouter', LLMProvider>>;
   /** repo-intel facade (T1.1+) — tests inject mock RepoIntel implementations. */
   repoIntel?: RepoIntel;
+  /** PR intent facade — tests inject a fake to keep review runs LLM-free. */
+  intent?: IntentFacade;
   /** repo-intel T3 adapters — only the indexer pipeline reads these. */
   depgraph?: DepGraph;
   tokenizer?: Tokenizer;
@@ -62,6 +71,7 @@ export class Container {
   readonly runBus: RunBus;
 
   private _git?: GitClient;
+  private _webFetch?: WebFetchClient;
   private _github?: GitHubClient;
   private _codeIndex?: CodeIndex;
   private _embedder?: Embedder;
@@ -72,7 +82,9 @@ export class Container {
   // `container.agentsRepo` instead of reaching into another module's folder.
   private _agentsRepo?: AgentsRepository;
   private _reviewRepo?: ReviewRepository;
+  private _skillStore?: DrizzleSkillStore;
   private _repoIntel?: RepoIntel;
+  private _intent?: IntentFacade;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
   private _priceBook?: PriceBook;
@@ -94,8 +106,20 @@ export class Container {
     return this._git;
   }
 
+  /** SSRF-guarded GET of public https URLs (https/443 only, pinned DNS, 8 s, 512 KB). */
+  get webFetch(): WebFetchClient {
+    if (this.overrides.webFetch) return this.overrides.webFetch;
+    this._webFetch ??= new SafeWebFetchClient();
+    return this._webFetch;
+  }
+
   get agentsRepo(): AgentsRepository {
     return (this._agentsRepo ??= new AgentsRepository(this.db));
+  }
+
+  /** Shared by the skills and conventions modules (each takes it as a `SkillStore` port). */
+  get skillStore(): DrizzleSkillStore {
+    return (this._skillStore ??= new DrizzleSkillStore(this.db));
   }
 
   get reviewRepo(): ReviewRepository {
@@ -117,6 +141,16 @@ export class Container {
     if (this.overrides.repoIntel) return this.overrides.repoIntel;
     this._repoIntel ??= new RepoIntelService(this);
     return this._repoIntel;
+  }
+
+  /**
+   * The PR intent facade (derive / reuse-by-head-SHA). Review runs use it
+   * through this getter so `reviews/*` never imports intent internals.
+   */
+  get intent(): IntentFacade {
+    if (this.overrides.intent) return this.overrides.intent;
+    this._intent ??= createIntentService(this);
+    return this._intent;
   }
 
   /** Import-graph builder (dependency-cruiser). T3 indexer pipeline only. */
