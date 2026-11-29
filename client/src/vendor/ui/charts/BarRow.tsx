@@ -1,5 +1,4 @@
-/* BarRow — single labelled horizontal bar (lightweight inline SVG/divs). */
-import React from "react";
+
 
 export function BarRow({
   label,

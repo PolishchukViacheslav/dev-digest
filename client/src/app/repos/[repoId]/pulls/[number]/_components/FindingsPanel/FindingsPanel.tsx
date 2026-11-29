@@ -1,5 +1,6 @@
 /* FindingsPanel — severity counters/filter + hide-low-confidence + j/k navigation
-   + FindingCard list, wiring the accept/dismiss action hook (A2). */
+   + FindingCard list, wiring the accept/dismiss action hook (A2). Keyboard shortcuts
+   work while focus is inside the panel (click a card or the toolbar, or Tab in). */
 "use client";
 
 import React from "react";
@@ -10,7 +11,14 @@ import { FindingCard } from "../FindingCard";
 import { useFindingAction } from "../../../../../../../lib/hooks/reviews";
 import { SeverityCounters } from "./_components/SeverityCounters";
 import { KEY_TO_ACTION } from "./constants";
-import { confidentFindings, countBySeverity, visibleFindings } from "./helpers";
+import {
+  confidentFindings,
+  countBySeverity,
+  findCardElement,
+  findingIdOf,
+  shouldIgnoreShortcut,
+  visibleFindings,
+} from "./helpers";
 import { s } from "./styles";
 
 export function FindingsPanel({
@@ -26,9 +34,12 @@ export function FindingsPanel({
 }) {
   const t = useTranslations("prReview");
   const action = useFindingAction();
+  const panelRef = React.useRef<HTMLFieldSetElement>(null);
   const [hideLow, setHideLow] = React.useState(false);
   const [severity, setSeverity] = React.useState<Severity | null>(null);
-  const [focusIdx, setFocusIdx] = React.useState(0);
+  // The finding the user picked (j/k or a click). Nothing is picked at first, so a/d
+  // can't act on a card the user never chose.
+  const [focusedId, setFocusedId] = React.useState<string | null>(null);
 
   // Counts follow "hide low confidence" but not the severity filter itself, so each
   // pill's number always equals the cards you get by clicking it. Derived from props
@@ -41,29 +52,53 @@ export function FindingsPanel({
     () => visibleFindings(findings, hideLow, severity),
     [findings, hideLow, severity],
   );
+  // -1 when nothing is picked or a filter hid the picked finding.
+  const focusIdx = shown.findIndex((f) => f.id === focusedId);
 
   const toggleSeverity = React.useCallback((sev: Severity) => {
     setSeverity((cur) => (cur === sev ? null : sev));
-    setFocusIdx(0);
   }, []);
 
-  // j/k navigation + a/d shortcuts on the focused finding (keyboard).
-  React.useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
-      if (e.key === "j") setFocusIdx((i) => Math.min(i + 1, shown.length - 1));
-      else if (e.key === "k") setFocusIdx((i) => Math.max(i - 1, 0));
-      else if (KEY_TO_ACTION[e.key] && shown[focusIdx]) {
-        action.mutate({ findingId: shown[focusIdx]!.id, action: KEY_TO_ACTION[e.key]!, prId });
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [shown, focusIdx, action, prId]);
+  const moveFocus = (idx: number) => {
+    const next = shown[idx];
+    if (!next) return;
+    setFocusedId(next.id);
+    const card = findCardElement(panelRef.current, next.id);
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView({ block: "nearest" });
+  };
+
+  // j/k move between findings, a/d accept/dismiss the picked one. The handler sits on
+  // this panel (not on window), so only the panel holding keyboard focus reacts: with
+  // several runs expanded, one key press touches one finding.
+  const onKeyDown = (e: React.KeyboardEvent<HTMLFieldSetElement>) => {
+    if (shouldIgnoreShortcut(e)) return;
+    if (e.key === "j" || e.key === "k") {
+      e.preventDefault();
+      if (focusIdx < 0) moveFocus(0);
+      else moveFocus(e.key === "j" ? Math.min(focusIdx + 1, shown.length - 1) : Math.max(focusIdx - 1, 0));
+      return;
+    }
+    const act = KEY_TO_ACTION[e.key];
+    const target = shown[focusIdx];
+    if (!act || !target || e.repeat || action.isPending) return;
+    e.preventDefault();
+    action.mutate({ findingId: target.id, action: act, prId });
+  };
 
   return (
-    <div>
+    <fieldset
+      ref={panelRef}
+      aria-label={t("panel.shortcutsLabel")}
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      // Focus entering a card (a click on it, Tab onto its buttons, or j/k) picks that finding.
+      onFocus={(e) => {
+        const id = findingIdOf(e.target);
+        if (id) setFocusedId(id);
+      }}
+      style={s.panel}
+    >
       <div style={s.toolbar}>
         <SeverityCounters counts={counts} active={severity} onToggle={toggleSeverity} />
         <div style={s.toggleGroup}>
@@ -90,6 +125,6 @@ export function FindingsPanel({
           ))
         )}
       </div>
-    </div>
+    </fieldset>
   );
 }

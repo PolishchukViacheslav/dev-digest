@@ -1,6 +1,4 @@
-/* AutoTriggerStatus — pill showing whether automatic reviews are ON/OFF, with a
-   pulsing dot and an optional polling-interval detail. Ported from components2.jsx. */
-import React from "react";
+
 
 export function AutoTriggerStatus({
   on = true,

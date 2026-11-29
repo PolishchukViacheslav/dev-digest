@@ -1,4 +1,4 @@
-import React from "react";
+
 import { Icon } from "../icons";
 import { Dropdown, type DropdownItemDef } from "../kit";
 import type { ShellContext } from "./types";

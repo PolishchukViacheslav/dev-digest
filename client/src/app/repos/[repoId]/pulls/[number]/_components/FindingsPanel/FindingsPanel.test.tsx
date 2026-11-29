@@ -1,14 +1,24 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { render, renderHook, screen, cleanup, fireEvent, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord, Severity } from "@devdigest/shared";
 import messages from "../../../../../../../../messages/en/prReview.json";
 
+const { mutate, push } = vi.hoisted(() => ({ mutate: vi.fn(), push: vi.fn() }));
 vi.mock("../../../../../../../lib/hooks/reviews", () => ({
-  useFindingAction: () => ({ mutate: vi.fn(), isPending: false }),
+  useFindingAction: () => ({ mutate, isPending: false }),
 }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }) }));
+vi.mock("@/lib/repo-context", () => ({ useActiveRepo: () => ({ repoId: "repo-1" }) }));
 
+import { useGlobalShortcuts } from "@/components/app-shell/hooks/useGlobalShortcuts";
 import { FindingsPanel } from "./FindingsPanel";
+
+beforeEach(() => {
+  mutate.mockClear();
+  push.mockClear();
+});
 
 afterEach(() => {
   cleanup();
@@ -149,5 +159,106 @@ describe("FindingsPanel — severity counters + filter", () => {
 
     fireEvent.click(pill("0 Suggestion"));
     expect(screen.getByText("Hardcoded secret")).toBeInTheDocument();
+  });
+});
+
+// Two runs' panels, as the Review runs list renders them when both accordions are open.
+const RUN_A = [mk("a1", "CRITICAL", "Secret in config"), mk("a2", "WARNING", "Missing validation")];
+const RUN_B = [mk("b1", "CRITICAL", "SQL injection"), mk("b2", "SUGGESTION", "Rename variable")];
+
+const panels = () => screen.getAllByRole("group", { name: messages.panel.shortcutsLabel });
+const panel = () => screen.getByRole("group", { name: messages.panel.shortcutsLabel });
+/** Click a non-interactive spot of a panel: focus lands inside it, no finding is picked. */
+const focusPanel = (user: ReturnType<typeof userEvent.setup>, panelEl: HTMLElement) =>
+  user.click(within(panelEl).getByText(messages.panel.hideLowConfidence));
+
+describe("FindingsPanel — keyboard shortcuts", () => {
+  it("j/k pick a finding and a/d act on it, in the focused panel only", async () => {
+    const user = userEvent.setup();
+    renderWithIntl(
+      <>
+        <FindingsPanel findings={RUN_A} prId="pr1" />
+        <FindingsPanel findings={RUN_B} prId="pr1" />
+      </>,
+    );
+    const [panelA, panelB] = panels() as [HTMLElement, HTMLElement];
+
+    // Nothing is picked yet, so "a" does nothing.
+    await focusPanel(user, panelA);
+    await user.keyboard("a");
+    expect(mutate).not.toHaveBeenCalled();
+
+    // j → a1, j → a2, k → back to a1; "a" accepts exactly that finding.
+    await user.keyboard("jjka");
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate).toHaveBeenLastCalledWith({ findingId: "a1", action: "accept", prId: "pr1" });
+
+    // Both panels now have a picked finding; one "d" in panel B dismisses one finding, B's.
+    await focusPanel(user, panelB);
+    await user.keyboard("jd");
+    expect(mutate).toHaveBeenCalledTimes(2);
+    expect(mutate).toHaveBeenLastCalledWith({ findingId: "b1", action: "dismiss", prId: "pr1" });
+  });
+
+  it("clicking a card picks it", async () => {
+    const user = userEvent.setup();
+    renderWithIntl(<FindingsPanel findings={RUN_A} prId="pr1" />);
+
+    await user.click(screen.getByText("Missing validation"));
+    await user.keyboard("d");
+
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate).toHaveBeenCalledWith({ findingId: "a2", action: "dismiss", prId: "pr1" });
+  });
+
+  it("ignores modifier shortcuts, typing in a field and key presses while a dialog is open", async () => {
+    const user = userEvent.setup();
+    const ui = (dialogOpen: boolean) => (
+      <>
+        <input aria-label="Notes" />
+        <FindingsPanel findings={RUN_A} prId="pr1" />
+        {dialogOpen && <div role="dialog" aria-label="Run trace" />}
+      </>
+    );
+    const { rerender } = renderWithIntl(ui(false));
+    await focusPanel(user, panel());
+    await user.keyboard("j");
+
+    // Cmd+A (select all), Ctrl+D, Alt+A are browser/OS shortcuts, not accept/dismiss.
+    await user.keyboard("{Meta>}a{/Meta}{Control>}d{/Control}{Alt>}a{/Alt}");
+    await user.type(screen.getByRole("textbox", { name: "Notes" }), "jkad");
+    expect(mutate).not.toHaveBeenCalled();
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+        {ui(true)}
+      </NextIntlClientProvider>,
+    );
+    await focusPanel(user, panel());
+    await user.keyboard("a");
+    expect(mutate).not.toHaveBeenCalled();
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+        {ui(false)}
+      </NextIntlClientProvider>,
+    );
+    await user.keyboard("a");
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate).toHaveBeenCalledWith({ findingId: "a1", action: "accept", prId: "pr1" });
+  });
+
+  it("the g a chord goes to Agents without accepting the picked finding", async () => {
+    const user = userEvent.setup();
+    // The app's global shortcuts (g-chords) listen on window, as AppShell mounts them.
+    renderHook(() => useGlobalShortcuts({ onOpenPalette: () => {}, onOpenHelp: () => {} }));
+    renderWithIntl(<FindingsPanel findings={RUN_A} prId="pr1" />);
+    await focusPanel(user, panel());
+    await user.keyboard("j");
+
+    await user.keyboard("ga");
+
+    expect(push).toHaveBeenCalledWith("/agents");
+    expect(mutate).not.toHaveBeenCalled();
   });
 });

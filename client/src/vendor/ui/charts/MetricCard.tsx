@@ -1,5 +1,5 @@
 /* MetricCard — KPI tile: big value, signed delta, and an optional Sparkline. */
-import React from "react";
+import type React from "react";
 import { Icon } from "../icons";
 import { Sparkline } from "./Sparkline";
 

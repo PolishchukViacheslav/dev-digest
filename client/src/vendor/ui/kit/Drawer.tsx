@@ -1,4 +1,4 @@
-import React from "react";
+import type React from "react";
 import { IconBtn } from "../primitives";
 
 export function Drawer({

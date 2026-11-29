@@ -1,6 +1,6 @@
 import React from "react";
 import { Icon } from "../icons";
-import { type ButtonProps } from "./tokens";
+import type { ButtonProps } from "./tokens";
 
 export type { ButtonProps };
 

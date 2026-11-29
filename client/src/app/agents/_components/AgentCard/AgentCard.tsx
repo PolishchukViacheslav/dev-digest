@@ -2,7 +2,6 @@
    we render the provider/model + skill count here. */
 "use client";
 
-import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, Badge, Toggle } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
@@ -16,12 +15,15 @@ export function AgentCard({
   skillCount,
   onClick,
   onToggle,
+  onDeleted,
 }: {
   ag: Agent;
   active?: boolean;
   skillCount?: number;
   onClick?: () => void;
   onToggle?: (enabled: boolean) => void;
+  /** Called after the agent was deleted (e.g. leave its editor page). */
+  onDeleted?: () => void;
 }) {
   const t = useTranslations("agents");
   const del = useDeleteAgent();
@@ -39,9 +41,12 @@ export function AgentCard({
           </div>
         )}
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
-            if (window.confirm(`Delete agent "${ag.name}"? This cannot be undone.`)) del.mutate(ag.id);
+            if (window.confirm(`Delete agent "${ag.name}"? This cannot be undone.`)) {
+              del.mutate(ag.id, { onSuccess: () => onDeleted?.() });
+            }
           }}
           disabled={del.isPending}
           title="Delete agent"

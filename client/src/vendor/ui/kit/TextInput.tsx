@@ -1,4 +1,4 @@
-import React from "react";
+import type React from "react";
 
 /** REAL controlled text input (prototype TextInput was display-only). */
 export function TextInput({

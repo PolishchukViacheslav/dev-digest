@@ -16,7 +16,8 @@ export function PRRow({ pr, repoId }: { pr: PrMeta; repoId: string }) {
   const t = useTranslations("prReview");
   const router = useRouter();
   const [h, setH] = React.useState(false);
-  const st = STATUS_META[pr.status] ?? STATUS_META.needs_review!;
+  // The fallback guards an unknown status from the API (responses are not validated at runtime yet).
+  const st = STATUS_META[pr.status] ?? STATUS_META.needs_review;
   const { size, lines } = sizeOf(pr);
   const reviewed = pr.score != null; // null score ⇒ PR has never been reviewed
   return (

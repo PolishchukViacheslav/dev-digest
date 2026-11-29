@@ -11,25 +11,54 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "verbatimModuleSyntax": false,
-    "declaration": true,
-    "sourceMap": true,
-    "composite": false,
+    "verbatimModuleSyntax": true,
     "jsx": "preserve",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["node"],
-    "plugins": [{ "name": "next" }],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "node"
+    ],
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
     "paths": {
-      "@/*": ["./src/*"],
-      "@devdigest/shared": ["./src/vendor/shared/index.ts"],
-      "@devdigest/shared/*": ["./src/vendor/shared/*"],
-      "@devdigest/ui": ["./src/vendor/ui/index.ts"],
-      "@devdigest/ui/*": ["./src/vendor/ui/*"]
+      "@/*": [
+        "./src/*"
+      ],
+      "@devdigest/shared": [
+        "./src/vendor/shared/index.ts"
+      ],
+      "@devdigest/shared/*": [
+        "./src/vendor/shared/*"
+      ],
+      "@devdigest/ui": [
+        "./src/vendor/ui/index.ts"
+      ],
+      "@devdigest/ui/*": [
+        "./src/vendor/ui/*"
+      ]
     },
     "noEmit": true,
     "allowJs": true,
-    "incremental": true
+    "incremental": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedParameters": true,
+    "noPropertyAccessFromIndexSignature": true
   },
-  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
-  "exclude": ["node_modules"]
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
 }

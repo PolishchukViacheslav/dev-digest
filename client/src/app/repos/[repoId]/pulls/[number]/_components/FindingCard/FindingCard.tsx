@@ -52,7 +52,9 @@ export function FindingCard({
   const muted = accepted || dismissed;
 
   return (
-    <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted)}>
+    // tabIndex -1: the j/k shortcuts move focus here, and a click on the card focuses it
+    // (FindingsPanel then picks it for the a/d shortcuts) without adding a Tab stop.
+    <div data-finding-id={f.id} tabIndex={-1} style={s.card(!!focused, sevColor, muted)}>
       <div onClick={() => setExpanded((e) => !e)} style={s.header}>
         <div style={s.badgeWrap}>
           <SeverityBadge severity={f.severity as Severity} compact />

@@ -1,4 +1,4 @@
-import { type IconName } from "../icons";
+import type { IconName } from "../icons";
 
 export type Severity = "CRITICAL" | "WARNING" | "SUGGESTION" | "INFO";
 export type Category = "bug" | "security" | "perf" | "style" | "test";

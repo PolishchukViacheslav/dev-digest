@@ -26,7 +26,9 @@ export function InlineComposer({
   const [text, setText] = React.useState("");
   const submit = async () => {
     const body = text.trim();
-    if (!body) return;
+    // Cmd/Ctrl+Enter bypasses the disabled Post button: without the `posting` guard
+    // each press posts another public comment on GitHub.
+    if (!body || commenting.posting) return;
     try {
       await commenting.onSubmit({
         path,
@@ -38,7 +40,7 @@ export function InlineComposer({
       setText("");
       onClose();
     } catch {
-      /* error toast is raised by the caller; keep the draft open */
+      /* the global mutation error toast reports it; keep the draft open */
     }
   };
   return (

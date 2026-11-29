@@ -13,12 +13,15 @@ export function toShellRepo(r: Repo): RepoSummary {
   };
 }
 
-/** Whether an event target is a text-entry element (guards typing-aware shortcuts). */
+/** Whether an event target takes typed input (text fields, selects, contenteditable), so single-key shortcuts must leave it alone. */
 export function isTextInput(el: EventTarget | null): boolean {
   const node = el as HTMLElement | null;
   return (
     !!node &&
-    (node.tagName === "INPUT" || node.tagName === "TEXTAREA" || node.isContentEditable)
+    (node.tagName === "INPUT" ||
+      node.tagName === "TEXTAREA" ||
+      node.tagName === "SELECT" ||
+      node.isContentEditable)
   );
 }
 

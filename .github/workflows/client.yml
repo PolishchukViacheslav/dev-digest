@@ -1,5 +1,5 @@
 # Client suite — Next.js web app (@devdigest/web).
-# Typecheck + component/unit tests (vitest + jsdom). Hermetic: no API, no DB,
+# Shared-copy drift check + typecheck + Biome lint + component/unit tests (vitest + jsdom). Hermetic: no API, no DB,
 # no browser — fetch is mocked in the tests. The full-stack browser flow lives
 # in e2e-web.yml.
 name: client
@@ -9,10 +9,12 @@ on:
     branches: [main]
     paths:
       - 'client/**'
+      - 'server/src/vendor/shared/**'
       - '.github/workflows/client.yml'
   pull_request:
     paths:
       - 'client/**'
+      - 'server/src/vendor/shared/**'
       - '.github/workflows/client.yml'
 
 permissions:
@@ -44,6 +46,12 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # client/src/vendor/shared is a manual copy of server/src/vendor/shared (sync-shared skill).
+      - name: shared contracts copy matches the server
+        run: diff -r ../server/src/vendor/shared src/vendor/shared
+
       - run: pnpm typecheck
+
+      - run: pnpm lint
 
       - run: pnpm test

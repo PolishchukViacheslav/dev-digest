@@ -1,6 +1,6 @@
 import React from "react";
 import { Icon } from "../icons";
-import { type DropdownItemDef } from "./types";
+import type { DropdownItemDef } from "./types";
 
 function DropdownItem({ it, onClose }: { it: DropdownItemDef; onClose: () => void }) {
   const [h, setH] = React.useState(false);

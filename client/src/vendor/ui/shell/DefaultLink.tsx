@@ -1,4 +1,4 @@
-import React from "react";
+
 import type { LinkLike } from "./types";
 
 /** Fallback Link used when no router <Link> is provided via ShellContext. */

@@ -1,4 +1,4 @@
-import React from "react";
+import type React from "react";
 import { Icon, type IconName } from "../icons";
 import { SEV, CAT, type Severity, type Category } from "./tokens";
 

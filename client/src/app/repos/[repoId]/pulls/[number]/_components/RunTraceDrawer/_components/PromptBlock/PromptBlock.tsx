@@ -5,7 +5,9 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Icon, Modal } from "@devdigest/ui";
+import { PROMPT_COPIED_MS } from "../../constants";
 import { s } from "../../styles";
+import { useCopyToClipboard } from "../../useCopyToClipboard";
 import { PromptModalBody } from "../PromptModalBody";
 
 const miniBtnStyle: React.CSSProperties = {
@@ -24,12 +26,8 @@ export function PromptBlock({ label, text, color }: { label: string; text: strin
   const t = useTranslations("runs");
   const [open, setOpen] = React.useState(false);
   const [full, setFull] = React.useState(false);
-  const [copied, setCopied] = React.useState(false);
-  const copy = () => {
-    void navigator.clipboard?.writeText(text || "");
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1200);
-  };
+  const { copied, copy: copyText } = useCopyToClipboard(PROMPT_COPIED_MS);
+  const copy = () => void copyText(text || "");
   return (
     <div style={s.promptRow}>
       <div onClick={() => setOpen((o) => !o)} style={s.promptHead}>

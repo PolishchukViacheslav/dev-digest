@@ -3,10 +3,11 @@
    screen_agents.jsx. */
 "use client";
 
-import React from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Button, Dropdown, ErrorState, Skeleton, Icon, Badge } from "@devdigest/ui";
 import { AppShell } from "../../../components/app-shell";
+import { NotFoundState } from "@/components/NotFoundState/NotFoundState";
 import { AgentCard } from "../_components/AgentCard";
 import { AgentEditor } from "./_components/AgentEditor";
 import { useAgents, useAgent, useUpdateAgent } from "../../../lib/hooks/agents";
@@ -18,6 +19,7 @@ export default function AgentEditorPage() {
   const params = useParams<{ id: string }>();
   const search = useSearchParams();
   const router = useRouter();
+  const t = useTranslations("agents");
   const { id } = params;
 
   const { data: agents } = useAgents();
@@ -36,6 +38,20 @@ export default function AgentEditorPage() {
     { label: "Agents", href: "/agents" },
     { label: agent?.name ?? "Agent" },
   ];
+
+  // No agent with this id (a stale link, or it was deleted): retrying won't help.
+  if (error instanceof ApiError && error.status === 404) {
+    return (
+      <AppShell crumb={crumb}>
+        <NotFoundState
+          title={t("editor.notFoundTitle")}
+          body={t("editor.notFoundBody")}
+          backHref="/agents"
+          backLabel={t("editor.backToAgents")}
+        />
+      </AppShell>
+    );
+  }
 
   if (isError || (!isLoading && !agent)) {
     return (
@@ -87,6 +103,8 @@ export default function AgentEditorPage() {
                 active={a.id === id}
                 onClick={() => router.push(`/agents/${a.id}?tab=${tab}`)}
                 onToggle={(enabled) => update.mutate({ id: a.id, patch: { enabled } })}
+                // Deleting the agent open in the editor leaves its (now 404) page.
+                onDeleted={a.id === id ? () => router.replace("/agents") : undefined}
               />
             ))}
           </div>

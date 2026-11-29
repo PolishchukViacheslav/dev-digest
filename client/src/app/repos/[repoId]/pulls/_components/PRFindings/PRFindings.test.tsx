@@ -195,6 +195,15 @@ describe("PRFindings — hover popover", () => {
     );
   });
 
+  it("says so when the reviews loaded but hold no findings (stale row counts), instead of loading forever", () => {
+    usePrReviews.mockImplementation(() => ({ data: [], isError: false }));
+    renderCell(REVIEWED);
+    hoverOpen();
+    const dialog = screen.getByRole("dialog", { name: "0 findings in the latest review" });
+    expect(dialog).toHaveTextContent(messages.list.findingsPopover.empty);
+    expect(dialog).not.toHaveTextContent(messages.list.findingsPopover.loading);
+  });
+
   it("clicking a finding opens the PR on its Findings tab without triggering the row click", () => {
     const { onRowClick } = renderCell(REVIEWED);
     hoverOpen();

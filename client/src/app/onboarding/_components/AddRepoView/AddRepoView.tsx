@@ -28,7 +28,9 @@ export function AddRepoView() {
   }, [close]);
 
   const submit = async () => {
-    if (!repoUrl.trim()) return;
+    // The button is disabled while cloning, but Enter in the field reaches here too:
+    // without this guard a second Enter sends a second POST /repos.
+    if (!repoUrl.trim() || addRepo.isPending) return;
     setError(null);
     try {
       const repo = await addRepo.mutateAsync(repoUrl.trim());

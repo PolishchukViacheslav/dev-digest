@@ -1,6 +1,6 @@
-import React from "react";
+
 import { Icon } from "../icons";
-import { type TabDef } from "./types";
+import type { TabDef } from "./types";
 
 export function Tabs({
   tabs,

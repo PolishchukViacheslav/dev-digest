@@ -3,7 +3,6 @@
    Tab state still lives in ?tab= for forward-compatibility. */
 "use client";
 
-import React from "react";
 import { useTranslations } from "next-intl";
 import { Tabs } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
@@ -20,7 +19,8 @@ export function AgentEditor({ agent, tab, onTab }: { agent: Agent; tab: string; 
         <Tabs tabs={tabs} value={tab} onChange={onTab} pad="0 24px" />
       </div>
       <div style={s.body}>
-        <ConfigTab agent={agent} />
+        {/* Keyed by agent: switching agents starts the form from that agent's values. */}
+        <ConfigTab key={agent.id} agent={agent} />
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import React from "react";
+import type React from "react";
 import type { ShellContext, Crumb } from "./types";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";

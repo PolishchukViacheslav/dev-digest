@@ -4,7 +4,6 @@
    counts and the active level are owned by FindingsPanel. */
 "use client";
 
-import React from "react";
 import { useTranslations } from "next-intl";
 import type { Severity } from "@devdigest/shared";
 import { SEVERITY_LEVELS } from "../../constants";

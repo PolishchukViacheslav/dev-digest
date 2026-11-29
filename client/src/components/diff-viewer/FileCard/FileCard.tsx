@@ -30,6 +30,14 @@ function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): Commen
   return out;
 }
 
+/** Stable React key for a parsed line, unique within one file: add lines carry
+ *  newNo, del lines oldNo, context lines both, and hunk headers differ by range. A
+ *  CodeLine holds hover state and an unsent comment draft, so an index key would move
+ *  the draft to another line when the patch changes. */
+function lineKeyOf(ln: Line): string {
+  return ln.kind === "hunk" ? `hunk:${ln.text}` : `${ln.kind}:${ln.oldNo ?? ""}:${ln.newNo ?? ""}`;
+}
+
 export function FileCard({ file, commenting }: { file: PrFile; commenting?: DiffCommentApi }) {
   const t = useTranslations("shell");
   const [open, setOpen] = React.useState(
@@ -78,9 +86,9 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
           {lines.length === 0 ? (
             <div style={s.noDiff}>{t("diffViewer.noDiffText")}</div>
           ) : (
-            lines.map((ln, i) => (
+            lines.map((ln) => (
               <CodeLine
-                key={i}
+                key={lineKeyOf(ln)}
                 ln={ln}
                 path={file.path}
                 threads={threadsForLine(ln, matched)}
@@ -88,7 +96,7 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
               />
             ))
           )}
-          {commenting && commenting.showComments && <OutdatedComments threads={outdated} />}
+          {commenting?.showComments && <OutdatedComments threads={outdated} />}
         </div>
       )}
     </div>

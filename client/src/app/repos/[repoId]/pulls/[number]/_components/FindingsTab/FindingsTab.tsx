@@ -42,7 +42,9 @@ export function FindingsTab({
   onRunDone,
 }: FindingsTabProps) {
   const handleCancelAll = useCallback(() => {
-    liveRunIds.forEach((id) => cancelMutation.mutate(id));
+    liveRunIds.forEach((id) => {
+      cancelMutation.mutate(id);
+    });
   }, [liveRunIds, cancelMutation]);
 
   const handleOpenFirstTrace = useCallback(() => {

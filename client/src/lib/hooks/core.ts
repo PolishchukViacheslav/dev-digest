@@ -30,14 +30,35 @@ export function useSettings() {
 export function useUpdateSettings() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: ["settings", "update"],
+    // PUTs replace whole fields (e.g. the full feature_models map), so run them one at a
+    // time, in the order the user made the changes.
+    scope: { id: "settings" },
     mutationFn: (patch: SettingsUpdate) => api.put<Settings>("/settings", patch),
-    onSuccess: (data) => qc.setQueryData(["settings"], data),
+    // Optimistic: the next change (made before this PUT returns) is built from the
+    // updated settings instead of the stale ones, so it can't drop this change.
+    onMutate: async (patch) => {
+      await qc.cancelQueries({ queryKey: ["settings"] });
+      const previous = qc.getQueryData<Settings>(["settings"]);
+      if (previous) qc.setQueryData<Settings>(["settings"], { ...previous, ...patch });
+      return { previous };
+    },
+    onError: (_err, _patch, context) => {
+      if (context?.previous) qc.setQueryData(["settings"], context.previous);
+    },
+    // While a later change is still queued, keep its optimistic value on screen; the
+    // last PUT's response (which carries every change) replaces the cache.
+    onSuccess: (data) => {
+      if (qc.isMutating({ mutationKey: ["settings", "update"] }) <= 1) qc.setQueryData(["settings"], data);
+    },
   });
 }
 
 export function useTestConnection() {
   const qc = useQueryClient();
   return useMutation({
+    // The key row shows the failure inline; skip the global error toast.
+    meta: { inlineError: true },
     mutationFn: (input: ConnTestProvider | { provider: ConnTestProvider; key?: string }) => {
       const body = typeof input === "string" ? { provider: input } : input;
       return api.post<ConnTestResult>("/settings/test-connection", body);
@@ -74,6 +95,8 @@ export function useRepos() {
 export function useAddRepo() {
   const qc = useQueryClient();
   return useMutation({
+    // The add-repository form shows the failure inline; skip the global error toast.
+    meta: { inlineError: true },
     mutationFn: (url: string) => api.post<Repo>("/repos", { url }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["repos"] }),
   });

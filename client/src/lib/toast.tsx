@@ -44,15 +44,39 @@ const COLORS: Record<ToastKind, { bg: string; border: string; icon: string }> = 
   info: { bg: "var(--bg-elevated)", border: "var(--border-strong)", icon: "ℹ" },
 };
 
+/** How long a toast stays before it dismisses itself (ms). */
+const TOAST_DURATION_MS = 4000;
+
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = React.useState<Toast[]>([]);
   const seq = React.useRef(1);
+  // Auto-dismiss timers by toast id: cleared when a toast is closed by hand or the provider unmounts.
+  const timers = React.useRef(new Map<number, ReturnType<typeof setTimeout>>());
 
-  const push = React.useCallback((message: string, kind: ToastKind = "info") => {
-    const id = seq.current++;
-    setItems((prev) => [...prev, { id, kind, message }]);
-    // auto-dismiss after 4s
-    setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== id)), 4000);
+  const dismiss = React.useCallback((id: number) => {
+    clearTimeout(timers.current.get(id));
+    timers.current.delete(id);
+    setItems((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const push = React.useCallback(
+    (message: string, kind: ToastKind = "info") => {
+      const id = seq.current++;
+      setItems((prev) => [...prev, { id, kind, message }]);
+      timers.current.set(
+        id,
+        setTimeout(() => dismiss(id), TOAST_DURATION_MS),
+      );
+    },
+    [dismiss],
+  );
+
+  React.useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      for (const timer of pending.values()) clearTimeout(timer);
+      pending.clear();
+    };
   }, []);
 
   const api = React.useMemo<ToastApi>(
@@ -112,7 +136,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <span style={{ color: c.border, fontWeight: 700 }}>{c.icon}</span>
               <span style={{ flex: 1 }}>{t.message}</span>
               <button
-                onClick={() => setItems((prev) => prev.filter((x) => x.id !== t.id))}
+                type="button"
+                onClick={() => dismiss(t.id)}
                 style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 16 }}
                 aria-label="Dismiss"
               >

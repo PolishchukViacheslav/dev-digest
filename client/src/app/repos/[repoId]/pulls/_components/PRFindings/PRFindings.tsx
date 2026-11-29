@@ -110,7 +110,8 @@ export function PRFindings({ pr, repoId }: { pr: PrMeta; repoId: string }) {
       t("panel.severityFilter.count", { count, label: t(`panel.severityFilter.levels.${sev}`) }),
     )
     .join(", ");
-  const header = t("list.findingsPopover.header", { count: latest ? findings.length : total });
+  // Until the reviews load, the header uses the list row's counts.
+  const header = t("list.findingsPopover.header", { count: reviews.data ? findings.length : total });
 
   return (
     <>
@@ -161,13 +162,20 @@ export function PRFindings({ pr, repoId }: { pr: PrMeta; repoId: string }) {
                 close();
                 router.push(`/repos/${repoId}/pulls/${pr.number}?tab=findings`);
               }}
-              placeholder={
-                reviews.isError ? t("list.findingsPopover.error") : t("list.findingsPopover.loading")
-              }
+              placeholder={<FindingsPlaceholder isError={reviews.isError} isLoaded={!!reviews.data} />}
             />
           </div>,
           document.body,
         )}
     </>
   );
+}
+
+/** Shown in the popover when there are no findings to list: still loading, failed, or
+ *  loaded with none (the row's counts can be stale, e.g. right after a review was deleted). */
+function FindingsPlaceholder({ isError, isLoaded }: { isError: boolean; isLoaded: boolean }) {
+  const t = useTranslations("prReview");
+  if (isError) return t("list.findingsPopover.error");
+  if (isLoaded) return t("list.findingsPopover.empty");
+  return t("list.findingsPopover.loading");
 }

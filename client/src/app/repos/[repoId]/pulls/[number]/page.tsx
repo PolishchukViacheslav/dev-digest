@@ -5,11 +5,12 @@
    Tab state lives in query (?tab). */
 "use client";
 
-import React from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { notFound, useParams, useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Skeleton, ErrorState } from "@devdigest/ui";
 import { AppShell } from "../../../../../components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
+import { NotFoundState } from "@/components/NotFoundState/NotFoundState";
 import { PrDetailHeader } from "./_components/PrDetailHeader";
 import { OverviewTab } from "./_components/OverviewTab";
 import { FindingsTab } from "./_components/FindingsTab";
@@ -27,12 +28,20 @@ export default function PRDetailPage() {
   const params = useParams<{ repoId: string; number: string }>();
   const search = useSearchParams();
   const router = useRouter();
+  const t = useTranslations("prReview");
   const { repoId, number } = params;
+  // A PR number is digits only; anything else can never match a PR.
+  if (!/^\d+$/.test(number)) notFound();
   const { activeRepo } = useActiveRepo();
   const repoNotFound = useRepoNotFound(repoId);
   // The route is keyed by PR number, but every PR API is keyed by the row's
   // uuid — resolve number → uuid via the (cached) pulls list before fetching.
-  const { data: pulls, isLoading: pullsLoading } = usePulls(repoId);
+  const {
+    data: pulls,
+    isLoading: pullsLoading,
+    error: pullsError,
+    refetch: refetchPulls,
+  } = usePulls(repoId);
   const prId = pulls?.find((p) => p.number === Number(number))?.id ?? null;
   const { data: pr, isLoading: detailLoading, isError, error, refetch } = usePullDetail(prId);
 
@@ -69,10 +78,7 @@ export default function PRDetailPage() {
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
-  const allFindings: FindingRecord[] = React.useMemo(
-    () => runs.flatMap((r) => r.findings),
-    [reviews],
-  );
+  const allFindings: FindingRecord[] = runs.flatMap((r) => r.findings);
   const lethalTrifecta = allFindings.filter((f) => f.kind === "lethal_trifecta");
   const findingsCount = allFindings.length;
 
@@ -107,13 +113,41 @@ export default function PRDetailPage() {
     );
   }
 
+  // The pulls list failed (e.g. the API is down): retry the list, not the PR.
+  if (!pulls) {
+    return (
+      <AppShell crumb={crumb}>
+        <ErrorState
+          fullScreen
+          title={t("list.errorTitle")}
+          body={pullsError instanceof ApiError ? pullsError.message : undefined}
+          onRetry={() => refetchPulls()}
+        />
+      </AppShell>
+    );
+  }
+
+  // The list loaded but has no PR with this number: retrying won't help.
+  if (prId == null) {
+    return (
+      <AppShell crumb={crumb}>
+        <NotFoundState
+          title={t("detail.notFoundTitle", { number })}
+          body={t("detail.notFoundBody")}
+          backHref={`/repos/${repoId}/pulls`}
+          backLabel={t("detail.backToList")}
+        />
+      </AppShell>
+    );
+  }
+
   if (isError || !pr) {
     return (
       <AppShell crumb={crumb}>
         <ErrorState
           fullScreen
-          title="Couldn't load this pull request"
-          body={error instanceof ApiError ? error.message : `PR #${number} could not be loaded.`}
+          title={t("detail.loadErrorTitle")}
+          body={error instanceof ApiError ? error.message : t("detail.loadErrorBody", { number })}
           onRetry={() => refetch()}
         />
       </AppShell>
@@ -171,9 +205,13 @@ export default function PRDetailPage() {
         )}
       </div>
 
-      {prId && traceRunId && (
+      {traceRunId && (
         <RunTraceDrawer
+          // Keyed by run: switching ?trace= starts from a fresh drawer (tab, open sections, copy state).
+          key={traceRunId}
           runId={traceRunId}
+          // A run that is still in progress streams its live log.
+          running={liveRunIds.includes(traceRunId)}
           prNumber={pr.number}
           findings={runs.find((r) => r.run_id === traceRunId)?.findings ?? []}
           agentName={runs.find((r) => r.run_id === traceRunId)?.agent_name ?? null}

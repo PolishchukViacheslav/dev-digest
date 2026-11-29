@@ -1,5 +1,4 @@
-/* ShortcutsHelp — keyboard-shortcuts cheat sheet overlay (triggered by `?`). */
-import React from "react";
+
 import { Kbd } from "../primitives";
 import { SHORTCUTS } from "../nav";
 

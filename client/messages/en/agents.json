@@ -49,7 +49,10 @@
       "evals": "Evals",
       "stats": "Stats",
       "ci": "CI"
-    }
+    },
+    "notFoundTitle": "Agent not found",
+    "notFoundBody": "This agent doesn’t exist. It may have been deleted.",
+    "backToAgents": "Back to agents"
   },
   "config": {
     "title": "Configuration",

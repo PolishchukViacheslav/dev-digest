@@ -11,10 +11,11 @@ import { Button, Drawer, LiveLogStream, Tabs, type LogLine } from "@devdigest/ui
 import type { FindingRecord } from "@devdigest/shared";
 import { useRunTrace } from "@/lib/hooks/trace";
 import { useRunEvents } from "@/lib/hooks/reviews";
-import { DRAWER_WIDTH, LOG_HEIGHT, TABS } from "./constants";
+import { DRAWER_WIDTH, LOG_HEIGHT, RAW_COPIED_MS, TABS } from "./constants";
 import { eventsToLog, traceLog } from "./helpers";
 import { s } from "./styles";
 import { TraceBody } from "./_components/TraceBody";
+import { useCopyToClipboard } from "./useCopyToClipboard";
 
 export interface RunTraceDrawerProps {
   runId: string;
@@ -46,16 +47,22 @@ export default function RunTraceDrawer({
   const { events, running: liveRunning } = useRunEvents(running ? [runId] : []);
   // Load the persisted trace once we're not (or no longer) running.
   const stillRunning = running && liveRunning;
-  const { data: trace, isLoading } = useRunTrace(runId, !stillRunning);
+  const { data: trace, isLoading, refetch: refetchTrace } = useRunTrace(runId, !stillRunning);
+
+  // The server saves the trace when the run completes. If it was requested earlier (the
+  // live stream dropped for a moment) the 404 is cached, so fetch it again once the
+  // server reports the run finished.
+  const wasRunning = React.useRef(running);
+  React.useEffect(() => {
+    if (wasRunning.current && !running) void refetchTrace();
+    wasRunning.current = running;
+  }, [running, refetchTrace]);
 
   // Copy the model's raw output to the clipboard (footer button), with a brief
   // visual confirmation. Disabled until the trace (and its raw output) loads.
-  const [rawCopied, setRawCopied] = React.useState(false);
+  const { copied: rawCopied, copy } = useCopyToClipboard(RAW_COPIED_MS);
   const copyRaw = () => {
-    if (!trace?.raw_output) return;
-    void navigator.clipboard?.writeText(trace.raw_output);
-    setRawCopied(true);
-    setTimeout(() => setRawCopied(false), 1500);
+    if (trace?.raw_output) void copy(trace.raw_output);
   };
 
   const log: LogLine[] = eventsToLog(events);
