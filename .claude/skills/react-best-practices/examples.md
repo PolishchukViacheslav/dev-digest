@@ -88,10 +88,10 @@ const CATEGORIES = ['Tech', 'Startup', 'Lifestyle'];
 
 ---
 
-## Container / Presenter Split
+## Early Returns + Extracted List
 
 ```jsx
-// BAD: Mixed data fetching and rendering
+// BAD: state handling and 150 lines of list markup in one component
 const BlogList = () => {
   const { data, loading, error } = useBlogs();
   if (loading) return <Loader />;
@@ -99,8 +99,9 @@ const BlogList = () => {
   // ... 150 lines of rendering logic
 };
 
-// GOOD: Container fetches, presenter renders
-const BlogListContainer = () => {
+// GOOD: the component that calls the hook handles each state with an early return;
+// the mapped list is its own component (see react-frontend-architecture, CMP-1)
+const BlogList = () => {
   const { data, loading, error } = useBlogs();
   if (loading) return <Loader />;
   if (error) return <p>Error loading blogs</p>;

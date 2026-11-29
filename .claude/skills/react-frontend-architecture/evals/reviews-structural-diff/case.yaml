@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: reviews-structural-diff
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  review.md flags the planted structural problems: the inline useQuery with hand-typed keys in
+  CommentsPanel, the export * index.ts barrel, the import of another route's _components and the shared
+  component importing from src/app, the configurable useComments hook, query data copied into useState,
+  the exported constant in a component file, and (as critical) the server loading.tsx importing a value
+  from a 'use client' constants module. Naming, enum and Record<string> issues are suggestions. The child
+  route's import of the parent pulls/helpers.ts is not reported as a problem.

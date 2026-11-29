@@ -10,10 +10,14 @@
 - `src/vendor/ui` = `@devdigest/ui` primitives · `messages/en/<namespace>.json` UI strings
 
 ## Conventions (non-default)
-- Component folder: `Name.tsx` · `index.ts` · `constants.ts` · `helpers.ts` · `styles.ts` · `Name.test.tsx`
+- Before creating, moving or splitting files, or reviewing structure: use the `react-frontend-architecture`
+  skill (placement, naming, data layer, legacy shapes not to copy).
+- Component: start with `Name.tsx`; make a `Name/` folder only when it gets satellites (`Name.test.tsx`,
+  `constants.ts`, `helpers.ts`, `styles.ts`, sub-components). No `index.ts` or barrels: import the file itself.
 - Styles = `CSSProperties` objects in `styles.ts` using CSS vars (`var(--border)`). Tailwind 4 is installed,
   but app code barely uses utility classes — follow the styles.ts pattern.
-- Components never fetch; data always goes through a hook in `lib/hooks`.
+- Components never fetch. New data code: `queryOptions`/`mutationOptions` factories in
+  `src/lib/queries/<entity>Queries.ts` + one thin hook per file in `src/lib/hooks/use<Verb><Thing>.ts`.
 - UI text only via `useTranslations` + `messages/en/*.json`.
 - Reuse `@devdigest/ui` primitives before writing new ones.
 
