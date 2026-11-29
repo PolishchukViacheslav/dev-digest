@@ -20,6 +20,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-29 — drizzle migration numbers are per-branch: the intent-layer branch generated `0011_uneven_lady_mastermind` while the main checkout's repo-conventions WIP already has its own `0011_careful_colonel_america` (+ `0011_snapshot.json`, journal idx 11) → whichever branch merges second must delete its generated 0011 SQL + snapshot + journal entry and re-run `pnpm db:generate` on top; never hand-renumber (server/src/db/migrations/meta/_journal.json:83)
 - 2026-11-29 — a module facade exposed as a `Container` getter built by `modules/<m>/wiring.ts` (which imports `type Container`) shows up in `pnpm arch:check` as `warn no-circular` (container → wiring → container, plus a second path via `settings/index.ts` → `feature-models.ts`); it is type-only, not a runtime cycle, and warnings don't change the exit code → expect it like repo-intel's, don't restructure or baseline it (server/src/platform/container.ts:143)
 - 2026-11-30 — `GET /repos/:id/pulls` syncs only the most recent page of PRs from GitHub (a fresh import of the upstream repo got 50 of 80+; #250 missing) and there is no import-by-number → in a fresh/scratch DB pick a recent PR for demos or fixtures; older PRs can't be pulled in without a code change (server/src/modules/pulls/routes.ts:26)
+- 2026-11-30 — upstream lesson modules (e.g. `skills` from `upstream/lesson-2-lab/skills`) are written pre-onion: service takes `Container` + a concrete repository (R3), helpers import `db/rows` (R1), the store returns rows (R4). R8 also blocks a module's `wiring.ts` from importing ANOTHER module's repository → when porting, split into ports/service/repository+mapper/wiring; share a store across modules through a `Container` getter (`container.skillStore`, used by skills and conventions) and expose cross-module functions via that module's `index.ts` (`settings/index.ts` → `resolveFeatureModel`) (server/src/platform/container.ts:104, server/src/modules/settings/index.ts:5)
 
 ## Tool & Library Notes
 <!-- Dependency/tool/env quirks and measured facts (timings, limits, sizes) -->
@@ -28,9 +29,11 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-29 — `pnpm exec tsx <scratch>/probe.ts` with top-level `await` fails outside a package (`Top-level await is currently not supported with the "cjs" output format`, ERR_REQUIRE_ASYNC_MODULE): a file outside any `type: module` package is compiled as CJS → name throwaway probes `*.mts` (imports of server `.ts` sources by absolute path then work)
 - 2026-11-30 — reasoning "flash" models on OpenRouter (deepseek/deepseek-v4-flash) spend `max_tokens` on reasoning before the answer: with `max_tokens: 800` a ~7.7k-token classifier prompt failed schema validation on every attempt (JSON cut off), while a short prompt passed → give structured calls to reasoning models generous headroom (4000) even when the JSON is ~200 tokens (server/src/modules/intent/constants.ts:38)
 - 2026-11-30 — Node's `net.BlockList` matches plain IPv4 addresses against an IPv6 rule for `::ffff:0:0/96` (IPv4-mapped): adding it to the IPv6 blocklist made every IPv4 (8.8.8.8, GitHub) "not public" and would have blocked all outbound fetches. SIIT is `::ffff:0:0:0/96` → never add the mapped range to a BlockList; probe `isPublicAddress` with public + private v4/v6 after any edit (server/src/adapters/http/ip-policy.ts:41)
+- 2026-11-30 — the `conventions` feature model defaults to `openai`/`gpt-5.4`, but this dev env only has an OpenRouter key: extraction fails with `config_error: OPENAI_API_KEY is not configured` until `PUT /settings {"feature_models":{"conventions":{"provider":"openrouter","model":"deepseek/deepseek-v4-flash"}}}`. Measured on the dev-digest clone with that model: 14 files sent (2 configs + 12 ranked samples), 12 candidates proposed, 12 survived the code evidence check, ~20 s (server/src/vendor/shared/contracts/platform.ts:77)
 
 ## Recurring Errors & Fixes
 <!-- Exact error → root cause → fix -->
+- 2026-11-30 — `POST /skills/import` sends the file base64-encoded inside JSON, so the app-wide Fastify `bodyLimit: 1_048_576` answers 413 for files over ~750 KB, long before the service's 5 MB cap is checked → give upload routes their own `bodyLimit` (≈ cap × 4/3 + slack) (server/src/app.ts:50, server/src/modules/skills/constants.ts:9)
 
 ## Session Notes
 <!-- One line per session that added entries: date — task — entries -->
@@ -40,6 +43,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-29 — Smart Diff server module + GET /pulls/:id/smart-diff — 2 entries
 - 2026-11-29 — intent layer backend (T0–T10, T13) — 3 entries
 - 2026-11-30 — L03 intent classifier + SSRF fixes, live verification — 3 entries
+- 2026-11-30 — L02 homework: Conventions Extractor + Skills lab port (onion) — 3 entries
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
