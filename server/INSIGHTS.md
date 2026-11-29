@@ -9,6 +9,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 
 ## What Doesn't Work
 <!-- Dead ends and antipatterns: what was tried, why it failed, what to do instead (highest value) -->
+- 2026-11-30 — triggering `POST /pulls/:id/review` for a PR whose detail page was never opened: the clone lacks the PR head sha, the `pr_files` fallback is empty (files are synced by `GET /pulls/:id`), so the model gets an EMPTY diff and the run reports `approve`, 0 findings, ~1 s — looks like a clean pass → call `GET /pulls/:id` first (what the UI does) and treat "0 changed file(s)" in the run log as a failed run, not a result (server/src/modules/reviews/diff-loader.ts:19)
 
 ## Codebase Patterns
 <!-- Non-obvious conventions, hidden dependencies between files, architecture decisions and their reason -->
@@ -33,6 +34,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-22 — run cost badge (M1) — 3 entries
 - 2026-11-29 — onion-architecture skill + dependency-cruiser guard — 1 entry
 - 2026-11-30 — L02 homework: Conventions Extractor + Skills lab port (onion) — 3 entries
+- 2026-11-30 — API Contract Reviewer with/without-skills experiment — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
