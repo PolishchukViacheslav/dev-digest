@@ -242,6 +242,8 @@ export type ConventionSkillDraft = z.infer<typeof ConventionSkillDraft>;
 
 /** Save the (edited) draft as a skill. Type and source are fixed by the server: convention / extracted. */
 export const ConventionSkillInput = z.object({
+  /** Accepted candidates this skill is built from; omitted = all accepted (one skill per subset → several skills). */
+  convention_ids: z.array(z.string().uuid()).min(1).optional(),
   name: SkillSlug,
   description: z.string().trim().min(1).max(500),
   body: z.string().trim().min(1).max(50_000),

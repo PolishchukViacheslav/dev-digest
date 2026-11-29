@@ -3,6 +3,7 @@ import type { ConventionCandidate } from '@devdigest/shared';
 import {
   buildConventionsSkill,
   configCandidatePaths,
+  conventionsSkillName,
   evidenceRef,
   locateSnippet,
   ruleKey,
@@ -114,5 +115,17 @@ describe('buildConventionsSkill', () => {
     expect(evidenceRef({ evidence_path: 'a.ts', evidence_start_line: 4, evidence_end_line: 4 })).toBe('a.ts:4');
     expect(evidenceRef({ evidence_path: 'a.ts', evidence_start_line: 4, evidence_end_line: 9 })).toBe('a.ts:4-9');
     expect(evidenceRef({ evidence_path: 'a.ts', evidence_start_line: null, evidence_end_line: null })).toBe('a.ts');
+  });
+});
+
+describe('conventionsSkillName', () => {
+  const c = (category: string | null) => candidate({ category, status: 'accepted', accepted: true });
+  it('uses repo-conventions for the whole accepted set or a mixed subset', () => {
+    expect(conventionsSkillName([c('api layer'), c('naming')], 2)).toBe('repo-conventions');
+    expect(conventionsSkillName([c('api layer'), c('naming')], 5)).toBe('repo-conventions');
+  });
+  it('names a single-category subset after its category', () => {
+    expect(conventionsSkillName([c('Error Handling!')], 3)).toBe('repo-conventions-error-handling');
+    expect(conventionsSkillName([c(null)], 3)).toBe('repo-conventions');
   });
 });

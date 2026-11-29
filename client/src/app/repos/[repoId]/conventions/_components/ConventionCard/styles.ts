@@ -1,7 +1,11 @@
 import type { CSSProperties } from "react";
 
+// Longhand border props: the accepted variant swaps borderColor, and mixing it with the
+// `border` shorthand makes React warn and drop the colour on re-render.
 const card: CSSProperties = {
-  border: "1px solid var(--border)",
+  borderWidth: 1,
+  borderStyle: "solid",
+  borderColor: "var(--border)",
   borderRadius: 10,
   background: "var(--bg-elevated, var(--surface))",
   padding: "16px 18px",

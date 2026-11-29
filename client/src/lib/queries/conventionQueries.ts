@@ -13,11 +13,17 @@ export const conventionQueries = {
       queryFn: () => api.get<ConventionList>(`/repos/${repoId}/conventions`),
     }),
 
-  /** Rebuilt from the current accepted set each time the modal opens — never served stale. */
-  skillDraft: (repoId: string) =>
+  /**
+   * Draft from the accepted candidates — all of them, or the subset in `ids` (one skill per
+   * subset). Rebuilt each time the modal opens — never served stale.
+   */
+  skillDraft: (repoId: string, ids: string[] = []) =>
     queryOptions({
-      queryKey: [...conventionQueries.all(), "skill-draft", repoId] as const,
-      queryFn: () => api.get<ConventionSkillDraft>(`/repos/${repoId}/conventions/skill-draft`),
+      queryKey: [...conventionQueries.all(), "skill-draft", repoId, [...ids].sort().join(",")] as const,
+      queryFn: () =>
+        api.get<ConventionSkillDraft>(
+          `/repos/${repoId}/conventions/skill-draft${ids.length ? `?ids=${encodeURIComponent(ids.join(","))}` : ""}`,
+        ),
       staleTime: 0,
       gcTime: 0,
     }),

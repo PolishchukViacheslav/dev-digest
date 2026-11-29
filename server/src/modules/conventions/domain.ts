@@ -179,6 +179,26 @@ export function evidenceRef(c: Pick<ConventionCandidate, 'evidence_path' | 'evid
   return end == null || end === start ? `${c.evidence_path}:${start}` : `${c.evidence_path}:${start}-${end}`;
 }
 
+/** `Error Handling!` → `error-handling` (a SkillSlug-safe fragment). */
+function slugify(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Default skill name: `repo-conventions` for the whole accepted set; when the
+ * user splits off a subset that shares one category, name it after that
+ * category (`repo-conventions-error-handling`) so several skills don't collide.
+ */
+export function conventionsSkillName(selected: ConventionCandidate[], acceptedTotal: number): string {
+  if (selected.length === 0 || selected.length >= acceptedTotal) return CONVENTIONS_SKILL_NAME;
+  const categories = new Set(selected.map((c) => slugify(c.category ?? '')));
+  const [only] = [...categories];
+  return categories.size === 1 && only ? `${CONVENTIONS_SKILL_NAME}-${only}` : CONVENTIONS_SKILL_NAME;
+}
+
 /**
  * Markdown skill from the ACCEPTED candidates only (pending and rejected are
  * filtered out here, whatever the caller passes), grouped by category, each
@@ -187,6 +207,7 @@ export function evidenceRef(c: Pick<ConventionCandidate, 'evidence_path' | 'evid
 export function buildConventionsSkill(
   repoFullName: string,
   candidates: ConventionCandidate[],
+  name: string = CONVENTIONS_SKILL_NAME,
 ): { name: string; description: string; body: string; conventionIds: string[] } {
   const accepted = candidates.filter((c) => c.status === 'accepted');
   const groups = new Map<string, ConventionCandidate[]>();
@@ -208,13 +229,13 @@ export function buildConventionsSkill(
 
   const n = accepted.length;
   const body = [
-    `# ${CONVENTIONS_SKILL_NAME}`,
+    `# ${name}`,
     `House conventions of \`${repoFullName}\`, extracted from its code and accepted by the team. Flag changes in the PR that violate any rule below and cite the offending \`file:line\`. Don't flag code the PR didn't touch.`,
     ...sections,
   ].join('\n\n');
 
   return {
-    name: CONVENTIONS_SKILL_NAME,
+    name,
     description: `Flag PR changes that break the ${n} house convention${n === 1 ? '' : 's'} extracted from ${repoFullName}.`,
     body,
     conventionIds: accepted.map((c) => c.id),

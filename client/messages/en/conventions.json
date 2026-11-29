@@ -54,6 +54,8 @@
     "created": "Skill \"{name}\" created",
     "loading": "Building the draft…",
     "draftError": "Could not build the skill draft.",
-    "createFailed": "Could not create the skill"
+    "createFailed": "Could not create the skill",
+    "select": "Conventions in this skill",
+    "selectHint": "Untick some to split them into several skills — one skill per selection. Changing the selection rebuilds the draft below."
   }
 }

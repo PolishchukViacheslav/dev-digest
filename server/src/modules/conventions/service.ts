@@ -13,6 +13,7 @@ import {
   ExtractionOutput,
   buildConventionsSkill,
   buildExtractionMessages,
+  conventionsSkillName,
   clampConfidence,
   configCandidatePaths,
   locateSnippet,
@@ -112,19 +113,20 @@ export class ConventionsService {
     return updated;
   }
 
-  /** Pre-filled skill from the accepted candidates, for the user to edit before saving. */
-  async skillDraft(workspaceId: string, repoId: string): Promise<ConventionSkillDraft> {
-    const { repo, candidates } = await this.acceptedOrThrow(workspaceId, repoId);
-    const draft = buildConventionsSkill(repo.fullName, candidates);
+  /**
+   * Pre-filled skill from the accepted candidates (or the accepted subset in
+   * `ids`, to split them into several skills), for the user to edit before saving.
+   */
+  async skillDraft(workspaceId: string, repoId: string, ids?: string[]): Promise<ConventionSkillDraft> {
+    const { repo, selected, acceptedTotal } = await this.selectAccepted(workspaceId, repoId, ids);
+    const draft = buildConventionsSkill(repo.fullName, selected, conventionsSkillName(selected, acceptedTotal));
     return { name: draft.name, description: draft.description, body: draft.body, convention_ids: draft.conventionIds };
   }
 
   /** Save the edited draft as a `convention` / `extracted` skill. */
   async createSkill(workspaceId: string, repoId: string, input: ConventionSkillInput): Promise<Skill> {
-    const { candidates } = await this.acceptedOrThrow(workspaceId, repoId);
-    const evidenceFiles = [
-      ...new Set(candidates.filter((c) => c.status === 'accepted').map((c) => c.evidence_path)),
-    ];
+    const { selected } = await this.selectAccepted(workspaceId, repoId, input.convention_ids);
+    const evidenceFiles = [...new Set(selected.map((c) => c.evidence_path))];
     return this.deps.skills.insert({
       workspaceId,
       name: input.name,
@@ -154,13 +156,21 @@ export class ConventionsService {
     return { candidates, last_scan_at: last };
   }
 
-  private async acceptedOrThrow(workspaceId: string, repoId: string) {
+  /** Accepted candidates, narrowed to `ids` when given; ids that aren't accepted are ignored. */
+  private async selectAccepted(workspaceId: string, repoId: string, ids?: string[]) {
     const repo = await this.requireRepo(workspaceId, repoId);
-    const candidates = await this.deps.store.listByRepo(workspaceId, repoId);
-    if (!candidates.some((c) => c.status === 'accepted')) {
+    const accepted = (await this.deps.store.listByRepo(workspaceId, repoId)).filter(
+      (c) => c.status === 'accepted',
+    );
+    if (accepted.length === 0) {
       throw new AppError('no_accepted_conventions', 'Accept at least one convention first.', 400);
     }
-    return { repo, candidates };
+    const wanted = ids?.length ? new Set(ids) : null;
+    const selected = wanted ? accepted.filter((c) => wanted.has(c.id)) : accepted;
+    if (selected.length === 0) {
+      throw new AppError('no_accepted_conventions', 'Select at least one accepted convention.', 400);
+    }
+    return { repo, selected, acceptedTotal: accepted.length };
   }
 
   /** Configs (capped) first, then the ranked samples; unreadable files are skipped. */

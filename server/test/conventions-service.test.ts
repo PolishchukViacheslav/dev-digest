@@ -231,6 +231,40 @@ describe('ConventionsService skill from accepted conventions', () => {
     expect(inserted[0]!.body).toContain('(edited)');
   });
 
+  it('splits accepted conventions into several skills by subset', async () => {
+    const store = new InMemoryConventionStore();
+    const llm = new MockLLMProvider('openai', { structuredBySchema: { conventions_extraction: MODEL_OUTPUT } });
+    const { service, inserted } = makeService(store, llm);
+    const { candidates } = await service.extract(WS, REPO.id);
+    const [api, hooks] = candidates;
+    await service.update(WS, api!.id, { status: 'accepted' });
+    await service.update(WS, hooks!.id, { status: 'accepted' });
+
+    const apiDraft = await service.skillDraft(WS, REPO.id, [api!.id]);
+    expect(apiDraft.convention_ids).toEqual([api!.id]);
+    expect(apiDraft.name).toBe('repo-conventions-api-layer'); // subset of one category → named after it
+    expect(apiDraft.body).toContain('# repo-conventions-api-layer');
+    expect(apiDraft.body).not.toContain('useQuery');
+
+    const all = await service.skillDraft(WS, REPO.id);
+    expect(all.name).toBe('repo-conventions');
+    expect(all.convention_ids).toHaveLength(2);
+
+    await service.createSkill(WS, REPO.id, {
+      convention_ids: [hooks!.id],
+      name: 'repo-conventions-data-fetching',
+      description: 'x',
+      body: 'y',
+      enabled: false,
+    });
+    expect(inserted[0]!.evidenceFiles).toEqual(['src/hooks/usePosts.ts']);
+
+    // ids that aren't accepted don't sneak in
+    await expect(service.skillDraft(WS, REPO.id, ['not-accepted-id'])).rejects.toMatchObject({
+      code: 'no_accepted_conventions',
+    });
+  });
+
   it('refuses to draft when nothing is accepted', async () => {
     const { service } = makeService(new InMemoryConventionStore(), new MockLLMProvider());
     await expect(service.skillDraft(WS, REPO.id)).rejects.toMatchObject({ code: 'no_accepted_conventions' });
