@@ -135,7 +135,7 @@ export type SecretsStatus = z.infer<typeof SecretsStatus>;
 export const RepoInput = z.object({
   // Length cap only — which URLs are accepted (github.com only) is decided by
   // the server's parseRepoUrl, not by this schema.
-  url: z.string().url().max(300),
+  repo_url: z.string().url().max(300),
 });
 export type RepoInput = z.infer<typeof RepoInput>;
 
@@ -146,8 +146,9 @@ export const Repo = z.object({
   name: z.string(),
   full_name: z.string(),
   default_branch: z.string(),
-  clone_path: z.string().nullable(),
-  last_polled_at: z.string().nullable(),
+  // Whether a local checkout exists; the server path itself stays server-side.
+  cloned: z.boolean(),
+  last_synced_at: z.string().nullable(),
   created_by: z.string().nullable(),
 });
 export type Repo = z.infer<typeof Repo>;
