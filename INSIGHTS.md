@@ -15,6 +15,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 ## Codebase Patterns
 <!-- Non-obvious conventions, hidden dependencies between files, architecture decisions and their reason -->
 - 2026-11-22 — the PR body goes into the reviewer prompt as context (up to 4000 chars) → a reviewer-fixture PR with planted bugs must have a neutral feature description; never name the planted defects in it, and keep the answer key outside the repo (reviewer-core/src/prompt.ts:99)
+- 2026-11-30 — extends the 2026-11-22 PR-body entry: linked skill bodies also reach the reviewer prompt (`## Skills / rules`), so skill good/bad examples that reuse the experiment PR's exact routes/fields hand the with-skills run the answer key and inflate the with/without comparison → write skill examples on a different resource than the fixture PR (docs/agent-prompts/skills/api-contract/breaking-change.md:11, reviewer-core/src/prompt.ts:109)
 
 ## Tool & Library Notes
 <!-- Dependency/tool/env quirks and measured facts (timings, limits, sizes) -->
@@ -22,6 +23,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-29 — `claude -p --agent <name> --json-schema …` returns no `structured_output` when the agent's frontmatter restricts `tools:`; the JSON comes back as a fenced block in `result` (Claude Code 2.1.326) → read `structured_output` first, then fall back to the JSON block in `result` (.claude/skills/pr-self-review/scripts/lib.mjs:379)
 - 2026-11-29 — with `server/node_modules` symlinked into a worktree (entry above), dependency-cruiser resolves npm imports to `../../../../server/node_modules/…`, so baseline entries for npm edges stop matching and `--ignore-known` reports legacy edges (drizzle-orm in pulls/routes.ts) as new errors. The onion PostToolUse hook also did not block a new R2 violation written under `.claude/worktrees/`, probably because its root resolves to the main checkout via `$CLAUDE_PROJECT_DIR` → trust depcruise baseline results only in the main checkout or with a real install (.claude/hooks/onion-arch-check.sh:10)
 - 2026-11-29 — measured: one headless pr-self-review run on a 3-file diff (Sonnet orchestrator and 4 reviewers, Opus verifier) took 80–144 s and $0.43–0.75; dependency-cruiser alone < 1 s → use these numbers for the pre-commit vs pre-push decision (move the LLM part to pre-push if the team median passes ~2 min) (.claude/skills/pr-self-review/scripts/hook.sh:84)
+- 2026-11-30 — zsh traps when scripting git in Bash calls (the shell here is zsh): a loop variable named `path` is tied to `$PATH` and breaks every later command (`command not found: curl`); `git show $U:server/x.ts` is parsed as a `:s` history modifier on `$U` (write `"${U}:server/x.ts"`); `set -- $IDS` does not word-split an unquoted variable → use other names (`key`, `fname`), brace the variable before `:`, and do multi-step HTTP checks in a `python3 -I -` heredoc
 
 ## Recurring Errors & Fixes
 <!-- Exact error → root cause → fix -->
@@ -30,6 +32,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 <!-- One line per session that added entries: date — task — entries -->
 - 2026-11-22 — severity-testing reviewer fixture PR — 2 entries
 - 2026-11-29 — pr-self-review skill (gate, hook, agents) — 5 entries
+- 2026-11-30 — L02 homework (conventions extractor, API contract reviewer skills) — 2 entries
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
