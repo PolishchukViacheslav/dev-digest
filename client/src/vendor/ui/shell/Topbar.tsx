@@ -46,6 +46,7 @@ export function Topbar({ ctx, crumb = [] }: { ctx: ShellContext; crumb?: Crumb[]
         })}
       </div>
       <button
+        type="button"
         onClick={ctx.onOpenCommandPalette}
         style={{
           marginLeft: "auto",

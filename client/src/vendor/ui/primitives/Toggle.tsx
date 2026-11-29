@@ -1,16 +1,29 @@
+import type React from "react";
+import { useFieldProps } from "../kit/fieldContext";
 
-
+/** On/off switch. It has no visible text, so give it a name: `aria-label`, `aria-labelledby`, a
+ *  `<label htmlFor>` pointing at its `id`, or put it in a FormField. */
 export function Toggle({
   on,
   onChange,
   size = 18,
+  id,
+  "aria-describedby": describedBy,
+  ...rest
 }: {
   on: boolean;
   onChange: (v: boolean) => void;
   size?: number;
-}) {
+} & Pick<
+  React.ButtonHTMLAttributes<HTMLButtonElement>,
+  "id" | "disabled" | "aria-label" | "aria-labelledby" | "aria-describedby" | "title"
+>) {
+  const field = useFieldProps(id, describedBy);
   return (
     <button
+      {...field}
+      {...rest}
+      type="button"
       onClick={() => onChange(!on)}
       role="switch"
       aria-checked={on}

@@ -22,13 +22,28 @@ export const s = {
     transition: "opacity .2s, border-color .12s, box-shadow .12s",
     boxShadow: focused ? `0 0 0 1px ${sevColor}` : "none",
   }),
+  /** The title button covers the header from here (position: relative). */
   header: {
+    position: "relative",
     display: "flex",
     alignItems: "flex-start",
     gap: 12,
     padding: "14px 16px",
+  } satisfies CSSProperties,
+  /** The expand/collapse button around the title: looks like plain text. */
+  toggle: {
+    padding: 0,
+    border: "none",
+    background: "none",
+    color: "inherit",
+    font: "inherit",
+    textAlign: "left",
     cursor: "pointer",
   } satisfies CSSProperties,
+  /** Controls above the stretched title button (its overlay has z-index 1). */
+  raised: { position: "relative", zIndex: 2 } satisfies CSSProperties,
+  /** file:line without a GitHub link (repo or head sha unknown), styled like MonoLink. */
+  location: { fontSize: 13, color: "var(--text-secondary)" } satisfies CSSProperties,
   badgeWrap: { paddingTop: 1 } satisfies CSSProperties,
   headerMain: { flex: 1, minWidth: 0 } satisfies CSSProperties,
   titleRow: {

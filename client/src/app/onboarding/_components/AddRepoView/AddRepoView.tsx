@@ -5,6 +5,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Icon, IconBtn, Kbd, TextInput, FormField } from "@devdigest/ui";
 import { useAddRepo } from "@/lib/hooks";
@@ -14,6 +15,7 @@ export function AddRepoView() {
   const router = useRouter();
   const [repoUrl, setRepoUrl] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
+  const errorId = React.useId();
   const addRepo = useAddRepo();
 
   const close = React.useCallback(() => router.push("/"), [router]);
@@ -80,16 +82,9 @@ export function AddRepoView() {
         <p style={{ fontSize: 14, color: "var(--text-secondary)", marginTop: 8, marginBottom: 28, lineHeight: 1.5 }}>
           Paste a GitHub repository URL — DevDigest clones it locally and imports open PRs.
           API keys aren’t needed here; set them once in{" "}
-          <a
-            href="/settings/api-keys"
-            onClick={(e) => {
-              e.preventDefault();
-              router.push("/settings/api-keys");
-            }}
-            style={{ color: "var(--accent-text)" }}
-          >
+          <Link href="/settings/api-keys" style={{ color: "var(--accent-text)" }}>
             Settings → API Keys
-          </a>
+          </Link>
           .
         </p>
 
@@ -99,6 +94,8 @@ export function AddRepoView() {
             onChange={setRepoUrl}
             mono
             placeholder="https://github.com/owner/repo"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             onKeyDown={(e) => {
               if (e.key === "Enter") submit();
             }}
@@ -107,6 +104,8 @@ export function AddRepoView() {
 
         {error && (
           <div
+            id={errorId}
+            role="alert"
             style={{
               display: "flex",
               alignItems: "center",
@@ -118,7 +117,7 @@ export function AddRepoView() {
               marginTop: 16,
             }}
           >
-            <Icon.XCircle size={16} style={{ color: "var(--crit)" }} />
+            <Icon.XCircle aria-hidden="true" size={16} style={{ color: "var(--crit)" }} />
             <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>{error}</span>
           </div>
         )}

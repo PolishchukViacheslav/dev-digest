@@ -22,6 +22,27 @@ describe("RunReviewDropdown", () => {
     expect(screen.getByText("Run Review")).toBeInTheDocument();
   });
 
+  it("the menu works from the keyboard and Escape returns focus to the trigger", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RunReviewDropdown prId="pr1" />);
+    const trigger = screen.getByRole("button", { name: "Run Review" });
+
+    await user.tab();
+    expect(trigger).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Run all enabled agents" })).toHaveFocus();
+
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: /Security/ })).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("a failed run request is reported once and still settles the caller", async () => {
     // An unhandled rejection here would fail the test run.
     vi.stubGlobal(
@@ -42,7 +63,7 @@ describe("RunReviewDropdown", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Run Review" }));
-    await user.click(screen.getByRole("button", { name: "Run all enabled agents" }));
+    await user.click(screen.getByRole("menuitem", { name: "Run all enabled agents" }));
 
     await waitFor(() => expect(onRunSettled).toHaveBeenCalledTimes(1));
     expect(onRunStart).toHaveBeenCalledTimes(1);

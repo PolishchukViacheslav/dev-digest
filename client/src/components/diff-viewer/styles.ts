@@ -11,11 +11,18 @@ export const s = {
     overflow: "hidden",
     background: "var(--bg-elevated)",
   } satisfies CSSProperties,
+  /** Full-width <button> that expands/collapses the file. */
   fileHeader: {
     display: "flex",
     alignItems: "center",
     gap: 10,
+    width: "100%",
     padding: "10px 12px",
+    border: "none",
+    background: "none",
+    color: "inherit",
+    font: "inherit",
+    textAlign: "left",
     cursor: "pointer",
   } satisfies CSSProperties,
   fileIcon: { color: "var(--text-muted)" } satisfies CSSProperties,

@@ -2,15 +2,16 @@
    severity found by the PR's latest review (e.g. ⓘ1 ⚠4), same icons as the PR
    timeline. "—" until the PR is reviewed, and when the review found nothing.
    Counts arrive with the list row (GET /repos/:id/pulls).
-   Hover (or keyboard focus) opens the same findings popover as the timeline, with
-   the latest review's findings (GET /pulls/:id/reviews, loaded on first open). The
-   card is portalled to <body> because the table card clips overflow. Leaving
-   trigger + card, Escape, scroll or resize close it. Clicking a finding opens the PR
-   on its Findings tab; clicking the icons opens the PR like the rest of the row. */
+   The counts are a link to the PR (like the rest of the row). Hover or keyboard focus
+   opens the same findings popover as the timeline, with the latest review's findings
+   (GET /pulls/:id/reviews, loaded on first open). The card is position:fixed (so the
+   table card's overflow:hidden doesn't clip it) and rendered right after the link, so
+   Tab moves from the counts into the card. Leaving trigger + card (pointer or focus),
+   Escape, scroll or resize close it. Clicking a finding opens the PR on its Findings tab. */
 "use client";
 
 import React from "react";
-import { createPortal } from "react-dom";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Icon, SEV } from "@devdigest/ui";
@@ -26,11 +27,14 @@ export function PRFindings({ pr, repoId }: { pr: PrMeta; repoId: string }) {
   const t = useTranslations("prReview");
   const router = useRouter();
   const [pos, setPos] = React.useState<PopoverPosition | null>(null);
-  const triggerRef = React.useRef<HTMLButtonElement | null>(null);
+  const triggerRef = React.useRef<HTMLAnchorElement | null>(null);
   const popoverRef = React.useRef<HTMLDivElement | null>(null);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Set while focus is moved back to the trigger after Escape, so that focus doesn't reopen the card.
+  const skipFocusOpen = React.useRef(false);
   const popoverId = React.useId();
   const open = pos !== null;
+  const prHref = `/repos/${repoId}/pulls/${pr.number}`;
 
   const reviews = usePrReviews(open ? pr.id : null);
   const latest = reviews.data?.find((r) => r.kind === "review");
@@ -76,7 +80,13 @@ export function PRFindings({ pr, repoId }: { pr: PrMeta; repoId: string }) {
       target instanceof Node &&
       (triggerRef.current?.contains(target) || popoverRef.current?.contains(target));
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key !== "Escape") return;
+      const focusInCard = popoverRef.current?.contains(document.activeElement) ?? false;
+      close();
+      if (focusInCard) {
+        skipFocusOpen.current = true;
+        triggerRef.current?.focus();
+      }
     };
     const onDown = (e: MouseEvent) => {
       if (!inside(e.target)) close();
@@ -113,60 +123,72 @@ export function PRFindings({ pr, repoId }: { pr: PrMeta; repoId: string }) {
   // Until the reviews load, the header uses the list row's counts.
   const header = t("list.findingsPopover.header", { count: reviews.data ? findings.length : total });
 
+  const onFocusIn = () => {
+    if (skipFocusOpen.current) {
+      skipFocusOpen.current = false;
+      return;
+    }
+    scheduleOpen(0);
+  };
+  // Focus moving between the trigger and the card keeps it open; leaving both closes it.
+  const onFocusOut = (e: React.FocusEvent) => {
+    const next = e.relatedTarget;
+    if (next instanceof Node && (triggerRef.current?.contains(next) || popoverRef.current?.contains(next))) {
+      return;
+    }
+    scheduleClose();
+  };
+
   return (
     <>
-      <button
+      <Link
         ref={triggerRef}
-        type="button"
+        href={prHref}
         aria-label={`${countsLabel} · ${t("list.findingsPopover.open")}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
         onMouseEnter={() => scheduleOpen(open ? 0 : HOVER_OPEN_DELAY_MS)}
         onMouseLeave={scheduleClose}
-        onFocus={() => scheduleOpen(0)}
-        onBlur={scheduleClose}
+        onFocus={onFocusIn}
+        onBlur={onFocusOut}
         style={s.trigger}
       >
         {levels.map(({ sev, count }) => {
           const I = Icon[SEV[sev].icon];
           return (
             <span key={sev} style={s.count(SEV[sev].c)}>
-              <I size={13} />
+              <I aria-hidden="true" size={13} />
               <span className="tnum">{count}</span>
             </span>
           );
         })}
-      </button>
+      </Link>
 
-      {pos &&
-        createPortal(
-          <div
-            ref={popoverRef}
-            id={popoverId}
-            role="dialog"
-            aria-label={header}
-            style={s.popover(pos)}
-            onMouseEnter={clearTimer}
-            onMouseLeave={scheduleClose}
-            onFocus={clearTimer}
-            onBlur={scheduleClose}
-            // React events bubble through portals: keep clicks in the card away from the row.
-            onClick={(e) => e.stopPropagation()}
-          >
-            <FindingsPopoverCard
-              header={header}
-              findings={findings}
-              itemTitle={t("list.findingsPopover.goToFinding")}
-              onSelect={() => {
-                close();
-                router.push(`/repos/${repoId}/pulls/${pr.number}?tab=findings`);
-              }}
-              placeholder={<FindingsPlaceholder isError={reviews.isError} isLoaded={!!reviews.data} />}
-            />
-          </div>,
-          document.body,
-        )}
+      {pos && (
+        <div
+          ref={popoverRef}
+          id={popoverId}
+          role="dialog"
+          aria-label={header}
+          style={s.popover(pos)}
+          onMouseEnter={clearTimer}
+          onMouseLeave={scheduleClose}
+          onFocus={clearTimer}
+          onBlur={onFocusOut}
+        >
+          <FindingsPopoverCard
+            header={header}
+            findings={findings}
+            itemTitle={t("list.findingsPopover.goToFinding")}
+            onSelect={() => {
+              close();
+              router.push(`${prHref}?tab=findings`);
+            }}
+            placeholder={<FindingsPlaceholder isError={reviews.isError} isLoaded={!!reviews.data} />}
+          />
+        </div>
+      )}
     </>
   );
 }

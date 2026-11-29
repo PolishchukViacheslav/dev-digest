@@ -134,7 +134,7 @@ describe("FindingsPanel — severity counters + filter", () => {
   it("works together with Hide low confidence: counts and list pass both conditions", () => {
     renderWithIntl(<FindingsPanel findings={MIXED} prId="pr1" />);
 
-    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("switch", { name: "Hide low confidence" }));
     expect(pill("2 Warning")).toBeInTheDocument();
 
     fireEvent.click(pill("2 Warning"));

@@ -3,6 +3,7 @@
    /settings/:section. */
 "use client";
 
+import { useId } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { EmptyState, SETTINGS_SECTIONS } from "@devdigest/ui";
@@ -18,21 +19,29 @@ export function SettingsView() {
   const params = useParams<{ section: string }>();
   const section = params.section ?? DEFAULT_SECTION;
   const current = SETTINGS_SECTIONS.find((sec) => sec.key === section) ?? SETTINGS_SECTIONS[0];
+  const navTitleId = useId();
 
   return (
     <AppShell crumb={[{ label: t("breadcrumb"), href: "/settings/api-keys" }, { label: current.label }]}>
       <div style={s.layout}>
-        <div style={s.nav}>
-          <h1 style={s.navTitle}>{t("title")}</h1>
+        <nav aria-labelledby={navTitleId} style={s.nav}>
+          <h1 id={navTitleId} style={s.navTitle}>
+            {t("title")}
+          </h1>
           {SETTINGS_SECTIONS.map((sec) => {
             const on = sec.key === section;
             return (
-              <Link key={sec.key} href={`/settings/${sec.key}`}>
-                <div style={s.navItem(on)}>{sec.label}</div>
+              <Link
+                key={sec.key}
+                href={`/settings/${sec.key}`}
+                aria-current={on ? "page" : undefined}
+                style={s.navItem(on)}
+              >
+                {sec.label}
               </Link>
             );
           })}
-        </div>
+        </nav>
         <div style={s.pane}>
           {section === SECTION_API_KEYS ? (
             <SettingsApiKeys />

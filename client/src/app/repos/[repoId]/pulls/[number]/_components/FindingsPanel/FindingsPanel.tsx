@@ -40,6 +40,7 @@ export function FindingsPanel({
   // The finding the user picked (j/k or a click). Nothing is picked at first, so a/d
   // can't act on a card the user never chose.
   const [focusedId, setFocusedId] = React.useState<string | null>(null);
+  const hideLowLabelId = React.useId();
 
   // Counts follow "hide low confidence" but not the severity filter itself, so each
   // pill's number always equals the cards you get by clicking it. Derived from props
@@ -102,8 +103,10 @@ export function FindingsPanel({
       <div style={s.toolbar}>
         <SeverityCounters counts={counts} active={severity} onToggle={toggleSeverity} />
         <div style={s.toggleGroup}>
-          {t("panel.hideLowConfidence")}
-          <Toggle on={hideLow} onChange={setHideLow} size={16} />
+          {/* Named via aria-labelledby, not a <label>: a click on the text focuses the panel (for
+              the j/k shortcuts) without flipping the switch. */}
+          <span id={hideLowLabelId}>{t("panel.hideLowConfidence")}</span>
+          <Toggle on={hideLow} onChange={setHideLow} size={16} aria-labelledby={hideLowLabelId} />
         </div>
       </div>
 

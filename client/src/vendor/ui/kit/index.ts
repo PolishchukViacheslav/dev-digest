@@ -1,4 +1,4 @@
-export type { TabDef, DropdownItemDef } from "./types";
+export type { TabDef, DropdownItemDef, DropdownTriggerProps } from "./types";
 export { Drawer } from "./Drawer";
 export { Modal } from "./Modal";
 export { Tabs } from "./Tabs";
@@ -9,3 +9,4 @@ export { SelectInput } from "./SelectInput";
 export { SearchableSelect } from "./SearchableSelect";
 export { Textarea } from "./Textarea";
 export { Checkbox } from "./Checkbox";
+export { useDialog } from "./useDialog";

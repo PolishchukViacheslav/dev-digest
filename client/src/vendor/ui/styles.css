@@ -222,6 +222,73 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---- a11y helpers: pseudo-classes and pseudo-elements that inline styles can't express ---- */
+
+/* Text for screen readers only (live regions, extra labels). */
+.dd-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Stretched target: a link or button whose click area covers its nearest positioned ancestor
+   (a row or card header with `position: relative`), so one real control serves the whole row.
+   Other controls in that row sit above it with `position: relative; z-index: 2`.
+   The focus ring is drawn around the whole area instead of the text. */
+.dd-stretch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+.dd-stretch:focus-visible {
+  outline: none;
+}
+.dd-stretch:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Field frame around an unstyled input (TextInput, SelectInput, search boxes): the input itself
+   has no outline, so the frame shows the focus ring. */
+.dd-field:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* A control shown only while its row is hovered, or while it has focus (e.g. the diff "+" button). */
+.dd-hover-reveal {
+  opacity: 0;
+}
+.dd-hover-scope:hover .dd-hover-reveal,
+.dd-hover-reveal:focus,
+.dd-hover-reveal:focus-visible {
+  opacity: 1;
+}
+
+/* Sidebar nav link: hover colours for the inactive item (the active one is styled inline). */
+.dd-nav-item {
+  color: var(--text-secondary);
+  background: transparent;
+}
+.dd-nav-item:hover {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+
+/* Visually hidden native checkbox: its focus ring moves to the drawn box next to it. */
+.dd-checkbox-input:focus-visible + .dd-checkbox-box {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 @keyframes ddspin {
   to {
     transform: rotate(360deg);

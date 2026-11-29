@@ -54,6 +54,7 @@ export function LiveLogStream({
         }}
       >
         <div
+          className="dd-field"
           style={{
             display: "flex",
             alignItems: "center",
@@ -70,6 +71,7 @@ export function LiveLogStream({
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter log…"
+            aria-label="Filter log"
             style={{
               flex: 1,
               fontSize: 12,
@@ -106,7 +108,14 @@ export function LiveLogStream({
           />
         </div>
       </div>
-      <div style={{ height, overflow: "auto", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 4 }}>
+      {/* A log, but not announced line by line (too chatty): the page announces the run's
+          start and end in its own status region. */}
+      <div
+        role="log"
+        aria-live="off"
+        aria-label="Run log"
+        style={{ height, overflow: "auto", padding: "12px 14px", display: "flex", flexDirection: "column", gap: 4 }}
+      >
         {shown.map((l, i) => (
           <div
             key={i}

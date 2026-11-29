@@ -3,6 +3,7 @@
 import React from "react";
 import { Icon, type IconName } from "../icons";
 import { Kbd } from "../primitives";
+import { useDialog } from "../kit/useDialog";
 
 export interface Command {
   id: string;
@@ -24,17 +25,15 @@ export function CommandPalette({
 }) {
   const [q, setQ] = React.useState("");
   const [sel, setSel] = React.useState(0);
-  const inputRef = React.useRef<HTMLInputElement>(null);
+  // Focus moves to the search box (the first control) on open and back to the trigger on close;
+  // Escape closes.
+  const dialog = useDialog({ open, onClose });
 
   React.useEffect(() => {
     if (open) {
       setQ("");
       setSel(0);
-      // focus after paint
-      const t = setTimeout(() => inputRef.current?.focus(), 0);
-      return () => clearTimeout(t);
     }
-    return undefined;
   }, [open]);
 
   const filtered = React.useMemo(() => {
@@ -45,37 +44,45 @@ export function CommandPalette({
 
   if (!open) return null;
 
-  const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") onClose();
-    else if (e.key === "ArrowDown") {
+  const onKey = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.key === "ArrowDown") {
       e.preventDefault();
       setSel((s) => Math.min(s + 1, filtered.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setSel((s) => Math.max(s - 1, 0));
-    } else if (e.key === "Enter") {
+    } else if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+      // From the search box, Enter runs the highlighted command; a focused command button runs itself.
       e.preventDefault();
       const c = filtered[sel];
       if (c) {
         c.run();
         onClose();
       }
+    } else {
+      dialog.onKeyDown(e);
     }
   };
 
   return (
     <div
       style={{ position: "fixed", inset: 0, display: "grid", placeItems: "start center", zIndex: 60, padding: "12vh 28px 28px" }}
-      onKeyDown={onKey}
     >
+      {/* Mouse-only shortcut: keyboard users close with Escape. */}
       <div
+        aria-hidden="true"
         onClick={onClose}
         style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.5)", animation: "ddfadein .12s ease" }}
       />
       <div
+        ref={dialog.panelRef}
         role="dialog"
+        aria-modal="true"
         aria-label="Command palette"
+        tabIndex={-1}
+        onKeyDown={onKey}
         style={{
+          outline: "none",
           position: "relative",
           width: 560,
           maxWidth: "100%",
@@ -90,7 +97,7 @@ export function CommandPalette({
         <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", borderBottom: "1px solid var(--border)" }}>
           <Icon.Search size={16} style={{ color: "var(--text-muted)" }} />
           <input
-            ref={inputRef}
+            aria-label="Search commands"
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
@@ -120,6 +127,7 @@ export function CommandPalette({
               return (
                 <button
                   key={c.id}
+                  type="button"
                   onMouseEnter={() => setSel(i)}
                   onClick={() => {
                     c.run();

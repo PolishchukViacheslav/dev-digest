@@ -24,6 +24,11 @@ export function InlineComposer({
 }) {
   const t = useTranslations("shell");
   const [text, setText] = React.useState("");
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  // The composer replaces the "+" / Reply button that opened it: move focus into it.
+  React.useEffect(() => {
+    textareaRef.current?.focus();
+  }, []);
   const submit = async () => {
     const body = text.trim();
     // Cmd/Ctrl+Enter bypasses the disabled Post button: without the `posting` guard
@@ -44,18 +49,18 @@ export function InlineComposer({
     }
   };
   return (
-    <div
-      style={cs.thread}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") void submit();
-      }}
-    >
+    <div style={cs.thread}>
       <Textarea
+        ref={textareaRef}
         value={text}
         onChange={setText}
         rows={3}
         placeholder={t("diffViewer.commentPlaceholder")}
+        aria-label={t("diffViewer.commentPlaceholder")}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onClose();
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") void submit();
+        }}
       />
       <div style={cs.composerActions}>
         <Button

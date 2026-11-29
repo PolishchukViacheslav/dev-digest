@@ -3,9 +3,10 @@
    screen_agents.jsx. */
 "use client";
 
+import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Button, Dropdown, ErrorState, Skeleton, Icon, Badge } from "@devdigest/ui";
+import { Button, ButtonLink, Dropdown, ErrorState, Skeleton, Icon, Badge } from "@devdigest/ui";
 import { AppShell } from "../../../components/app-shell";
 import { NotFoundState } from "@/components/NotFoundState/NotFoundState";
 import { AgentCard } from "../_components/AgentCard";
@@ -86,11 +87,11 @@ export default function AgentEditorPage() {
               <Dropdown
                 width={210}
                 align="right"
-                trigger={
-                  <Button kind="primary" size="sm" icon="Plus">
+                trigger={(props) => (
+                  <Button {...props} kind="primary" size="sm" icon="Plus">
                     Add
                   </Button>
-                }
+                )}
                 items={[{ label: "Create from scratch", icon: "Edit", onClick: () => router.push("/agents") }]}
               />
             </div>
@@ -101,7 +102,7 @@ export default function AgentEditorPage() {
                 key={a.id}
                 ag={a}
                 active={a.id === id}
-                onClick={() => router.push(`/agents/${a.id}?tab=${tab}`)}
+                href={`/agents/${a.id}?tab=${tab}`}
                 onToggle={(enabled) => update.mutate({ id: a.id, patch: { enabled } })}
                 // Deleting the agent open in the editor leaves its (now 404) page.
                 onDeleted={a.id === id ? () => router.replace("/agents") : undefined}
@@ -126,9 +127,9 @@ export default function AgentEditorPage() {
               </Badge>
               {!agent.enabled && <Badge color="var(--text-muted)">disabled</Badge>}
               <div style={{ marginLeft: "auto" }}>
-                <Button kind="secondary" size="sm" icon="GitPullRequest" onClick={() => router.push("/")}>
+                <ButtonLink as={Link} href="/" kind="secondary" size="sm" icon="GitPullRequest">
                   Run on a PR…
-                </Button>
+                </ButtonLink>
               </div>
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>

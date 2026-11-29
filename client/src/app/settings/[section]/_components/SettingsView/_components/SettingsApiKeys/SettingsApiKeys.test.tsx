@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../../../../../../../../messages/en/settings.json";
 import { SettingsApiKeys } from "./SettingsApiKeys";
@@ -48,5 +49,38 @@ describe("SettingsApiKeys", () => {
     const input = await typeAndTest("sk-typo");
     await screen.findByText("401 — key not saved");
     expect(input.value).toBe("sk-typo");
+  });
+});
+
+describe("SettingsApiKeys — key field", () => {
+  it("is labelled, keeps the key away from spellcheck and autofill, and the eye button reveals it", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const input = screen.getByLabelText(messages.apiKeys.openaiLabel) as HTMLInputElement;
+    expect(input).toHaveAccessibleDescription(messages.apiKeys.openaiHint);
+    // One eye button per key row; the first row is OpenAI's.
+    const reveal = screen.getAllByRole("button", { name: messages.apiKeys.revealKey })[0] as HTMLElement;
+
+    for (const revealed of [false, true]) {
+      expect(input).toHaveAttribute("type", revealed ? "text" : "password");
+      expect(input).toHaveAttribute("spellcheck", "false");
+      expect(input).toHaveAttribute("autocomplete", "off");
+      expect(input).toHaveAttribute("autocapitalize", "off");
+      expect(reveal).toHaveAttribute("aria-pressed", String(revealed));
+      if (!revealed) await user.click(reveal);
+    }
+  });
+
+  it("announces the test result and ties a failure to the field", async () => {
+    mutateAsync.mockResolvedValue({ provider: "openai", ok: false, message: "401 — key not saved" });
+    const user = userEvent.setup();
+    renderView();
+    const input = screen.getByLabelText(messages.apiKeys.openaiLabel);
+    await user.type(input, "sk-typo");
+    await user.click(screen.getAllByRole("button", { name: messages.apiKeys.testConnection })[0] as HTMLElement);
+    const result = await screen.findByText("401 — key not saved");
+    expect(result.closest('[role="status"]')).not.toBeNull();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription(expect.stringContaining("401 — key not saved"));
   });
 });

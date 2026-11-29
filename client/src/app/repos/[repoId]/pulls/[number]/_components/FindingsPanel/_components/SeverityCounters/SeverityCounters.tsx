@@ -22,7 +22,7 @@ export function SeverityCounters({
   const t = useTranslations("prReview");
 
   return (
-    <div role="group" aria-label={t("panel.severityFilter.groupLabel")} style={s.row}>
+    <fieldset aria-label={t("panel.severityFilter.groupLabel")} style={s.row}>
       {SEVERITY_LEVELS.map((sev) => {
         const count = counts[sev];
         const isActive = active === sev;
@@ -44,6 +44,6 @@ export function SeverityCounters({
           </button>
         );
       })}
-    </div>
+    </fieldset>
   );
 }

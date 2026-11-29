@@ -1,7 +1,8 @@
 {
   "card": {
     "noDescription": "No description",
-    "skillCount": "{count} skills"
+    "skillCount": "{count} skills",
+    "enabledLabel": "{name} enabled"
   },
   "list": {
     "breadcrumbLab": "Skills Lab",
@@ -9,6 +10,7 @@
     "title": "Agents",
     "subtitle": "User-created reviewers. Each = provider + model + system prompt + linked skills.",
     "searchPlaceholder": "Search agents…",
+    "searchLabel": "Search agents",
     "addAgent": "Add Agent",
     "createFromScratch": "Create from scratch",
     "loadError": "Could not load agents.",

@@ -1,17 +1,26 @@
 
 import { Kbd } from "../primitives";
 import { SHORTCUTS } from "../nav";
+import { useDialog } from "../kit/useDialog";
 
 export function ShortcutsHelp({ open, onClose }: { open: boolean; onClose: () => void }) {
+  // Escape closes; focus moves to the panel on open and back to where it was on close.
+  const dialog = useDialog({ open, onClose });
   if (!open) return null;
   const groups = Array.from(new Set(SHORTCUTS.map((s) => s.group)));
   return (
     <div style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", zIndex: 60, padding: 28 }}>
-      <div onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.5)" }} />
+      {/* Mouse-only shortcut: keyboard users close with Escape. */}
+      <div aria-hidden="true" onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.5)" }} />
       <div
+        ref={dialog.panelRef}
         role="dialog"
-        aria-label="Keyboard shortcuts"
+        aria-modal="true"
+        aria-labelledby={dialog.titleId}
+        tabIndex={-1}
+        onKeyDown={dialog.onKeyDown}
         style={{
+          outline: "none",
           position: "relative",
           width: 520,
           maxWidth: "100%",
@@ -23,7 +32,9 @@ export function ShortcutsHelp({ open, onClose }: { open: boolean; onClose: () =>
           animation: "ddpop .14s ease",
         }}
       >
-        <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 18 }}>Keyboard shortcuts</div>
+        <div id={dialog.titleId} style={{ fontSize: 16, fontWeight: 700, marginBottom: 18 }}>
+          Keyboard shortcuts
+        </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "18px 24px" }}>
           {groups.map((g) => (
             <div key={g}>

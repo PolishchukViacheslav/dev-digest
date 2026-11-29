@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { render, screen, cleanup, fireEvent, act } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, act, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord, ReviewRecord, Severity } from "@devdigest/shared";
 import type { PrMeta } from "@/lib/types";
@@ -86,19 +87,17 @@ const REVIEWS: ReviewRecord[] = [
 
 const REVIEWED = pr({ score: 17, findings_critical: 1, findings_warning: 2, findings_suggestion: 0 });
 
-function renderCell(p: PrMeta, onRowClick = vi.fn()) {
+function renderCell(p: PrMeta) {
   render(
     <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-      {/* stands in for PRRow, which navigates to the PR on click */}
-      <div onClick={onRowClick}>
-        <PRFindings pr={p} repoId="repo-1" />
-      </div>
+      <a href="/before">Previous row</a>
+      <PRFindings pr={p} repoId="repo-1" />
+      <a href="/after">Next row</a>
     </NextIntlClientProvider>,
   );
-  return { onRowClick };
 }
 
-const trigger = () => screen.getByRole("button", { name: /1 Critical, 2 Warning/ });
+const trigger = () => screen.getByRole("link", { name: /1 Critical, 2 Warning/ });
 const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 const hoverOpen = () => {
   fireEvent.mouseEnter(trigger());
@@ -121,22 +120,24 @@ afterEach(() => {
 describe("PRFindings — counts", () => {
   it("shows an icon + count only for the severities the latest review found", () => {
     renderCell(pr({ score: 17, findings_critical: 1, findings_warning: 4, findings_suggestion: 0 }));
-    const btn = screen.getByRole("button", { name: /^1 Critical, 4 Warning/ });
-    expect(btn).toHaveTextContent("14");
-    expect(btn.querySelectorAll("svg")).toHaveLength(2);
+    const link = screen.getByRole("link", { name: /^1 Critical, 4 Warning/ });
+    expect(link).toHaveTextContent("14");
+    expect(link.querySelectorAll("svg")).toHaveLength(2);
+    // Clicking the counts opens the PR, like the rest of the row.
+    expect(link).toHaveAttribute("href", "/repos/repo-1/pulls/12");
   });
 
   it("lists all three levels in CRITICAL → WARNING → SUGGESTION order", () => {
     renderCell(pr({ score: 40, findings_critical: 1, findings_warning: 2, findings_suggestion: 3 }));
     expect(
-      screen.getByRole("button", { name: /^1 Critical, 2 Warning, 3 Suggestion/ }),
+      screen.getByRole("link", { name: /^1 Critical, 2 Warning, 3 Suggestion/ }),
     ).toHaveTextContent("123");
   });
 
   it("shows a dash for a PR that has never been reviewed (null counts)", () => {
     renderCell(pr());
     expect(screen.getByText("—")).toBeInTheDocument();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Critical|Warning|Suggestion/ })).toBeNull();
   });
 
   it("shows a dash when the review found nothing", () => {
@@ -204,12 +205,11 @@ describe("PRFindings — hover popover", () => {
     expect(dialog).not.toHaveTextContent(messages.list.findingsPopover.loading);
   });
 
-  it("clicking a finding opens the PR on its Findings tab without triggering the row click", () => {
-    const { onRowClick } = renderCell(REVIEWED);
+  it("clicking a finding opens the PR on its Findings tab", () => {
+    renderCell(REVIEWED);
     hoverOpen();
     fireEvent.click(screen.getByText("SQL injection via sort param"));
     expect(push).toHaveBeenCalledWith("/repos/repo-1/pulls/12?tab=findings");
-    expect(onRowClick).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -218,5 +218,45 @@ describe("PRFindings — hover popover", () => {
     hoverOpen();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("PRFindings — keyboard", () => {
+  // Real timers: user-event's keyboard and focus handling waits on them.
+  beforeEach(() => vi.useRealTimers());
+
+  it("Tab onto the counts opens the card, Tab moves into it, Escape closes it and returns to the counts", async () => {
+    const user = userEvent.setup();
+    renderCell(REVIEWED);
+
+    screen.getByRole("link", { name: "Previous row" }).focus();
+    await user.tab();
+    expect(trigger()).toHaveFocus();
+    const dialog = await screen.findByRole("dialog", { name: "3 findings in the latest review" });
+
+    // The card follows the counts in the Tab order and stays open while focus is inside.
+    await user.tab();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toHaveTextContent("SQL injection via sort param");
+    await new Promise((r) => setTimeout(r, HOVER_CLOSE_DELAY_MS * 2));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(trigger()).toHaveFocus();
+    // Focus returning to the counts doesn't reopen the card.
+    await new Promise((r) => setTimeout(r, HOVER_OPEN_DELAY_MS));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("Tab past the card closes it", async () => {
+    const user = userEvent.setup();
+    renderCell(REVIEWED);
+    act(() => trigger().focus());
+    await screen.findByRole("dialog");
+
+    for (let i = 0; i < 4; i++) await user.tab(); // 3 findings, then the next row's link
+    expect(screen.getByRole("link", { name: "Next row" })).toHaveFocus();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });

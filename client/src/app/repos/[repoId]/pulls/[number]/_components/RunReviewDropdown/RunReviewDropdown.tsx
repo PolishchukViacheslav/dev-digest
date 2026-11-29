@@ -88,16 +88,20 @@ export function RunReviewDropdown({
       width={DROPDOWN_WIDTH}
       align="right"
       items={items}
-      trigger={
-        <span
+      trigger={(props) => (
+        <Button
+          {...props}
+          kind={kind}
+          size={size}
+          iconRight="ChevronDown"
+          icon="Sparkles"
+          loading={run.isPending}
           title={warnMerged ? t("runReview.mergedTooltip") : undefined}
           style={warnMerged ? { opacity: 0.6 } : undefined}
         >
-          <Button kind={kind} size={size} iconRight="ChevronDown" icon="Sparkles" loading={run.isPending}>
-            {run.isPending ? t("runReview.running") : t("runReview.runReview")}
-          </Button>
-        </span>
-      }
+          {run.isPending ? t("runReview.running") : t("runReview.runReview")}
+        </Button>
+      )}
     />
   );
 }

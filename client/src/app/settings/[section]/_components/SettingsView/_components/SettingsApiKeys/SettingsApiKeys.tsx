@@ -38,6 +38,8 @@ function KeyRow({
   const [reveal, setReveal] = React.useState(false);
   const test = useTestConnection();
   const [res, setRes] = React.useState<{ ok: boolean; message: string } | null>(null);
+  const resultId = React.useId();
+  const failed = res !== null && !res.ok;
 
   const run = async () => {
     setRes(null);
@@ -67,8 +69,26 @@ function KeyRow({
             mono
             type={reveal ? "text" : "password"}
             placeholder={t("apiKeys.placeholder")}
+            // A revealed key must not reach cloud spellcheckers or be saved/autofilled as a password.
+            autoComplete="off"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            data-1p-ignore
+            data-lpignore="true"
+            aria-invalid={failed || undefined}
+            aria-describedby={failed ? resultId : undefined}
             suffix={
-              <Icon.EyeOff size={14} style={s.revealIcon} onClick={() => setReveal((r) => !r)} />
+              <button
+                type="button"
+                aria-label={t("apiKeys.revealKey")}
+                aria-pressed={reveal}
+                title={reveal ? t("apiKeys.hideKey") : t("apiKeys.revealKey")}
+                onClick={() => setReveal((r) => !r)}
+                style={s.revealBtn}
+              >
+                {reveal ? <Icon.EyeOff aria-hidden="true" size={14} /> : <Icon.Eye aria-hidden="true" size={14} />}
+              </button>
             }
           />
         </div>
@@ -76,12 +96,15 @@ function KeyRow({
           {test.isPending ? t("apiKeys.testing") : t("apiKeys.testConnection")}
         </Button>
       </div>
-      {res && (
-        <div style={s.result(res.ok)}>
-          {res.ok ? <Icon.CheckCircle size={13} /> : <Icon.XCircle size={13} />}
-          {res.message}
-        </div>
-      )}
+      {/* Always rendered, so screen readers announce the result when it appears. */}
+      <div role="status" id={resultId}>
+        {res && (
+          <div style={s.result(res.ok)}>
+            {res.ok ? <Icon.CheckCircle aria-hidden="true" size={13} /> : <Icon.XCircle aria-hidden="true" size={13} />}
+            {res.message}
+          </div>
+        )}
+      </div>
     </FormField>
   );
 }

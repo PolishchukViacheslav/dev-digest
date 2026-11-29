@@ -1,20 +1,27 @@
-
+import type React from "react";
 import { Icon } from "../icons";
+import { useFieldProps } from "./fieldContext";
 
-/** REAL controlled <select>. */
+/** REAL controlled <select>. Extra props (id, aria-label, …) go to the <select>; inside a FormField it
+ *  gets the field's label and hint. */
 export function SelectInput({
   value,
   onChange,
   options,
   mono = true,
+  id,
+  "aria-describedby": describedBy,
+  ...rest
 }: {
   value: string;
   onChange?: (v: string) => void;
   options: (string | { value: string; label: string })[];
   mono?: boolean;
-}) {
+} & Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "value" | "onChange">) {
+  const field = useFieldProps(id, describedBy);
   return (
     <div
+      className="dd-field"
       style={{
         display: "flex",
         alignItems: "center",
@@ -27,6 +34,8 @@ export function SelectInput({
       }}
     >
       <select
+        {...field}
+        {...rest}
         className={mono ? "mono" : undefined}
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
@@ -36,6 +45,7 @@ export function SelectInput({
           color: "var(--text-primary)",
           background: "transparent",
           border: "none",
+          // The .dd-field frame shows the focus ring.
           outline: "none",
           appearance: "none",
           cursor: "pointer",
@@ -51,7 +61,11 @@ export function SelectInput({
           );
         })}
       </select>
-      <Icon.ChevronsUpDown size={14} style={{ color: "var(--text-muted)", pointerEvents: "none" }} />
+      <Icon.ChevronsUpDown
+        aria-hidden="true"
+        size={14}
+        style={{ color: "var(--text-muted)", pointerEvents: "none" }}
+      />
     </div>
   );
 }

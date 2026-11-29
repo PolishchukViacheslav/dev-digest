@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PrFile } from "@/lib/types";
+import type { DiffCommentApi } from "../comments";
 import { renderWithProviders } from "@/test/utils";
 import { DiffViewer } from "./DiffViewer";
 
@@ -28,5 +29,45 @@ describe("DiffViewer", () => {
     expect(screen.queryByText("const b = 2;")).toBeNull();
     expect(screen.getByText("const a = 1;")).toBeInTheDocument();
     expect(screen.getByText("const c = 3;")).toBeInTheDocument();
+  });
+});
+
+describe("DiffViewer — keyboard", () => {
+  it("a file header is a button that collapses and expands the file", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<DiffViewer files={[file("src/a.ts", "const a = 1;")]} />);
+    const header = screen.getByRole("button", { name: /src\/a\.ts/, expanded: true });
+
+    header.focus();
+    await user.keyboard("{Enter}");
+    expect(header).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("const a = 1;")).toBeNull();
+
+    await user.keyboard(" ");
+    expect(screen.getByText("const a = 1;")).toBeInTheDocument();
+  });
+
+  it("the add-comment button is reachable by Tab, opens a focused composer, and Escape returns to it", async () => {
+    const user = userEvent.setup();
+    const commenting: DiffCommentApi = {
+      comments: [],
+      canComment: true,
+      showComments: true,
+      posting: false,
+      onSubmit: vi.fn(async () => ({})),
+    };
+    renderWithProviders(<DiffViewer files={[file("src/a.ts", "const a = 1;")]} commenting={commenting} />);
+
+    await user.tab(); // file header
+    await user.tab(); // "+" on the first line
+    const add = screen.getAllByRole("button", { name: "Add a comment on this line" })[0] as HTMLElement;
+    expect(add).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("textbox")).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Add a comment on this line" })[0]).toHaveFocus();
   });
 });

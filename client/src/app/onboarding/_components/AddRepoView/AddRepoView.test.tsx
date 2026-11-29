@@ -12,7 +12,7 @@ afterEach(() => {
   push.mockClear();
 });
 
-const urlInput = () => screen.getByPlaceholderText("https://github.com/owner/repo");
+const urlInput = () => screen.getByRole("textbox", { name: "Repository URL" });
 
 describe("AddRepoView", () => {
   it("pressing Enter again while the repo is cloning sends no second request", async () => {
@@ -41,9 +41,18 @@ describe("AddRepoView", () => {
 
     await user.type(urlInput(), "https://github.com/acme/payments-api{Enter}");
 
-    expect(await screen.findByText("Repository already added")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Repository already added");
     expect(screen.getAllByText("Repository already added")).toHaveLength(1);
+    expect(urlInput()).toHaveAttribute("aria-invalid", "true");
+    expect(urlInput()).toHaveAccessibleDescription(expect.stringContaining("Repository already added"));
     expect(within(screen.getByRole("status")).queryByText("Repository already added")).toBeNull();
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe("AddRepoView — links", () => {
+  it("links to the API Keys settings with a real link", () => {
+    renderWithProviders(<AddRepoView />);
+    expect(screen.getByRole("link", { name: "Settings → API Keys" })).toHaveAttribute("href", "/settings/api-keys");
   });
 });

@@ -42,6 +42,7 @@ export function FindingCard({
 }) {
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
+  const bodyId = React.useId();
   const sevColor = SEV_COLOR[f.severity] ?? SEV_COLOR_FALLBACK;
   const fileHref =
     repoFullName && headSha
@@ -55,29 +56,48 @@ export function FindingCard({
     // tabIndex -1: the j/k shortcuts move focus here, and a click on the card focuses it
     // (FindingsPanel then picks it for the a/d shortcuts) without adding a Tab stop.
     <div data-finding-id={f.id} tabIndex={-1} style={s.card(!!focused, sevColor, muted)}>
-      <div onClick={() => setExpanded((e) => !e)} style={s.header}>
+      {/* The title button is stretched over the header (.dd-stretch), so a click anywhere on it
+          expands the card; the file link sits above it. */}
+      <div style={s.header}>
         <div style={s.badgeWrap}>
           <SeverityBadge severity={f.severity as Severity} compact />
         </div>
         <div style={s.headerMain}>
           <div style={s.titleRow}>
-            <span style={s.title(muted, dismissed)}>{f.title}</span>
+            <button
+              type="button"
+              className="dd-stretch"
+              aria-expanded={expanded}
+              aria-controls={bodyId}
+              onClick={() => setExpanded((e) => !e)}
+              style={s.toggle}
+            >
+              <span style={s.title(muted, dismissed)}>{f.title}</span>
+            </button>
             <CategoryTag category={f.category as Category} />
             {accepted && <span style={s.acceptedTag}>{t("finding.accepted")}</span>}
             {dismissed && <span style={s.dismissedTag}>{t("finding.dismissed")}</span>}
           </div>
           <div style={s.metaRow}>
-            <MonoLink href={fileHref}>
-              {f.file}:{lineLabel(f)}
-            </MonoLink>
+            {fileHref ? (
+              <span style={s.raised}>
+                <MonoLink href={fileHref}>
+                  {f.file}:{lineLabel(f)}
+                </MonoLink>
+              </span>
+            ) : (
+              <span className="mono" style={s.location}>
+                {f.file}:{lineLabel(f)}
+              </span>
+            )}
             <ConfidenceNum value={f.confidence} />
           </div>
         </div>
-        <Icon.ChevronDown size={16} style={s.chevron(expanded)} />
+        <Icon.ChevronDown aria-hidden="true" size={16} style={s.chevron(expanded)} />
       </div>
 
       {expanded && (
-        <div style={s.body}>
+        <div id={bodyId} style={s.body}>
           <div style={s.prose}>
             <Markdown>{f.rationale}</Markdown>
           </div>

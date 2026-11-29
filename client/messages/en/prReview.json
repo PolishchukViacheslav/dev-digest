@@ -60,7 +60,13 @@
     "cancelled": "cancelled",
     "running": "running",
     "findings": "{count} finding(s)",
-    "blockers": " · {count} blockers"
+    "blockers": " · {count} blockers",
+    "announce": {
+      "running": "{count, plural, one {Review running (# agent)} other {Review running (# agents)}}",
+      "finished": "{count, plural, one {Review finished: # finding} other {Review finished: # findings}}",
+      "cancelled": "Review cancelled",
+      "failed": "Review failed"
+    }
   },
   "smartDiff": {
     "coreLabel": "Core",
@@ -94,10 +100,12 @@
     "refresh": "Refresh",
     "refreshing": "Refreshing…",
     "filterPlaceholder": "Filter pull requests…",
+    "filterLabel": "Filter pull requests by title or number",
     "sort": {
       "newest": "Sort: Newest",
       "oldest": "Sort: Oldest"
     },
+    "sortLabel": "Sort order",
     "columns": {
       "pullRequest": "Pull request",
       "author": "Author",
