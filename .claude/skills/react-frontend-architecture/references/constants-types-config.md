@@ -34,8 +34,9 @@ export const RUN_STATUS = ["queued", "running", "done", "failed"] as const;
 export type RunStatus = (typeof RUN_STATUS)[number];
 ```
 
-When the values come from a contract, derive from it rather than restating: use the contract's type via
-`import type`, and check a local literal against it with `satisfies readonly Severity[]`. Enums aren't
+When the values come from a contract, derive from it rather than restating: import the contract's values
+(`Severity.options` from the Zod enum) or, for a subset, check a local literal against its type with
+`satisfies readonly Severity[]`. Enums aren't
 erasable syntax (TS 5.8 `erasableSyntaxOnly`), and unions are simpler to narrow and serialize.
 
 ## Lookup tables

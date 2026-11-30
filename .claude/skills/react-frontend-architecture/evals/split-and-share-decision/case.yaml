@@ -1,5 +1,7 @@
 schema_version: "1.1"
 name: split-and-share-decision
+context:
+  scaffold_script: place-files.sh
 expected_outcome: |
   plan.md bases the split decision on concrete reasons found in FindingsTab.tsx rather than its length,
   puts the shared severity-count helper at the common parent route (pulls/helpers.ts) or in a domain-named

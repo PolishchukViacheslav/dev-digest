@@ -95,7 +95,7 @@ follow the framework and the URL. Leaf files inside a component folder may use g
 
 **CNS-1. Constants and types are typed from their source of truth.** Use `as const` objects plus a derived
 union instead of `enum`. Check lookup tables with `satisfies Record<Union, V>`, not `Record<string, V>`.
-Name magic numbers. API data types come from the shared contracts via `import type`. Read
+Name magic numbers. API data types and enum values come from the shared contracts; don't redeclare them. Read
 `references/constants-types-config.md` for details. `suggestion`
 
 ## Where does this code go?
@@ -124,7 +124,7 @@ Pure function (no React, no I/O)?
 Constant?                                        → same ladder as pure functions, in constants.ts
 Type?
   ├─ component props                             → in the component file (type NameProps)
-  ├─ API data                                    → import type from @devdigest/shared
+  ├─ API data                                    → from @devdigest/shared (types via import type)
   └─ shared app type                             → next to the code that owns it
 Env or config value?                             → one env module, the only reader of process.env
 UI text?                                         → messages/en/<namespace>.json via useTranslations
@@ -194,8 +194,8 @@ export const useUpdateAgent = () => useMutation(agentMutations.update());
 updateAgent.mutate({ agentId, patch }, { onSuccess: () => toast(t("saved")) });
 ```
 
-Runtime validation of responses with Zod is not used yet: response types come from `@devdigest/shared` via
-`import type` (a value import currently breaks `next dev`; tracked as a separate task). The full layering
+Responses aren't validated at runtime yet: `api.get<T>` asserts the contract type. Parsing them with the
+shared Zod schemas inside the factories' query functions is a separate task. The full layering
 (pure domain functions, the API client, errors, server prefetch) is in `references/data-layer.md`.
 
 ## Reviewing a diff
@@ -216,12 +216,10 @@ runtime, the build or security (NXT-1 server import of a `'use client'` value, N
 naming, size signals and placement nits. In each finding, give the rule ID, what to move or change, and the
 rule's reason in one clause.
 
-**Legacy code in this repo.** Some existing code predates these rules: pages marked `'use client'`,
-kebab-case folders in `src/components`, per-component `index.ts` files, multi-hook
-`src/lib/hooks/<domain>.ts` files with inline query keys, and six-file component folders. Don't report
-legacy code that the diff doesn't touch. New code
-follows the rules even next to legacy code. Renames and migrations are separate tasks, not part of a feature
-change. Details are in `references/devdigest-client.md`.
+**Legacy code in this repo.** The client was migrated to these rules in November 2026, and Biome enforces the
+mechanical ones (`references/enforcement.md`). If you find code that still predates them, don't report it
+unless the diff touches it. New code follows the rules even next to older code. Renames and migrations are
+separate tasks, not part of a feature change. What is still open is in `references/devdigest-client.md`.
 
 ## Reference files
 
@@ -234,5 +232,5 @@ Read a reference only when the situation in the right column applies. Don't prel
 | `references/data-layer.md` | Writing or reviewing queries, mutations, hooks, the API client, error handling, state placement or server prefetch |
 | `references/constants-types-config.md` | Placing constants, enums, lookup tables, types, env/config or helpers (utils vs lib) |
 | `references/nextjs-app-router.md` | Working with `src/app`: what goes inside it, `'use client'`, `server-only`, Server Actions, Route Handlers, Next 16 changes |
-| `references/enforcement.md` | Setting up or reviewing lint/CI rules for these conventions (Biome is planned; no linter yet) |
-| `references/devdigest-client.md` | Working in this repo's `client/`: concrete paths, styling and i18n conventions, the legacy list, open tasks |
+| `references/enforcement.md` | Setting up or reviewing lint/CI rules for these conventions, or a Biome rule fires |
+| `references/devdigest-client.md` | Working in this repo's `client/`: concrete paths, styling and i18n conventions, open tasks |
