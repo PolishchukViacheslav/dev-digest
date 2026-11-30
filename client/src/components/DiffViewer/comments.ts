@@ -71,8 +71,7 @@ export function keysForLine(ln: Line): string[] {
 
 /** The (line, side) a "+" on this row should comment on, or null if none. */
 export function commentTargetFor(ln: Line): { line: number; side: "LEFT" | "RIGHT" } | null {
-  if ((ln.kind === "add" || ln.kind === "ctx") && ln.newNo != null)
-    return { line: ln.newNo, side: "RIGHT" };
+  if ((ln.kind === "add" || ln.kind === "ctx") && ln.newNo != null) return { line: ln.newNo, side: "RIGHT" };
   if (ln.kind === "del" && ln.oldNo != null) return { line: ln.oldNo, side: "LEFT" };
   return null;
 }

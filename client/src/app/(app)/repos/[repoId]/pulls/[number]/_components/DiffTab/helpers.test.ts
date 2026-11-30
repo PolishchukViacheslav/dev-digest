@@ -59,7 +59,10 @@ describe("groupFilesBySmartDiff", () => {
     const groups = groupFilesBySmartDiff(
       [f("b.ts"), f("README.md"), f("a.ts")],
       // The server's role wins over the local classifier (README.md → core here).
-      smartDiff([["docs", []], ["core", ["a.ts", "README.md", "b.ts"]]]),
+      smartDiff([
+        ["docs", []],
+        ["core", ["a.ts", "README.md", "b.ts"]],
+      ]),
     );
     expect(groups.map((g) => g.role)).toEqual(["docs", "core", "tests", "wiring", "boilerplate"]);
     expect(groups[1]?.files.map((x) => x.path)).toEqual(["b.ts", "README.md", "a.ts"]);
@@ -67,7 +70,9 @@ describe("groupFilesBySmartDiff", () => {
 
   it("classifies a path the response doesn't know locally, so no file is dropped", () => {
     const groups = groupFilesBySmartDiff([f("a.ts"), f("pnpm-lock.yaml")], smartDiff([["core", ["a.ts"]]]));
-    expect(groups.find((g) => g.role === "boilerplate")?.files.map((x) => x.path)).toEqual(["pnpm-lock.yaml"]);
+    expect(groups.find((g) => g.role === "boilerplate")?.files.map((x) => x.path)).toEqual([
+      "pnpm-lock.yaml",
+    ]);
   });
 
   it("falls back to the local classifier without a response", () => {
@@ -78,13 +83,39 @@ describe("groupFilesBySmartDiff", () => {
 
 describe("findingsByFile — latest review per agent", () => {
   const finding = (id: string, file: string) => ({
-    id, file, start_line: 1, end_line: 1, severity: "WARNING", category: "bug", title: id,
-    rationale: "", suggestion: null, confidence: 0.9, review_id: "r", accepted_at: null, dismissed_at: null,
+    id,
+    file,
+    start_line: 1,
+    end_line: 1,
+    severity: "WARNING",
+    category: "bug",
+    title: id,
+    rationale: "",
+    suggestion: null,
+    confidence: 0.9,
+    review_id: "r",
+    accepted_at: null,
+    dismissed_at: null,
   });
-  const review = (id: string, agent: string | null, created: string, files: string[], kind: "review" | "summary" = "review") =>
+  const review = (
+    id: string,
+    agent: string | null,
+    created: string,
+    files: string[],
+    kind: "review" | "summary" = "review",
+  ) =>
     ({
-      id, pr_id: "pr", agent_id: agent, run_id: null, kind, verdict: null, summary: null, score: null,
-      model: null, created_at: created, findings: files.map((f, i) => finding(`${id}-${i}`, f)),
+      id,
+      pr_id: "pr",
+      agent_id: agent,
+      run_id: null,
+      kind,
+      verdict: null,
+      summary: null,
+      score: null,
+      model: null,
+      created_at: created,
+      findings: files.map((f, i) => finding(`${id}-${i}`, f)),
     }) as unknown as import("@devdigest/shared").ReviewRecord;
 
   it("keeps only the newest review of each agent", () => {
@@ -93,7 +124,12 @@ describe("findingsByFile — latest review per agent", () => {
       review("new", "a1", "2026-11-02T00:00:00Z", ["x.ts"]),
       review("other", "a2", "2026-11-01T00:00:00Z", ["x.ts"]),
     ]);
-    expect(map.get("x.ts")?.map((f) => f.id).sort()).toEqual(["new-0", "other-0"]);
+    expect(
+      map
+        .get("x.ts")
+        ?.map((f) => f.id)
+        .sort(),
+    ).toEqual(["new-0", "other-0"]);
     expect(map.has("y.ts")).toBe(false);
   });
 

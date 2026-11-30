@@ -93,7 +93,12 @@ export function RunFindingsPopover({
       </button>
 
       {open && (
-        <div id={popoverId} role="dialog" aria-label={t("timeline.findingsHeader", { count: findings.length })} style={s.popover}>
+        <div
+          id={popoverId}
+          role="dialog"
+          aria-label={t("timeline.findingsHeader", { count: findings.length })}
+          style={s.popover}
+        >
           <FindingsPopoverCard
             header={t("timeline.findingsHeader", { count: findings.length })}
             findings={findings}

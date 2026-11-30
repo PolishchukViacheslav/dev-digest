@@ -125,7 +125,9 @@ function TracePane({
   const t = useTranslations("runs");
   if (trace) return <TraceBody trace={trace} findings={findings} />;
   if (loading) {
-    return <div style={s.emptyNote}>{stillRunning ? t("drawer.tracePending") : t("drawer.loadingTrace")}</div>;
+    return (
+      <div style={s.emptyNote}>{stillRunning ? t("drawer.tracePending") : t("drawer.loadingTrace")}</div>
+    );
   }
   return <div style={s.emptyNote}>{t("drawer.noTrace")}</div>;
 }

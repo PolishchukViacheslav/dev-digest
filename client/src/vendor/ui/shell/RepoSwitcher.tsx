@@ -1,4 +1,3 @@
-
 import { Icon } from "../icons";
 import { Dropdown, type DropdownItemDef } from "../kit";
 import type { ShellContext } from "./types";
@@ -69,7 +68,9 @@ export function RepoSwitcher({ ctx }: { ctx: ShellContext }) {
               {active?.full_name ?? "No repo selected"}
             </span>
             <span style={{ display: "block", fontSize: 12, color: "var(--text-muted)" }}>
-              {active ? `${active.default_branch ?? "main"} · ${active.syncedLabel ?? "not synced"}` : "Add a repo to begin"}
+              {active
+                ? `${active.default_branch ?? "main"} · ${active.syncedLabel ?? "not synced"}`
+                : "Add a repo to begin"}
             </span>
           </span>
           <Icon.ChevronsUpDown aria-hidden="true" size={14} style={{ color: "var(--text-muted)" }} />

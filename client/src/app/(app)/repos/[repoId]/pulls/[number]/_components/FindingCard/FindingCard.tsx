@@ -6,7 +6,16 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Icon, SeverityBadge, CategoryTag, MonoLink, ConfidenceNum, Button, Markdown, SEV } from "@devdigest/ui";
+import {
+  Icon,
+  SeverityBadge,
+  CategoryTag,
+  MonoLink,
+  ConfidenceNum,
+  Button,
+  Markdown,
+  SEV,
+} from "@devdigest/ui";
 import type { FindingRecord, FindingActionKind } from "@devdigest/shared";
 import { lineLabel } from "../../../helpers";
 import { s } from "./styles";

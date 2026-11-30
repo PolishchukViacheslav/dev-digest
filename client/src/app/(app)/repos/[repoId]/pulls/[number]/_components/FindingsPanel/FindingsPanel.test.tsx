@@ -89,8 +89,7 @@ const MIXED: FindingRecord[] = [
 ];
 
 const pill = (name: string) => screen.getByRole("button", { name });
-const titles = () =>
-  MIXED.map((f) => f.title).filter((title) => screen.queryByText(title) !== null);
+const titles = () => MIXED.map((f) => f.title).filter((title) => screen.queryByText(title) !== null);
 
 describe("FindingsPanel — severity counters + filter", () => {
   it("shows a counter per severity level, none active", () => {
@@ -146,7 +145,9 @@ describe("FindingsPanel — severity counters + filter", () => {
   });
 
   it("shows 0 for a level with no findings and disables it", () => {
-    renderWithProviders(<FindingsPanel findings={MIXED.filter((f) => f.severity !== "SUGGESTION")} prId="pr1" />);
+    renderWithProviders(
+      <FindingsPanel findings={MIXED.filter((f) => f.severity !== "SUGGESTION")} prId="pr1" />,
+    );
     expect(pill("0 Suggestion")).toBeDisabled();
     expect(pill("2 Critical")).toBeEnabled();
   });

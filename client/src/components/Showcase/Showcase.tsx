@@ -137,7 +137,12 @@ export function Showcase() {
           <div style={s.cardBody}>Elevated surface.</div>
         </Card>
         <div style={s.w280}>
-          <EmptyState icon="GitPullRequest" title="No pull requests" body="Refresh to sync from GitHub." cta="Add repo" />
+          <EmptyState
+            icon="GitPullRequest"
+            title="No pull requests"
+            body="Refresh to sync from GitHub."
+            cta="Add repo"
+          />
         </div>
         <div style={s.w300}>
           <ErrorState title="Engine unreachable" body="Is the API running on :3001?" onRetry={() => {}} />
@@ -151,7 +156,9 @@ export function Showcase() {
 
       <Group title="Markdown">
         <div style={s.w420}>
-          <Markdown>{"A finding with **bold**, `inline code`, and a [link](https://example.com).\n\n- one\n- two"}</Markdown>
+          <Markdown>
+            {"A finding with **bold**, `inline code`, and a [link](https://example.com).\n\n- one\n- two"}
+          </Markdown>
         </div>
       </Group>
 
@@ -229,7 +236,13 @@ export function Showcase() {
           <BarRow label="perf-agent" value={28} max={60} color="var(--ok)" suffix="28" />
         </div>
         <div style={s.w200}>
-          <MetricCard label="ACCEPT RATE" value="68" suffix="%" delta={0.04} trend={[0.6, 0.62, 0.65, 0.68]} />
+          <MetricCard
+            label="ACCEPT RATE"
+            value="68"
+            suffix="%"
+            delta={0.04}
+            trend={[0.6, 0.62, 0.65, 0.68]}
+          />
         </div>
       </Group>
 

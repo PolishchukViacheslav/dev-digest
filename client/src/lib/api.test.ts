@@ -57,7 +57,10 @@ describe("apiFetch", () => {
 
   it("turns the server's error body into an ApiError with status, code, message and details", async () => {
     stubFetch(async () =>
-      jsonResponse({ error: { code: "conflict", message: "Repository already added", details: { id: "r1" } } }, 409),
+      jsonResponse(
+        { error: { code: "conflict", message: "Repository already added", details: { id: "r1" } } },
+        409,
+      ),
     );
     const error = await api.post("/repos", { url: "x" }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
@@ -70,8 +73,14 @@ describe("apiFetch", () => {
   });
 
   it("falls back to the status line when the error body isn't JSON", async () => {
-    stubFetch(async () => new Response("<html>Bad Gateway</html>", { status: 502, statusText: "Bad Gateway" }));
-    await expect(api.get("/repos")).rejects.toMatchObject({ status: 502, message: "502 Bad Gateway", code: undefined });
+    stubFetch(
+      async () => new Response("<html>Bad Gateway</html>", { status: 502, statusText: "Bad Gateway" }),
+    );
+    await expect(api.get("/repos")).rejects.toMatchObject({
+      status: 502,
+      message: "502 Bad Gateway",
+      code: undefined,
+    });
   });
 
   it("reports an unreachable API as status 0 (network_error)", async () => {

@@ -46,7 +46,9 @@ describe("Agent Editor — Config form", () => {
     await user.clear(name);
     await user.type(name, "Unsaved draft");
 
-    rerender(<AgentEditor agent={{ ...AGENT, id: "ag2", name: "Style Reviewer" }} tab="config" onTab={() => {}} />);
+    rerender(
+      <AgentEditor agent={{ ...AGENT, id: "ag2", name: "Style Reviewer" }} tab="config" onTab={() => {}} />,
+    );
 
     expect(screen.getByDisplayValue("Style Reviewer")).toBeInTheDocument();
     expect(screen.queryByDisplayValue("Unsaved draft")).toBeNull();

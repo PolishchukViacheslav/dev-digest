@@ -1,4 +1,3 @@
-
 import { Icon } from "../icons";
 import { NAV, SETTINGS_ITEM } from "../nav";
 import { DefaultLink } from "./DefaultLink";

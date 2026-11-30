@@ -46,11 +46,7 @@ export function ReviewRunAccordion({
   const blockers = findings.filter((f) => f.severity === "CRITICAL" && !f.dismissed_at).length;
 
   return (
-    <div
-      ref={rootRef}
-      id={review.run_id ? `review-run-${review.run_id}` : undefined}
-      style={s.root}
-    >
+    <div ref={rootRef} id={review.run_id ? `review-run-${review.run_id}` : undefined} style={s.root}>
       {/* The summary button is stretched over the header row (.dd-stretch), so a click anywhere
           on it toggles the run; the delete button sits above it, next to (not inside) the toggle. */}
       <div style={s.header}>
@@ -88,7 +84,11 @@ export function ReviewRunAccordion({
         <button
           type="button"
           onClick={() => {
-            if (window.confirm(t("reviewRun.deleteConfirm", { agent: review.agent_name ?? t("reviewRun.agentFallback") }))) {
+            if (
+              window.confirm(
+                t("reviewRun.deleteConfirm", { agent: review.agent_name ?? t("reviewRun.agentFallback") }),
+              )
+            ) {
               del.mutate({ prId, reviewId: review.id });
             }
           }}

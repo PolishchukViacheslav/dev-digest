@@ -22,12 +22,20 @@ function setup(): QueryClient {
 
 const toasts = () => within(screen.getByRole("status"));
 /** Runs a request outside React (as a background refetch would); the toast it raises renders in act. */
-const settle = (request: Promise<unknown>) => act(() => request.then(() => undefined, () => undefined));
+const settle = (request: Promise<unknown>) =>
+  act(() =>
+    request.then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
 const fetchRepos = (qc: QueryClient) => settle(qc.fetchQuery(repoQueries.list()));
 const deleteRepo = (qc: QueryClient) =>
   settle(qc.getMutationCache().build(qc, repoMutations.remove()).execute({ repoId: "r1" }));
 const addRepo = (qc: QueryClient) =>
-  settle(qc.getMutationCache().build(qc, repoMutations.add()).execute({ url: "https://github.com/acme/api" }));
+  settle(
+    qc.getMutationCache().build(qc, repoMutations.add()).execute({ url: "https://github.com/acme/api" }),
+  );
 
 describe("global error policy — queries", () => {
   it("a 5xx is retried once, then reported in one toast", async () => {

@@ -47,14 +47,17 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
         t("removeRepo.confirm", { name: target?.full_name ?? t("removeRepo.fallbackName") }),
       );
       if (!ok) return;
-      deleteRepo({ repoId: id }, {
-        onSuccess: () => {
-          if (repoId === id) {
-            const next = repos.find((r) => r.id !== id);
-            router.push(next ? routes.pulls(next.id) : routes.onboarding());
-          }
+      deleteRepo(
+        { repoId: id },
+        {
+          onSuccess: () => {
+            if (repoId === id) {
+              const next = repos.find((r) => r.id !== id);
+              router.push(next ? routes.pulls(next.id) : routes.onboarding());
+            }
+          },
         },
-      });
+      );
     },
     [repos, repoId, t, deleteRepo, router],
   );

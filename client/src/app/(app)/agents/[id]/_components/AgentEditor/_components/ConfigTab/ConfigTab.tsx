@@ -47,7 +47,10 @@ export function ConfigTab({ agent }: { agent: Agent }) {
 
   // Friendly labels for the strategy select (values come from constants).
   const strategyOptions = STRATEGY_VALUES.map((v) => ({ value: v, label: t(`config.strategyOptions.${v}`) }));
-  const ciFailOnOptions = CI_FAIL_ON_VALUES.map((v) => ({ value: v, label: t(`config.ciFailOnOptions.${v}`) }));
+  const ciFailOnOptions = CI_FAIL_ON_VALUES.map((v) => ({
+    value: v,
+    label: t(`config.ciFailOnOptions.${v}`),
+  }));
 
   const save = () =>
     update.mutate(

@@ -58,7 +58,11 @@ function MarkdownLink({ href, node, children }: React.ComponentProps<"a"> & Extr
         {children}
       </a>
       {host && (
-        <span className="mono" data-testid="md-link-host" style={{ marginLeft: 4, fontSize: "0.85em", color: "var(--text-muted)" }}>
+        <span
+          className="mono"
+          data-testid="md-link-host"
+          style={{ marginLeft: 4, fontSize: "0.85em", color: "var(--text-muted)" }}
+        >
           ↗ {host}
         </span>
       )}
@@ -86,7 +90,11 @@ export function Markdown({ children }: { children?: string | null }) {
         urlTransform={safeUrlTransform}
         components={{
           img: ({ alt, src }) => (
-            <span className="mono" data-testid="md-image-placeholder" style={{ color: "var(--text-secondary)" }}>
+            <span
+              className="mono"
+              data-testid="md-image-placeholder"
+              style={{ color: "var(--text-secondary)" }}
+            >
               [image{alt ? `: ${alt}` : ""}]{typeof src === "string" && src ? ` (${src})` : ""}
             </span>
           ),

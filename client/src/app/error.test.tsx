@@ -9,7 +9,9 @@ describe("route error boundary (error.tsx)", () => {
   it("shows the error state and retries the segment", async () => {
     const reset = vi.fn();
     const user = userEvent.setup();
-    renderWithProviders(<RouteError error={new Error("Cannot read properties of undefined")} reset={reset} />);
+    renderWithProviders(
+      <RouteError error={new Error("Cannot read properties of undefined")} reset={reset} />,
+    );
 
     expect(screen.getByRole("alert")).toHaveTextContent(common.errorBoundary.title);
     await user.click(screen.getByRole("button", { name: "Retry" }));

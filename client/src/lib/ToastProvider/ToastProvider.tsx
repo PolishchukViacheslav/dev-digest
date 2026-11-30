@@ -69,7 +69,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <div key={t.id} style={s.toast(tone)}>
               <span style={s.icon(tone)}>{tone.icon}</span>
               <span style={s.message}>{t.message}</span>
-              <button type="button" onClick={() => dismiss(t.id)} style={s.dismiss} aria-label={tCommon("actions.dismiss")}>
+              <button
+                type="button"
+                onClick={() => dismiss(t.id)}
+                style={s.dismiss}
+                aria-label={tCommon("actions.dismiss")}
+              >
                 ×
               </button>
             </div>

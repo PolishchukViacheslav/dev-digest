@@ -58,9 +58,7 @@ export function PromptModalBody({ text }: { text: string }) {
       </div>
       <div style={s.modalScroll}>
         {ql && shown.length === 0 ? (
-          <div style={s.modalNoMatch}>
-            {t("trace.prompt.noMatches", { q: q.trim() })}
-          </div>
+          <div style={s.modalNoMatch}>{t("trace.prompt.noMatches", { q: q.trim() })}</div>
         ) : (
           <pre className="mono" style={s.modalPre}>
             {ql ? shown.map(({ line, n }) => <div key={n}>{highlightLine(line, q)}</div>) : text || "—"}

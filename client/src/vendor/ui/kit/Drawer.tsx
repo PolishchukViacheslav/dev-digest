@@ -26,7 +26,12 @@ export function Drawer({
       <div
         aria-hidden="true"
         onClick={onClose}
-        style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.45)", animation: "ddfadein .15s ease" }}
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: "rgba(0,0,0,0.45)",
+          animation: "ddfadein .15s ease",
+        }}
       />
       <div
         ref={panelRef}
@@ -71,7 +76,13 @@ export function Drawer({
           {children}
         </div>
         {footer && (
-          <div style={{ borderTop: "1px solid var(--border)", padding: "16px 24px", background: "var(--bg-primary)" }}>
+          <div
+            style={{
+              borderTop: "1px solid var(--border)",
+              padding: "16px 24px",
+              background: "var(--bg-primary)",
+            }}
+          >
             {footer}
           </div>
         )}

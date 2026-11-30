@@ -54,7 +54,11 @@ const comment: PrReviewComment = {
 };
 
 /** Answers each API path; `smart-diff` may be a Response factory (e.g. an error). */
-function mockApi(routes: { smartDiff: () => Response; reviews?: ReviewRecord[]; comments?: PrReviewComment[] }) {
+function mockApi(routes: {
+  smartDiff: () => Response;
+  reviews?: ReviewRecord[];
+  comments?: PrReviewComment[];
+}) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
@@ -74,7 +78,15 @@ describe("DiffTab — grouping", () => {
 
   it("takes group membership from the server's smart diff", async () => {
     // The server puts src/odd.ts in boilerplate (collapsed by default); locally it would be core.
-    mockApi({ smartDiff: () => jsonResponse(smartDiff([["core", ["src/a.ts"]], ["boilerplate", ["src/odd.ts"]]])) });
+    mockApi({
+      smartDiff: () =>
+        jsonResponse(
+          smartDiff([
+            ["core", ["src/a.ts"]],
+            ["boilerplate", ["src/odd.ts"]],
+          ]),
+        ),
+    });
     renderWithProviders(<DiffTab prId={PR} filesCount={2} files={files} />);
 
     expect(await screen.findByRole("button", { name: /^Boilerplate.*1 file$/ })).toBeInTheDocument();

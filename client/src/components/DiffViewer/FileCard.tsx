@@ -53,7 +53,7 @@ export function FileCard({
 }) {
   const t = useTranslations("shell");
   const [open, setOpen] = React.useState(
-    (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
+    (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES,
   );
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
   const bodyId = React.useId();
@@ -68,7 +68,9 @@ export function FileCard({
   );
   const [focusedAdd, setFocusedAdd] = React.useState<string | null>(null);
   const addTabStop =
-    focusedAdd && commentableKeys.has(focusedAdd) ? focusedAdd : (commentableKeys.values().next().value ?? null);
+    focusedAdd && commentableKeys.has(focusedAdd)
+      ? focusedAdd
+      : (commentableKeys.values().next().value ?? null);
   const moveAddFocus = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const buttons = [...(bodyRef.current?.querySelectorAll<HTMLButtonElement>(ADD_COMMENT_SELECTOR) ?? [])];
@@ -117,9 +119,7 @@ export function FileCard({
     return out;
   }, [findingsByLine, severityLabel]);
 
-  const commentCount = commenting
-    ? commenting.comments.filter((c) => c.path === file.path).length
-    : 0;
+  const commentCount = commenting ? commenting.comments.filter((c) => c.path === file.path).length : 0;
 
   return (
     <div style={s.fileCard}>
@@ -144,8 +144,7 @@ export function FileCard({
           )}
         </span>
         <span className="mono tnum" style={s.fileStat}>
-          <span style={s.addText}>+{file.additions}</span>{" "}
-          <span style={s.delText}>−{file.deletions}</span>
+          <span style={s.addText}>+{file.additions}</span> <span style={s.delText}>−{file.deletions}</span>
         </span>
         {commentCount > 0 && (
           <span style={s.commentCount}>
@@ -161,8 +160,7 @@ export function FileCard({
           ) : (
             lines.map((ln) => {
               const newLine = ln.kind !== "del" && ln.newNo != null ? ln.newNo : null;
-              const lineFindings =
-                showFindings && newLine != null ? findingsByLine.get(newLine) : undefined;
+              const lineFindings = showFindings && newLine != null ? findingsByLine.get(newLine) : undefined;
               const key = lineKeyOf(ln);
               return (
                 <React.Fragment key={key}>
@@ -187,9 +185,7 @@ export function FileCard({
           )}
           {showFindings && unanchored.length > 0 && (
             <div style={s.unanchoredFindings}>
-              <div style={s.unanchoredTitle}>
-                {t("diffViewer.findingsOutsideDiff")}
-              </div>
+              <div style={s.unanchoredTitle}>{t("diffViewer.findingsOutsideDiff")}</div>
               {unanchored.map((f) => (
                 <div key={f.id} style={s.unanchoredItem}>
                   {findingsApi?.render(f)}

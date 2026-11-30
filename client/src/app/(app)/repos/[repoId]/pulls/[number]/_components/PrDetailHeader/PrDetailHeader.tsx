@@ -61,7 +61,8 @@ export function PrDetailHeader({
               </span>
             </span>
             <span className="mono tnum">
-              <span style={s.additions}>+{pr.additions}</span> <span style={s.deletions}>−{pr.deletions}</span>
+              <span style={s.additions}>+{pr.additions}</span>{" "}
+              <span style={s.deletions}>−{pr.deletions}</span>
             </span>
             <Badge dot bg="transparent" color={status.c}>
               {t(`list.status.${status.labelKey}`)}
@@ -86,13 +87,7 @@ export function PrDetailHeader({
               {t("detail.viewOnGitHub")}
             </Button>
           )}
-          {prId && (
-            <RunReviewDropdown
-              prId={prId}
-              warnMerged={closed}
-              onRunStart={onRunStart}
-            />
-          )}
+          {prId && <RunReviewDropdown prId={prId} warnMerged={closed} onRunStart={onRunStart} />}
         </div>
       </div>
       {closed && (

@@ -62,7 +62,14 @@ export function RunReviewDropdown({
         hint: a.enabled ? a.model : t("runReview.disabledHint", { model: a.model }),
         onClick: () => kick({ agentId: a.id }),
       }))
-    : [{ label: t("runReview.noAgents"), icon: "Plus", muted: true, onClick: () => router.push(routes.agents()) }];
+    : [
+        {
+          label: t("runReview.noAgents"),
+          icon: "Plus",
+          muted: true,
+          onClick: () => router.push(routes.agents()),
+        },
+      ];
 
   // Merged/closed PRs can still be reviewed (informational only); lead with a
   // muted, non-actionable warning so the intent is clear.
@@ -80,7 +87,12 @@ export function RunReviewDropdown({
     { divider: true },
     ...agentItems,
     { divider: true },
-    { label: t("runReview.configureAgents"), icon: "Settings", muted: true, onClick: () => router.push(routes.agents()) },
+    {
+      label: t("runReview.configureAgents"),
+      icon: "Settings",
+      muted: true,
+      onClick: () => router.push(routes.agents()),
+    },
   ];
 
   return (

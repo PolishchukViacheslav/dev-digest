@@ -12,7 +12,15 @@ import { SkillsTab } from "./_components/SkillsTab/SkillsTab";
 import { TAB_META } from "./constants";
 import { s } from "./styles";
 
-export function AgentEditor({ agent, tab, onTab }: { agent: Agent; tab: AgentTab; onTab: (t: AgentTab) => void }) {
+export function AgentEditor({
+  agent,
+  tab,
+  onTab,
+}: {
+  agent: Agent;
+  tab: AgentTab;
+  onTab: (t: AgentTab) => void;
+}) {
   const t = useTranslations("agents");
   const tabs = AGENT_TABS.map((key) => ({ key, label: t(TAB_META[key].labelKey), icon: TAB_META[key].icon }));
   return (

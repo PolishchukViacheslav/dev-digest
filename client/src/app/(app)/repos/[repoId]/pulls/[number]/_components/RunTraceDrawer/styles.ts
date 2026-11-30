@@ -59,7 +59,12 @@ export const s = {
   toolName: { fontSize: 13 } satisfies CSSProperties,
   toolArgs: { color: "var(--text-muted)" } satisfies CSSProperties,
   toolMeta: { marginLeft: "auto", fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
-  toolMs: { fontSize: 12, color: "var(--text-secondary)", width: 50, textAlign: "right" } satisfies CSSProperties,
+  toolMs: {
+    fontSize: 12,
+    color: "var(--text-secondary)",
+    width: 50,
+    textAlign: "right",
+  } satisfies CSSProperties,
   toolDetail: {
     padding: "10px 14px",
     fontSize: 12,
@@ -77,7 +82,13 @@ export const s = {
     overflow: "hidden",
   } satisfies CSSProperties,
   /** The label button covers the header from here (position: relative). */
-  promptHead: { position: "relative", display: "flex", alignItems: "center", gap: 10, padding: "8px 12px" } satisfies CSSProperties,
+  promptHead: {
+    position: "relative",
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    padding: "8px 12px",
+  } satisfies CSSProperties,
   /** Expand/collapse button around the dot + label: looks like plain text. */
   promptToggleBtn: {
     display: "inline-flex",
@@ -164,7 +175,11 @@ export const s = {
 
   // Fullscreen prompt modal (PromptModalBody): fixed height so it stays stable when the search finds nothing.
   modalBody: { display: "flex", flexDirection: "column", height: "70vh" } satisfies CSSProperties,
-  modalSearch: { padding: "12px 24px", borderBottom: "1px solid var(--border)", flexShrink: 0 } satisfies CSSProperties,
+  modalSearch: {
+    padding: "12px 24px",
+    borderBottom: "1px solid var(--border)",
+    flexShrink: 0,
+  } satisfies CSSProperties,
   modalMatchCount: { fontSize: 12, color: "var(--text-muted)", whiteSpace: "nowrap" } satisfies CSSProperties,
   modalScroll: { flex: 1, minHeight: 0, overflow: "auto" } satisfies CSSProperties,
   modalNoMatch: {
@@ -173,8 +188,18 @@ export const s = {
     color: "var(--text-muted)",
     fontSize: 13,
   } satisfies CSSProperties,
-  modalPre: { margin: 0, padding: "16px 24px", whiteSpace: "pre-wrap", fontSize: 12.5, lineHeight: 1.6 } satisfies CSSProperties,
-  modalMatch: { background: "var(--accent)", color: "var(--bg-primary)", borderRadius: 2 } satisfies CSSProperties,
+  modalPre: {
+    margin: 0,
+    padding: "16px 24px",
+    whiteSpace: "pre-wrap",
+    fontSize: 12.5,
+    lineHeight: 1.6,
+  } satisfies CSSProperties,
+  modalMatch: {
+    background: "var(--accent)",
+    color: "var(--bg-primary)",
+    borderRadius: 2,
+  } satisfies CSSProperties,
 
   // Findings section
   findingList: { display: "flex", flexDirection: "column", gap: 10 } satisfies CSSProperties,

@@ -1,5 +1,3 @@
-
-
 export function CircularScore({
   score,
   size = 44,

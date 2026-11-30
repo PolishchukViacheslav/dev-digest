@@ -38,7 +38,11 @@ describe("PRRow", () => {
     renderWithProviders(
       <>
         <PRRow pr={PR} repoId="repo-1" now={NOW} />
-        <PRRow pr={{ ...PR, id: "pr-2", number: 483, title: "Bump deps", score: null, findings_critical: null }} repoId="repo-1" now={NOW} />
+        <PRRow
+          pr={{ ...PR, id: "pr-2", number: 483, title: "Bump deps", score: null, findings_critical: null }}
+          repoId="repo-1"
+          now={NOW}
+        />
       </>,
     );
 

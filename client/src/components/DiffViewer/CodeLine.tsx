@@ -66,7 +66,11 @@ export function CodeLine({
 
   return (
     <div className="dd-hover-scope" style={s.rowWrap}>
-      <div style={marker ? { ...lineRowFor(ln.kind), ...findingStripeFor(marker.severity) } : lineRowFor(ln.kind)}>
+      <div
+        style={
+          marker ? { ...lineRowFor(ln.kind), ...findingStripeFor(marker.severity) } : lineRowFor(ln.kind)
+        }
+      >
         <span className="mono tnum" style={s.lineNo}>
           {target && !composing && (
             <button

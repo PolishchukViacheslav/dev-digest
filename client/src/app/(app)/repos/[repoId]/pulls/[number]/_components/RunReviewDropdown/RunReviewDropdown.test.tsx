@@ -74,7 +74,9 @@ describe("RunReviewDropdown", () => {
     });
     const onRunsStarted = vi.fn();
     const user = userEvent.setup();
-    const { queryClient } = await renderLoaded(<RunReviewDropdown prId="pr1" onRunsStarted={onRunsStarted} />);
+    const { queryClient } = await renderLoaded(
+      <RunReviewDropdown prId="pr1" onRunsStarted={onRunsStarted} />,
+    );
     const keys = [
       runQueries.activeByPr("pr1").queryKey,
       runQueries.byPr("pr1").queryKey,
@@ -94,7 +96,8 @@ describe("RunReviewDropdown", () => {
     // An unhandled rejection here would fail the test run.
     mockApi({
       "GET /agents": [AGENT],
-      "POST /pulls/pr1/review": () => jsonResponse({ error: { code: "no_agents", message: "No enabled agents" } }, 400),
+      "POST /pulls/pr1/review": () =>
+        jsonResponse({ error: { code: "no_agents", message: "No enabled agents" } }, 400),
     });
     const onRunStart = vi.fn();
     const onRunsStarted = vi.fn();

@@ -39,12 +39,7 @@ export function AgentCard({
           <Icon.Cpu size={15} />
         </div>
         {href ? (
-          <Link
-            href={href}
-            className="dd-stretch"
-            aria-current={active ? "page" : undefined}
-            style={s.name}
-          >
+          <Link href={href} className="dd-stretch" aria-current={active ? "page" : undefined} style={s.name}>
             {ag.name}
           </Link>
         ) : (

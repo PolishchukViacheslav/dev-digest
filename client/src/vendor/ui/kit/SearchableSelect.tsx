@@ -59,9 +59,7 @@ export function SearchableSelect({
 
   const q = query.trim().toLowerCase();
   const filtered = q
-    ? options.filter(
-        (o) => optValue(o).toLowerCase().includes(q) || optLabel(o).toLowerCase().includes(q),
-      )
+    ? options.filter((o) => optValue(o).toLowerCase().includes(q) || optLabel(o).toLowerCase().includes(q))
     : options;
 
   const current = options.find((o) => optValue(o) === value);
@@ -184,9 +182,7 @@ export function SearchableSelect({
           </div>
           <div style={{ maxHeight, overflowY: "auto", padding: 6 }}>
             {filtered.length === 0 && (
-              <div style={{ padding: "8px 10px", fontSize: 13, color: "var(--text-muted)" }}>
-                No matches
-              </div>
+              <div style={{ padding: "8px 10px", fontSize: 13, color: "var(--text-muted)" }}>No matches</div>
             )}
             {filtered.map((o, i) => {
               const v = optValue(o);
@@ -218,7 +214,9 @@ export function SearchableSelect({
                     size={13}
                     style={{ color: sel ? "var(--text-primary)" : "transparent", flexShrink: 0 }}
                   />
-                  <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span
+                    style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                  >
                     {optLabel(o)}
                   </span>
                 </button>

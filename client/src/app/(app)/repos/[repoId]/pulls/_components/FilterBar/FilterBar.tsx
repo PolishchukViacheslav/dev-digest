@@ -53,13 +53,7 @@ export function FilterBar({
           mono={false}
           aria-label={t("list.sortLabel")}
         />
-        <Button
-          kind="secondary"
-          size="sm"
-          icon="RefreshCw"
-          onClick={onRefresh}
-          disabled={refreshing}
-        >
+        <Button kind="secondary" size="sm" icon="RefreshCw" onClick={onRefresh} disabled={refreshing}>
           {refreshing ? t("list.refreshing") : t("list.refresh")}
         </Button>
       </div>

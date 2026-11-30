@@ -1,12 +1,4 @@
-
-
-export function AutoTriggerStatus({
-  on = true,
-  detail,
-}: {
-  on?: boolean;
-  detail?: string;
-}) {
+export function AutoTriggerStatus({ on = true, detail }: { on?: boolean; detail?: string }) {
   return (
     <button
       type="button"

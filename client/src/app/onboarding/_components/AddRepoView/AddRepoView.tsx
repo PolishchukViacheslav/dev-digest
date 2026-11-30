@@ -87,11 +87,7 @@ export function AddRepoView() {
         </FormField>
 
         {error && (
-          <div
-            id={errorId}
-            role="alert"
-            style={s.error}
-          >
+          <div id={errorId} role="alert" style={s.error}>
             <Icon.XCircle aria-hidden="true" size={16} style={s.errorIcon} />
             <span style={s.errorText}>{error}</span>
           </div>

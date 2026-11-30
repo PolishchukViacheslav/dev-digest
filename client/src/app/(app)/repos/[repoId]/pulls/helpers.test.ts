@@ -90,7 +90,12 @@ describe("toEpochMs", () => {
 });
 
 type ListedPr = Pick<PrMeta, "number" | "title" | "status" | "updated_at">;
-const pr = (number: number, title: string, status: PrMeta["status"], updated_at: string | null): ListedPr => ({
+const pr = (
+  number: number,
+  title: string,
+  status: PrMeta["status"],
+  updated_at: string | null,
+): ListedPr => ({
   number,
   title,
   status,
@@ -107,14 +112,22 @@ const numbers = (ps: ListedPr[]) => ps.map((p) => p.number);
 
 describe("visiblePulls", () => {
   it("keeps one status, or every PR for 'all', newest update first (a PR without a date sorts as oldest)", () => {
-    expect(numbers(visiblePulls(PULLS, { status: "needs_review", query: "", sort: "newest" }))).toEqual([482, 490]);
-    expect(numbers(visiblePulls(PULLS, { status: "all", query: "", sort: "newest" }))).toEqual([482, 483, 490, 470]);
-    expect(numbers(visiblePulls(PULLS, { status: "all", query: "", sort: "oldest" }))).toEqual([470, 490, 483, 482]);
+    expect(numbers(visiblePulls(PULLS, { status: "needs_review", query: "", sort: "newest" }))).toEqual([
+      482, 490,
+    ]);
+    expect(numbers(visiblePulls(PULLS, { status: "all", query: "", sort: "newest" }))).toEqual([
+      482, 483, 490, 470,
+    ]);
+    expect(numbers(visiblePulls(PULLS, { status: "all", query: "", sort: "oldest" }))).toEqual([
+      470, 490, 483, 482,
+    ]);
     expect(visiblePulls(PULLS, { status: "stale", query: "", sort: "newest" })).toEqual([]);
   });
 
   it("matches the text in the title (any case, trimmed) or in the PR number", () => {
-    expect(numbers(visiblePulls(PULLS, { status: "all", query: "  RATE ", sort: "newest" }))).toEqual([482, 490]);
+    expect(numbers(visiblePulls(PULLS, { status: "all", query: "  RATE ", sort: "newest" }))).toEqual([
+      482, 490,
+    ]);
     expect(numbers(visiblePulls(PULLS, { status: "all", query: "483", sort: "newest" }))).toEqual([483]);
     expect(numbers(visiblePulls(PULLS, { status: "reviewed", query: "rate", sort: "newest" }))).toEqual([]);
   });

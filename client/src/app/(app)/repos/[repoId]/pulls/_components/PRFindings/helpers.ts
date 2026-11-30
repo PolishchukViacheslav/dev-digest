@@ -20,10 +20,7 @@ export function popoverPosition(
   viewport: { width: number; height: number },
 ): PopoverPosition {
   const width = Math.min(CARD_WIDTH, viewport.width * CARD_MAX_VIEWPORT_RATIO);
-  const left = Math.max(
-    VIEWPORT_MARGIN,
-    Math.min(anchor.left, viewport.width - width - VIEWPORT_MARGIN),
-  );
+  const left = Math.max(VIEWPORT_MARGIN, Math.min(anchor.left, viewport.width - width - VIEWPORT_MARGIN));
   const spaceBelow = viewport.height - anchor.bottom;
   const spaceAbove = anchor.top;
   const fitsBelow = spaceBelow >= CARD_MAX_HEIGHT + POPOVER_GAP + VIEWPORT_MARGIN;

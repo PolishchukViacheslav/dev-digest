@@ -86,7 +86,9 @@ describe("SettingsApiKeys — key field", () => {
     renderView();
     const input = screen.getByLabelText(messages.apiKeys.openaiLabel);
     await user.type(input, "sk-typo");
-    await user.click(screen.getAllByRole("button", { name: messages.apiKeys.testConnection })[0] as HTMLElement);
+    await user.click(
+      screen.getAllByRole("button", { name: messages.apiKeys.testConnection })[0] as HTMLElement,
+    );
     const result = await screen.findByText("401 — key not saved");
     expect(result.closest('[role="status"]')).not.toBeNull();
     expect(input).toHaveAttribute("aria-invalid", "true");

@@ -183,11 +183,16 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
                   <span style={s.groupLabel}>{label[role]}</span>
                   <span style={s.groupDesc}>{desc[role]}</span>
                   {withFindings > 0 && (
-                    <span title={t("smartDiff.filesWithFindings", { count: withFindings })} style={s.groupFindings}>
+                    <span
+                      title={t("smartDiff.filesWithFindings", { count: withFindings })}
+                      style={s.groupFindings}
+                    >
                       ● {withFindings}
                     </span>
                   )}
-                  <span style={s.groupCount}>{t("smartDiff.filesCount", { count: groupFilesList.length })}</span>
+                  <span style={s.groupCount}>
+                    {t("smartDiff.filesCount", { count: groupFilesList.length })}
+                  </span>
                 </button>
                 {open && (
                   <div style={s.groupBody}>

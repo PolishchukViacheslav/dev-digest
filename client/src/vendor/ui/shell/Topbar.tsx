@@ -38,9 +38,7 @@ export function Topbar({ ctx, crumb = [] }: { ctx: ShellContext; crumb?: Crumb[]
           return (
             // biome-ignore lint/suspicious/noArrayIndexKey: a crumb's level is its identity
             <React.Fragment key={i}>
-              {i > 0 && (
-                <Icon.ChevronRight size={13} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
-              )}
+              {i > 0 && <Icon.ChevronRight size={13} style={{ color: "var(--text-muted)", flexShrink: 0 }} />}
               {c.href ? <Link href={c.href}>{text}</Link> : text}
             </React.Fragment>
           );

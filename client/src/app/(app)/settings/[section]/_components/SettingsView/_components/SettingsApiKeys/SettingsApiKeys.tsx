@@ -88,7 +88,11 @@ function KeyRow({
                 onClick={() => setReveal((r) => !r)}
                 style={s.revealBtn}
               >
-                {reveal ? <Icon.EyeOff aria-hidden="true" size={14} /> : <Icon.Eye aria-hidden="true" size={14} />}
+                {reveal ? (
+                  <Icon.EyeOff aria-hidden="true" size={14} />
+                ) : (
+                  <Icon.Eye aria-hidden="true" size={14} />
+                )}
               </button>
             }
           />
@@ -101,7 +105,11 @@ function KeyRow({
       <div role="status" id={resultId}>
         {res && (
           <div style={s.result(res.ok)}>
-            {res.ok ? <Icon.CheckCircle aria-hidden="true" size={13} /> : <Icon.XCircle aria-hidden="true" size={13} />}
+            {res.ok ? (
+              <Icon.CheckCircle aria-hidden="true" size={13} />
+            ) : (
+              <Icon.XCircle aria-hidden="true" size={13} />
+            )}
             {res.message}
           </div>
         )}

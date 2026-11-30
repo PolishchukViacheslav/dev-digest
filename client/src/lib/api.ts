@@ -53,7 +53,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       `Cannot reach the DevDigest engine at ${API_BASE}. Is the API running?`,
       0,
       "network_error",
-      e
+      e,
     );
   }
 

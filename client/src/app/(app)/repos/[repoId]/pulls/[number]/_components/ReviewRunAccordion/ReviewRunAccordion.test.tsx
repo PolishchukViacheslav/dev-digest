@@ -33,7 +33,10 @@ describe("ReviewRunAccordion", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const user = userEvent.setup();
     renderWithProviders(<ReviewRunAccordion review={REVIEW} prId="pr1" />);
-    const toggle = screen.getByRole("button", { name: /Security Reviewer.*request changes.*0 findings/, expanded: false });
+    const toggle = screen.getByRole("button", {
+      name: /Security Reviewer.*request changes.*0 findings/,
+      expanded: false,
+    });
 
     await user.tab();
     expect(toggle).toHaveFocus();

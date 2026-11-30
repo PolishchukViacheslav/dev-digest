@@ -1,4 +1,3 @@
-
 import { Icon } from "../icons";
 import type { TabDef } from "./types";
 

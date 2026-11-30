@@ -7,7 +7,8 @@ import { repoIntelQueries } from "./repoIntelQueries";
 export const repoIntelMutations = {
   resync: () =>
     mutationOptions({
-      mutationFn: ({ repoId }: { repoId: string }) => api.post<{ status: string }>(apiPath`/repos/${repoId}/resync`),
+      mutationFn: ({ repoId }: { repoId: string }) =>
+        api.post<{ status: string }>(apiPath`/repos/${repoId}/resync`),
       onSuccess: (_res, { repoId }, _onMutateResult, { client }) =>
         client.invalidateQueries({ queryKey: repoIntelQueries.state(repoId).queryKey }),
     }),

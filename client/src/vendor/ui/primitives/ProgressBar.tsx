@@ -1,5 +1,3 @@
-
-
 export function ProgressBar({
   value,
   color = "var(--accent)",

@@ -61,7 +61,5 @@ export function MermaidDiagram({ chart }: { chart: string }) {
   // Not a (valid) diagram → render nothing rather than a broken box.
   if (state === "invalid") return null;
 
-  return (
-    <div ref={ref} style={s.diagram(state === "ok")} />
-  );
+  return <div ref={ref} style={s.diagram(state === "ok")} />;
 }

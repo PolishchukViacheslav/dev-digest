@@ -1,5 +1,3 @@
-
-
 export function ConfidenceNum({ value }: { value: number }) {
   const pct = Math.round(value * 100);
   const c = pct >= 85 ? "var(--ok)" : pct >= 65 ? "var(--warn)" : "var(--text-muted)";

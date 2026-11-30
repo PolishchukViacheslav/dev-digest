@@ -85,7 +85,13 @@ describe("DiffViewer — add-comment buttons are one Tab stop per file (roving f
   it("Tab enters a file's buttons once, arrows move between them, and Tab comes back to the last one", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn(async () => ({}));
-    const commenting: DiffCommentApi = { comments: [], canComment: true, showComments: true, posting: false, onSubmit };
+    const commenting: DiffCommentApi = {
+      comments: [],
+      canComment: true,
+      showComments: true,
+      posting: false,
+      onSubmit,
+    };
     renderWithProviders(<DiffViewer files={files} commenting={commenting} />);
     const [ten, oldEleven, newEleven, newTwelve, thirteen, bOne] = addButtons();
 
@@ -153,7 +159,11 @@ describe("DiffViewer — finding line marks", () => {
     accepted_at: null,
     dismissed_at: null,
   });
-  const labels: Record<Severity, string> = { CRITICAL: "blocker", WARNING: "warning", SUGGESTION: "suggestion" };
+  const labels: Record<Severity, string> = {
+    CRITICAL: "blocker",
+    WARNING: "warning",
+    SUGGESTION: "suggestion",
+  };
   const api = (findings: FindingRecord[], show = true): DiffFindingsApi => ({
     byFile: new Map([["src/a.ts", findings]]),
     show,
@@ -182,7 +192,10 @@ describe("DiffViewer — finding line marks", () => {
 
   it("hiding findings hides the cards but keeps the line mark", () => {
     renderWithProviders(
-      <DiffViewer files={[file("src/a.ts", "const a = 1;")]} findings={api([finding("f1", "WARNING", 2)], false)} />,
+      <DiffViewer
+        files={[file("src/a.ts", "const a = 1;")]}
+        findings={api([finding("f1", "WARNING", 2)], false)}
+      />,
     );
     expect(rowOf("const a = 1;")).toHaveTextContent("warning");
     expect(screen.queryByText(/^card:/)).toBeNull();

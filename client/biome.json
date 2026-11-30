@@ -28,7 +28,11 @@
         "noNonNullAssertion": "error",
         "useFilenamingConvention": {
           "level": "error",
-          "options": { "filenameCases": ["PascalCase", "camelCase"], "requireAscii": true, "strictCase": false }
+          "options": {
+            "filenameCases": ["PascalCase", "camelCase"],
+            "requireAscii": true,
+            "strictCase": false
+          }
         },
         "useComponentExportOnlyModules": "error",
         "noProcessEnv": "error"
@@ -78,7 +82,13 @@
       }
     },
     {
-      "includes": ["src/app/**/not-found.tsx", "src/app/**/global-error.tsx", "src/app/**/*.test.tsx", "src/**/*.test.ts", "next-env.d.ts"],
+      "includes": [
+        "src/app/**/not-found.tsx",
+        "src/app/**/global-error.tsx",
+        "src/app/**/*.test.tsx",
+        "src/**/*.test.ts",
+        "next-env.d.ts"
+      ],
       "linter": { "rules": { "style": { "useFilenamingConvention": "off" } } }
     },
     {
@@ -95,7 +105,17 @@
       }
     },
     {
-      "includes": ["src/app/**/page.tsx", "src/app/**/layout.tsx", "src/app/**/loading.tsx", "src/app/**/error.tsx", "src/app/**/not-found.tsx", "src/app/**/global-error.tsx", "*.config.*", "*.mjs", "*.mts"],
+      "includes": [
+        "src/app/**/page.tsx",
+        "src/app/**/layout.tsx",
+        "src/app/**/loading.tsx",
+        "src/app/**/error.tsx",
+        "src/app/**/not-found.tsx",
+        "src/app/**/global-error.tsx",
+        "*.config.*",
+        "*.mjs",
+        "*.mts"
+      ],
       "linter": { "rules": { "style": { "useComponentExportOnlyModules": "off" } } }
     },
     {

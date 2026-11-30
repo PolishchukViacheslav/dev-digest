@@ -83,7 +83,9 @@ describe("query keys", () => {
   it("keys carry the data type, so cache reads and writes are typed", () => {
     const qc = createTestQueryClient();
     expectTypeOf(qc.getQueryData(agentQueries.detail("a1").queryKey)).toEqualTypeOf<Agent | undefined>();
-    expectTypeOf(qc.getQueryData(reviewQueries.byPr("pr-1").queryKey)).toEqualTypeOf<ReviewRecord[] | undefined>();
+    expectTypeOf(qc.getQueryData(reviewQueries.byPr("pr-1").queryKey)).toEqualTypeOf<
+      ReviewRecord[] | undefined
+    >();
   });
 
   it("a query keyed by a missing id stays idle instead of requesting `/…/null`", () => {
@@ -133,7 +135,8 @@ function execute<TData, TVars, TOnMutate>(
   return qc.getMutationCache().build(qc, options).execute(vars);
 }
 
-const invalidated = (qc: QueryClient, queryKey: readonly unknown[]) => qc.getQueryState(queryKey)?.isInvalidated;
+const invalidated = (qc: QueryClient, queryKey: readonly unknown[]) =>
+  qc.getQueryState(queryKey)?.isInvalidated;
 
 describe("mutation cache rules", () => {
   const SETTINGS: Settings = {
@@ -189,7 +192,11 @@ describe("mutation cache rules", () => {
   it("re-syncing a repo refetches the repo list and that repo's PRs, not another repo's", async () => {
     mockApi({ "POST /repos/repo-1/refresh": {} });
     const qc = createTestQueryClient();
-    for (const key of [repoQueries.list().queryKey, pullQueries.list("repo-1").queryKey, pullQueries.list("repo-2").queryKey]) {
+    for (const key of [
+      repoQueries.list().queryKey,
+      pullQueries.list("repo-1").queryKey,
+      pullQueries.list("repo-2").queryKey,
+    ]) {
       qc.setQueryData(key, []);
     }
 

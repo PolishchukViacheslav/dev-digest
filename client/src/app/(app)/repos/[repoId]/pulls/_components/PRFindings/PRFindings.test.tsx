@@ -128,9 +128,9 @@ describe("PRFindings — counts", () => {
 
   it("lists all three levels in CRITICAL → WARNING → SUGGESTION order", () => {
     renderCell(pr({ score: 40, findings_critical: 1, findings_warning: 2, findings_suggestion: 3 }));
-    expect(
-      screen.getByRole("link", { name: /^1 Critical, 2 Warning, 3 Suggestion/ }),
-    ).toHaveTextContent("123");
+    expect(screen.getByRole("link", { name: /^1 Critical, 2 Warning, 3 Suggestion/ })).toHaveTextContent(
+      "123",
+    );
   });
 
   it("shows a dash for a PR that has never been reviewed (null counts)", () => {

@@ -39,13 +39,7 @@ export function FindingsPopoverCard({
         const sev = SEV[f.severity];
         const I = Icon[sev.icon];
         return (
-          <button
-            key={f.id}
-            type="button"
-            title={itemTitle}
-            onClick={() => onSelect?.(f)}
-            style={s.item}
-          >
+          <button key={f.id} type="button" title={itemTitle} onClick={() => onSelect?.(f)} style={s.item}>
             <span style={s.itemHead}>
               <I size={14} style={s.itemIcon(sev.c)} />
               <span style={s.title}>{f.title}</span>

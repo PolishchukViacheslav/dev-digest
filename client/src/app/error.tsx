@@ -7,5 +7,7 @@ import { ErrorState } from "@devdigest/ui";
 
 export default function RouteError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const t = useTranslations("common");
-  return <ErrorState fullScreen title={t("errorBoundary.title")} body={t("errorBoundary.body")} onRetry={reset} />;
+  return (
+    <ErrorState fullScreen title={t("errorBoundary.title")} body={t("errorBoundary.body")} onRetry={reset} />
+  );
 }

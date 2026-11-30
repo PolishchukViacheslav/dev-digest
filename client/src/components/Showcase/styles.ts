@@ -4,7 +4,11 @@ import type { CSSProperties } from "react";
 export const s = {
   group: { marginBottom: 32 } satisfies CSSProperties,
   groupRow: { display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center" } satisfies CSSProperties,
-  gallery: { padding: 32, background: "var(--bg-primary)", color: "var(--text-primary)" } satisfies CSSProperties,
+  gallery: {
+    padding: 32,
+    background: "var(--bg-primary)",
+    color: "var(--text-primary)",
+  } satisfies CSSProperties,
   w200: { width: 200 } satisfies CSSProperties,
   w220: { width: 220 } satisfies CSSProperties,
   w240: { width: 240 } satisfies CSSProperties,

@@ -23,17 +23,17 @@ The library is organized into layers. Each layer is a folder with **one file
 per component** plus a barrel `index.ts`; a few standalone, cross-feature
 components live as flat files at the root.
 
-| Layer | Folder | What's in it |
-|-------|--------|--------------|
-| **Tokens** | `primitives/tokens.ts` | `Severity`/`Category` unions, the `SEV` & `CAT` maps (color + icon + label), `ButtonProps` |
-| **Primitives** | `primitives/` | `Button`, `ButtonLink`, `IconBtn`, `Badge`/`SeverityBadge`/`CategoryTag`, `Chip`, `Avatar`, `ConfidenceNum`, `MonoLink`, `ProgressBar`/`PercentProgress`, `CircularScore`, `Toggle`, `Kbd`, `SectionLabel`, `Card`, `EmptyState`, `Skeleton`, `ErrorState`, `Markdown` |
-| **Kit** | `kit/` | `Drawer`, `Modal`, `Tabs`, `Dropdown`, `FormField`, `TextInput`, `SelectInput`, `SearchableSelect`, `Textarea`, `Checkbox`, `useDialog` (focus + Escape for overlays) |
-| **Charts** | `charts/` | `Sparkline`, `LineChart`, `Donut`, `BarRow`, `MetricCard` (Recharts + lightweight inline SVG) |
-| **Shell** | `shell/` | `AppFrame`, `Sidebar`, `Topbar`, `NavItem`, `RepoSwitcher` — the app frame |
-| **Command palette** | `command-palette/` | `CommandPalette` (Cmd+K), `ShortcutsHelp` (`?`) |
-| **Icons** | `icons.tsx` | `Icon` registry + `IconName` type (single source; not split) |
-| **Nav** | `nav.ts` | `NAV`, `SETTINGS_SECTIONS`, `SHORTCUTS`, `resolveHref()` — route/shortcut config |
-| **Standalone** | `LiveLogStream.tsx`, `ExportWizardSteps.tsx`, `AutoTriggerStatus.tsx` | cross-feature components without a natural layer |
+| Layer               | Folder                                                                | What's in it                                                                                                                                                                                                                                                           |
+| ------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tokens**          | `primitives/tokens.ts`                                                | `Severity`/`Category` unions, the `SEV` & `CAT` maps (color + icon + label), `ButtonProps`                                                                                                                                                                             |
+| **Primitives**      | `primitives/`                                                         | `Button`, `ButtonLink`, `IconBtn`, `Badge`/`SeverityBadge`/`CategoryTag`, `Chip`, `Avatar`, `ConfidenceNum`, `MonoLink`, `ProgressBar`/`PercentProgress`, `CircularScore`, `Toggle`, `Kbd`, `SectionLabel`, `Card`, `EmptyState`, `Skeleton`, `ErrorState`, `Markdown` |
+| **Kit**             | `kit/`                                                                | `Drawer`, `Modal`, `Tabs`, `Dropdown`, `FormField`, `TextInput`, `SelectInput`, `SearchableSelect`, `Textarea`, `Checkbox`, `useDialog` (focus + Escape for overlays)                                                                                                  |
+| **Charts**          | `charts/`                                                             | `Sparkline`, `LineChart`, `Donut`, `BarRow`, `MetricCard` (Recharts + lightweight inline SVG)                                                                                                                                                                          |
+| **Shell**           | `shell/`                                                              | `AppFrame`, `Sidebar`, `Topbar`, `NavItem`, `RepoSwitcher` — the app frame                                                                                                                                                                                             |
+| **Command palette** | `command-palette/`                                                    | `CommandPalette` (Cmd+K), `ShortcutsHelp` (`?`)                                                                                                                                                                                                                        |
+| **Icons**           | `icons.tsx`                                                           | `Icon` registry + `IconName` type (single source; not split)                                                                                                                                                                                                           |
+| **Nav**             | `nav.ts`                                                              | `NAV`, `SETTINGS_SECTIONS`, `SHORTCUTS`, `resolveHref()` — route/shortcut config                                                                                                                                                                                       |
+| **Standalone**      | `LiveLogStream.tsx`, `ExportWizardSteps.tsx`, `AutoTriggerStatus.tsx` | cross-feature components without a natural layer                                                                                                                                                                                                                       |
 
 ## Tokens & theming
 

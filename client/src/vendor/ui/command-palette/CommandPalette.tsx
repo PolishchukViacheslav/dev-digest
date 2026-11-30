@@ -39,7 +39,9 @@ export function CommandPalette({
   const filtered = React.useMemo(() => {
     const needle = q.trim().toLowerCase();
     if (!needle) return commands;
-    return commands.filter((c) => c.label.toLowerCase().includes(needle) || c.group?.toLowerCase().includes(needle));
+    return commands.filter(
+      (c) => c.label.toLowerCase().includes(needle) || c.group?.toLowerCase().includes(needle),
+    );
   }, [q, commands]);
 
   if (!open) return null;
@@ -66,13 +68,25 @@ export function CommandPalette({
 
   return (
     <div
-      style={{ position: "fixed", inset: 0, display: "grid", placeItems: "start center", zIndex: 60, padding: "12vh 28px 28px" }}
+      style={{
+        position: "fixed",
+        inset: 0,
+        display: "grid",
+        placeItems: "start center",
+        zIndex: 60,
+        padding: "12vh 28px 28px",
+      }}
     >
       {/* Mouse-only shortcut: keyboard users close with Escape. */}
       <div
         aria-hidden="true"
         onClick={onClose}
-        style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.5)", animation: "ddfadein .12s ease" }}
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: "rgba(0,0,0,0.5)",
+          animation: "ddfadein .12s ease",
+        }}
       />
       <div
         ref={dialog.panelRef}
@@ -94,7 +108,15 @@ export function CommandPalette({
           animation: "ddpop .14s ease",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", borderBottom: "1px solid var(--border)" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            padding: "14px 16px",
+            borderBottom: "1px solid var(--border)",
+          }}
+        >
           <Icon.Search size={16} style={{ color: "var(--text-muted)" }} />
           <input
             aria-label="Search commands"
@@ -117,7 +139,9 @@ export function CommandPalette({
         </div>
         <div style={{ maxHeight: 360, overflow: "auto", padding: 8 }}>
           {filtered.length === 0 ? (
-            <div style={{ padding: "28px 14px", textAlign: "center", fontSize: 14, color: "var(--text-muted)" }}>
+            <div
+              style={{ padding: "28px 14px", textAlign: "center", fontSize: 14, color: "var(--text-muted)" }}
+            >
               No commands match “{q}”.
             </div>
           ) : (

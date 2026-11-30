@@ -37,7 +37,9 @@ describe("runAnnouncement", () => {
   });
 
   it("a failed run makes the batch failed; only cancelled runs read as cancelled", () => {
-    expect(runAnnouncement([], ["r1", "r2"], [run("r1", "done", 2), run("r2", "failed")])).toEqual({ kind: "failed" });
+    expect(runAnnouncement([], ["r1", "r2"], [run("r1", "done", 2), run("r2", "failed")])).toEqual({
+      kind: "failed",
+    });
     expect(runAnnouncement([], ["r1"], [run("r1", "cancelled")])).toEqual({ kind: "cancelled" });
     expect(runAnnouncement([], ["r1", "r2"], [run("r1", "cancelled"), run("r2", "done", 0)])).toEqual({
       kind: "finished",
