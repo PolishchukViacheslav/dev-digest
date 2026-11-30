@@ -5,12 +5,13 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Dropdown, EmptyState, ErrorState, Skeleton, Icon } from "@devdigest/ui";
-import { AppShell } from "../../../../components/app-shell";
+import { AppShell } from "@/components/AppShell/AppShell";
 import { useGetAgents } from "@/lib/hooks/useGetAgents";
 import { useUpdateAgent } from "@/lib/hooks/useUpdateAgent";
-import { AgentCard } from "../AgentCard";
-import { CreateAgentModal } from "./_components/CreateAgentModal";
-import { TEMPLATES } from "./constants";
+import { AgentCard } from "../AgentCard/AgentCard";
+import { CreateAgentModal } from "./_components/CreateAgentModal/CreateAgentModal";
+import { DEFAULT_AGENT_TAB } from "../../constants";
+import { ADD_MENU_WIDTH, TEMPLATES } from "./constants";
 import { filterAgents } from "./helpers";
 import { s } from "./styles";
 
@@ -43,7 +44,7 @@ export function AgentsListView() {
             />
           </div>
           <Dropdown
-            width={220}
+            width={ADD_MENU_WIDTH}
             align="right"
             trigger={(props) => (
               <Button {...props} kind="primary" size="sm" icon="Plus" iconRight="ChevronDown">
@@ -86,7 +87,7 @@ export function AgentsListView() {
               <AgentCard
                 key={a.id}
                 ag={a}
-                href={`/agents/${a.id}?tab=config`}
+                href={`/agents/${a.id}?tab=${DEFAULT_AGENT_TAB}`}
                 onToggle={(enabled) => update.mutate({ agentId: a.id, patch: { enabled } })}
               />
             ))}

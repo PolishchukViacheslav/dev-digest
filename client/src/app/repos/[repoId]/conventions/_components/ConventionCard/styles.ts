@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 const card: CSSProperties = {
   border: "1px solid var(--border)",
   borderRadius: 10,
-  background: "var(--bg-elevated, var(--surface))",
+  background: "var(--bg-elevated)",
   padding: "16px 18px",
   display: "flex",
   flexDirection: "column",
@@ -12,7 +12,7 @@ const card: CSSProperties = {
 
 export const s = {
   card,
-  accepted: { ...card, borderColor: "var(--success, #30a46c)" },
+  accepted: { ...card, borderColor: "var(--ok)" },
   rejected: { ...card, opacity: 0.6 },
   top: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16 },
   rule: { margin: 0, fontSize: 15, fontWeight: 600, lineHeight: 1.45, color: "var(--text-primary)" },
@@ -50,4 +50,5 @@ export const s = {
   bar: { width: 160 },
   edit: { display: "flex", flexDirection: "column", gap: 8 },
   editActions: { display: "flex", gap: 8 },
+  main: { flex: 1, minWidth: 0 },
 } satisfies Record<string, CSSProperties>;

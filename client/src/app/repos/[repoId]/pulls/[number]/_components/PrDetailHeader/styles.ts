@@ -54,6 +54,9 @@ export const s = {
   branchMono: {
     fontSize: 12,
   } satisfies CSSProperties,
+  branchIcon: { color: "var(--text-muted)" } satisfies CSSProperties,
+  additions: { color: "var(--code-add-text)" } satisfies CSSProperties,
+  deletions: { color: "var(--code-del-text)" } satisfies CSSProperties,
   actions: {
     display: "flex",
     gap: 10,
@@ -67,4 +70,5 @@ export const s = {
     fontSize: 12.5,
     color: "var(--text-muted)",
   } satisfies CSSProperties,
+  staleIcon: { color: "var(--warn)", flexShrink: 0 } satisfies CSSProperties,
 } as const;

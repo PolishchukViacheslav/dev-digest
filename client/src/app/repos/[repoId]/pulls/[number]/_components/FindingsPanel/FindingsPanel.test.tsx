@@ -4,13 +4,13 @@ import userEvent from "@testing-library/user-event";
 import type { FindingRecord, Severity } from "@devdigest/shared";
 import { type ApiCall, mockApi } from "@/test/mockApi";
 import { renderWithProviders } from "@/test/utils";
-import messages from "../../../../../../../../messages/en/prReview.json";
+import messages from "@messages/en/prReview.json";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }) }));
-vi.mock("@/lib/repo-context", () => ({ useActiveRepo: () => ({ repoId: "repo-1" }) }));
+vi.mock("@/lib/repoContext", () => ({ useActiveRepo: () => ({ repoId: "repo-1" }) }));
 
-import { useGlobalShortcuts } from "@/components/app-shell/hooks/useGlobalShortcuts";
+import { useGlobalShortcuts } from "@/components/AppShell/useGlobalShortcuts";
 import { FindingsPanel } from "./FindingsPanel";
 
 /** The accept/dismiss requests the panel sent, as "action findingId". */

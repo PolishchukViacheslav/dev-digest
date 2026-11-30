@@ -69,7 +69,7 @@ export function StatsTab({ skillId }: { skillId: string }) {
               <li key={category} style={s.barRow}>
                 <span style={s.barLabel}>{category}</span>
                 <span aria-hidden="true" style={s.barTrack}>
-                  <span style={{ ...s.bar, display: "block", width: `${(count / maxCount) * 100}%` }} />
+                  <span style={s.bar((count / maxCount) * 100)} />
                 </span>
                 <span className="tnum" style={s.barCount}>
                   {count}

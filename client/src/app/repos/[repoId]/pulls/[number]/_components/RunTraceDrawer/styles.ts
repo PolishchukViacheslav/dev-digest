@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
+import { s as pageStyles } from "../../styles";
 
-/** Co-located styles for RunTraceDrawer (extracted from inline styles). */
+/** Styles for RunTraceDrawer and its sub-components. */
 export const s = {
   // ---- TraceSection ----
   section: {
@@ -157,4 +158,40 @@ export const s = {
   tabBody: { paddingTop: 18 } satisfies CSSProperties,
   emptyNote: { fontSize: 13, color: "var(--text-muted)", padding: 16 } satisfies CSSProperties,
   noToolCalls: { fontSize: 13, color: "var(--text-muted)" } satisfies CSSProperties,
+
+  // Prompt block actions (copy, fullscreen): the PR page's shared icon button on the elevated surface.
+  promptBtn: { ...pageStyles.iconBtn, background: "var(--bg-elevated)" } satisfies CSSProperties,
+
+  // Fullscreen prompt modal (PromptModalBody): fixed height so it stays stable when the search finds nothing.
+  modalBody: { display: "flex", flexDirection: "column", height: "70vh" } satisfies CSSProperties,
+  modalSearch: { padding: "12px 24px", borderBottom: "1px solid var(--border)", flexShrink: 0 } satisfies CSSProperties,
+  modalMatchCount: { fontSize: 12, color: "var(--text-muted)", whiteSpace: "nowrap" } satisfies CSSProperties,
+  modalScroll: { flex: 1, minHeight: 0, overflow: "auto" } satisfies CSSProperties,
+  modalNoMatch: {
+    padding: "32px 24px",
+    textAlign: "center",
+    color: "var(--text-muted)",
+    fontSize: 13,
+  } satisfies CSSProperties,
+  modalPre: { margin: 0, padding: "16px 24px", whiteSpace: "pre-wrap", fontSize: 12.5, lineHeight: 1.6 } satisfies CSSProperties,
+  modalMatch: { background: "var(--accent)", color: "var(--bg-primary)", borderRadius: 2 } satisfies CSSProperties,
+
+  // Findings section
+  findingList: { display: "flex", flexDirection: "column", gap: 10 } satisfies CSSProperties,
+  finding: {
+    border: "1px solid var(--border)",
+    borderRadius: 8,
+    padding: "10px 12px",
+    background: "var(--bg-surface)",
+  } satisfies CSSProperties,
+  findingHead: { display: "flex", alignItems: "center", gap: 8, marginBottom: 4 } satisfies CSSProperties,
+  findingTitle: { fontSize: 13, fontWeight: 600 } satisfies CSSProperties,
+  findingLocation: { fontSize: 11.5, color: "var(--text-muted)", marginBottom: 6 } satisfies CSSProperties,
+  findingText: { fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.5 } satisfies CSSProperties,
+  findingSuggestion: {
+    fontSize: 12.5,
+    color: "var(--text-secondary)",
+    lineHeight: 1.5,
+    marginTop: 6,
+  } satisfies CSSProperties,
 } as const;

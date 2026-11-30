@@ -7,18 +7,12 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Toggle, EmptyState } from "@devdigest/ui";
 import type { FindingRecord, Severity } from "@devdigest/shared";
-import { FindingCard } from "../FindingCard";
 import { useFindingAction } from "@/lib/hooks/useFindingAction";
-import { SeverityCounters } from "./_components/SeverityCounters";
+import { confidentFindings, countBySeverity, visibleFindings } from "../../../helpers";
+import { FindingCard } from "../FindingCard/FindingCard";
+import { SeverityCounters } from "./_components/SeverityCounters/SeverityCounters";
 import { KEY_TO_ACTION } from "./constants";
-import {
-  confidentFindings,
-  countBySeverity,
-  findCardElement,
-  findingIdOf,
-  shouldIgnoreShortcut,
-  visibleFindings,
-} from "./helpers";
+import { findCardElement, findingIdOf, isActionKey, shouldIgnoreShortcut } from "./helpers";
 import { s } from "./styles";
 
 export function FindingsPanel({
@@ -80,11 +74,10 @@ export function FindingsPanel({
       else moveFocus(e.key === "j" ? Math.min(focusIdx + 1, shown.length - 1) : Math.max(focusIdx - 1, 0));
       return;
     }
-    const act = KEY_TO_ACTION[e.key];
     const target = shown[focusIdx];
-    if (!act || !target || e.repeat || action.isPending) return;
+    if (!isActionKey(e.key) || !target || e.repeat || action.isPending) return;
     e.preventDefault();
-    action.mutate({ findingId: target.id, action: act, prId });
+    action.mutate({ findingId: target.id, action: KEY_TO_ACTION[e.key], prId });
   };
 
   return (

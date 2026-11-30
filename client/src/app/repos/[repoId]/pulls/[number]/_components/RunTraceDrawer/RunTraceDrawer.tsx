@@ -1,8 +1,7 @@
 /* RunTraceDrawer — A5 Run Trace + Live Log drawer (720px). Ported from
    screen_trace.jsx. Tabs: Trace (Configuration / Stats / Prompt assembly /
    Tool calls / Raw output) and Live log (SSE via useRunEvents → LiveLogStream,
-   which has client-side Filter-input search). Default export so the PR-detail
-   page (A2) can mount it from the run-status area. */
+   which has client-side Filter-input search). */
 "use client";
 
 import React from "react";
@@ -11,13 +10,14 @@ import { Button, Drawer, LiveLogStream, Tabs, type LogLine } from "@devdigest/ui
 import type { FindingRecord } from "@devdigest/shared";
 import { useGetRunTrace } from "@/lib/hooks/useGetRunTrace";
 import { useRunEvents } from "@/lib/hooks/useRunEvents";
-import { DRAWER_WIDTH, LOG_HEIGHT, RAW_COPIED_MS, TABS } from "./constants";
-import { eventsToLog, traceLog } from "./helpers";
+import { eventsToLog } from "../../helpers";
+import { COPY_FEEDBACK_MS, DRAWER_WIDTH, LOG_HEIGHT, TABS, type TraceTab } from "./constants";
+import { toTraceTab, traceLog } from "./helpers";
 import { s } from "./styles";
 import { TraceBody } from "./_components/TraceBody";
 import { useCopyToClipboard } from "./useCopyToClipboard";
 
-export interface RunTraceDrawerProps {
+interface RunTraceDrawerProps {
   runId: string;
   /** Title context (agent name / PR number). */
   agentName?: string | null;
@@ -34,7 +34,7 @@ export interface RunTraceDrawerProps {
  * over SSE (useRunEvents). The Trace tab loads the persisted single-document
  * RunTrace (useRunTrace) once the run completes (or for historical runs).
  */
-export default function RunTraceDrawer({
+export function RunTraceDrawer({
   runId,
   agentName,
   prNumber,
@@ -43,7 +43,7 @@ export default function RunTraceDrawer({
   onClose,
 }: RunTraceDrawerProps) {
   const t = useTranslations("runs");
-  const [tab, setTab] = React.useState<string>(running ? "log" : "trace");
+  const [tab, setTab] = React.useState<TraceTab>(running ? "log" : "trace");
   const { events, running: liveRunning } = useRunEvents(running ? [runId] : []);
   // Load the persisted trace once we're not (or no longer) running.
   const stillRunning = running && liveRunning;
@@ -60,7 +60,7 @@ export default function RunTraceDrawer({
 
   // Copy the model's raw output to the clipboard (footer button), with a brief
   // visual confirmation. Disabled until the trace (and its raw output) loads.
-  const { copied: rawCopied, copy } = useCopyToClipboard(RAW_COPIED_MS);
+  const { copied: rawCopied, copy } = useCopyToClipboard(COPY_FEEDBACK_MS);
   const copyRaw = () => {
     if (trace?.raw_output) void copy(trace.raw_output);
   };
@@ -93,7 +93,7 @@ export default function RunTraceDrawer({
         </div>
       }
     >
-      <Tabs tabs={[...TABS]} value={tab} onChange={setTab} pad="0" />
+      <Tabs tabs={[...TABS]} value={tab} onChange={(key) => setTab(toTraceTab(key))} pad="0" />
       <div style={s.tabBody}>
         {tab === "trace" ? (
           isLoading && !trace ? (

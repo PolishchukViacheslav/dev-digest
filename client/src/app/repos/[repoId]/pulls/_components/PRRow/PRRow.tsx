@@ -7,19 +7,18 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, CircularScore } from "@devdigest/ui";
-import type { PrMeta } from "@/lib/types";
-import { SIZE_COLOR, STATUS_META } from "../../constants";
-import { relativeTime, sizeOf } from "../../helpers";
-import { s } from "../../styles";
-import { RunCostBadge } from "../RunCostBadge";
-import { PRFindings } from "../PRFindings";
+import type { PrMeta } from "@devdigest/shared";
+import { STATUS_META } from "../../constants";
+import { SIZE_COLOR } from "./constants";
+import { relativeTime, sizeOf } from "./helpers";
+import { s } from "./styles";
+import { RunCostBadge } from "../RunCostBadge/RunCostBadge";
+import { PRFindings } from "../PRFindings/PRFindings";
 
 export function PRRow({ pr, repoId }: { pr: PrMeta; repoId: string }) {
   const t = useTranslations("prReview");
-  // The fallback guards an unknown status from the API (responses are not validated at runtime yet).
-  const st = STATUS_META[pr.status] ?? STATUS_META.needs_review;
+  const st = STATUS_META[pr.status];
   const { size, lines } = sizeOf(pr);
-  const reviewed = pr.score != null; // null score ⇒ PR has never been reviewed
   return (
     <div className="dd-pr-row" style={s.row}>
       <div style={s.rowTitleCell}>
@@ -43,17 +42,14 @@ export function PRRow({ pr, repoId }: { pr: PrMeta; repoId: string }) {
         {pr.author}
       </div>
       <div>
-        <Badge
-          color={SIZE_COLOR[size]}
-          bg="transparent"
-          style={s.sizeBadgeBorder(SIZE_COLOR[size]!)}
-        >
+        <Badge color={SIZE_COLOR[size]} bg="transparent" style={s.sizeBadgeBorder(SIZE_COLOR[size])}>
           {size} · {lines}
         </Badge>
       </div>
       <div style={s.scoreCell}>
-        {reviewed ? (
-          <CircularScore score={pr.score!} size={34} stroke={3} />
+        {/* A null score means the PR has never been reviewed. */}
+        {pr.score != null ? (
+          <CircularScore score={pr.score} size={34} stroke={3} />
         ) : (
           <span style={s.muted}>—</span>
         )}

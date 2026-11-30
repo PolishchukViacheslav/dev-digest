@@ -1,12 +1,5 @@
 import type { CSSProperties } from "react";
 
-export const TONE_COLOR = {
-  ok: { color: "var(--ok)", bg: "var(--ok-bg, var(--bg-hover))" },
-  warn: { color: "var(--warn)", bg: "var(--warn-bg, var(--bg-hover))" },
-  crit: { color: "var(--crit)", bg: "var(--crit-bg, var(--bg-hover))" },
-  muted: { color: "var(--text-muted)", bg: "var(--bg-hover)" },
-} as const;
-
 export const s = {
   body: { display: "flex", flexDirection: "column", gap: 14 } satisfies CSSProperties,
   skeletons: { display: "flex", flexDirection: "column", gap: 10 } satisfies CSSProperties,
@@ -84,4 +77,6 @@ export const s = {
     color: "var(--text-secondary)",
   } satisfies CSSProperties,
   deriving: { fontSize: 12, color: "var(--text-muted)", textAlign: "center" } satisfies CSSProperties,
+  inScopeIcon: { color: "var(--ok)", flexShrink: 0, marginTop: 2 } satisfies CSSProperties,
+  outOfScopeIcon: { color: "var(--text-muted)", flexShrink: 0, marginTop: 2 } satisfies CSSProperties,
 } as const;

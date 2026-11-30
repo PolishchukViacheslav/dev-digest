@@ -111,7 +111,7 @@ export function ConfigTab({ skill }: { skill: Skill }) {
         <TextInput value={description} onChange={setDescription} />
       </FormField>
       <FormField label={t("detail.editor.config.type")}>
-        <SelectInput value={type} onChange={(v) => setType(v as SkillType)} options={typeOptions} />
+        <SelectInput value={type} onChange={setType} options={typeOptions} />
       </FormField>
       <FormField
         label={t("detail.editor.config.body")}

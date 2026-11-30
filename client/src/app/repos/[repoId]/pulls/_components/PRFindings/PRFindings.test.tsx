@@ -2,11 +2,11 @@ import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { screen, fireEvent, act, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FindingRecord, ReviewRecord, Severity } from "@devdigest/shared";
-import type { PrMeta } from "@/lib/types";
+import type { PrMeta } from "@devdigest/shared";
 import { reviewQueries } from "@/lib/queries/reviewQueries";
 import { mockApi } from "@/test/mockApi";
 import { createTestQueryClient, renderWithProviders } from "@/test/utils";
-import messages from "../../../../../../../messages/en/prReview.json";
+import messages from "@messages/en/prReview.json";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }) }));

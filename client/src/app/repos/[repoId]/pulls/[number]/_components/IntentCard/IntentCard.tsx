@@ -6,9 +6,10 @@ import { useDerivePrIntent } from "@/lib/hooks/useDerivePrIntent";
 import { useGetPrIntent } from "@/lib/hooks/useGetPrIntent";
 import { useToast } from "@/lib/toast";
 import { IntentSources } from "./IntentSources";
-import { isLowContext, shortSha } from "./helpers";
-import { CONFIDENCE_TONE } from "./constants";
-import { TONE_COLOR, s } from "./styles";
+import { shortSha } from "../../helpers";
+import { isLowContext } from "./helpers";
+import { CONFIDENCE_TONE, TONE_COLOR } from "./constants";
+import { s } from "./styles";
 
 interface IntentCardProps {
   prId: string;
@@ -126,7 +127,7 @@ export function IntentCard({ prId, onDerived }: IntentCardProps) {
               <ul style={s.list}>
                 {record.in_scope.map((item) => (
                   <li key={item} style={s.listItem}>
-                    <Icon.CheckCircle size={14} aria-hidden="true" style={{ color: "var(--ok)", flexShrink: 0, marginTop: 2 }} />
+                    <Icon.CheckCircle size={14} aria-hidden="true" style={s.inScopeIcon} />
                     <span>{item}</span>
                   </li>
                 ))}
@@ -141,7 +142,7 @@ export function IntentCard({ prId, onDerived }: IntentCardProps) {
               <ul style={s.list}>
                 {record.out_of_scope.map((item) => (
                   <li key={item} style={s.listItem}>
-                    <Icon.XCircle size={14} aria-hidden="true" style={{ color: "var(--text-muted)", flexShrink: 0, marginTop: 2 }} />
+                    <Icon.XCircle size={14} aria-hidden="true" style={s.outOfScopeIcon} />
                     <span>{item}</span>
                   </li>
                 ))}

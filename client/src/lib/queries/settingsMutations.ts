@@ -1,16 +1,10 @@
 /* settingsMutations — save settings and test (and save) a provider key. Cache rules live
    here; UI reactions go in the mutate() callbacks at the call site. */
 import { mutationOptions } from "@tanstack/react-query";
-import type { ConnTestProvider, ConnTestResult, Settings, SettingsUpdate } from "@devdigest/shared";
+import type { ConnTestRequest, ConnTestResult, Settings, SettingsUpdate } from "@devdigest/shared";
 import { api } from "../api";
 import { providerQueries } from "./providerQueries";
 import { settingsQueries } from "./settingsQueries";
-
-/** Body of POST /settings/test-connection: a typed key, or none to test the stored one. */
-export interface TestConnectionInput {
-  provider: ConnTestProvider;
-  key?: string;
-}
 
 export const settingsMutations = {
   update: () => {
@@ -46,7 +40,8 @@ export const settingsMutations = {
     mutationOptions({
       // The key row shows the failure inline; skip the global error toast.
       meta: { inlineError: true },
-      mutationFn: (input: TestConnectionInput) => api.post<ConnTestResult>("/settings/test-connection", input),
+      // Body: a typed key to save and test, or no key to test the stored one.
+      mutationFn: (input: ConnTestRequest) => api.post<ConnTestResult>("/settings/test-connection", input),
       // Saving/validating a provider key can change which models resolve: drop the cached
       // (possibly empty) model lists of every provider so the pickers refetch, and refresh
       // the "Configured / Not set" key-status badges.

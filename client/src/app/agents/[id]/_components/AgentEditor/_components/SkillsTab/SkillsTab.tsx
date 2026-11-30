@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Badge, Checkbox, ErrorState, Icon, Skeleton } from "@devdigest/ui";
 import type { Skill } from "@devdigest/shared";
-import { SkillTypeBadge } from "@/components/SkillTypeBadge/SkillTypeBadge";
+import { SkillTypeBadge } from "@/components/SkillTypeBadge";
 import { useGetAgentSkillLinks } from "@/lib/hooks/useGetAgentSkillLinks";
 import { useGetSkills } from "@/lib/hooks/useGetSkills";
 import { useSetAgentSkills } from "@/lib/hooks/useSetAgentSkills";

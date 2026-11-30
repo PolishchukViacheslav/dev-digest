@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-/** Co-located styles for RunReviewDropdown. This component renders only library
-   primitives (Button/Dropdown) and has no inline styles; the map is kept for
-   convention parity and future use. */
-export const s = {} satisfies Record<string, CSSProperties>;
+export const s = {
+  /** Trigger on a merged/closed PR: dimmed, but still usable. */
+  mergedTrigger: { opacity: 0.6 } satisfies CSSProperties,
+} as const;

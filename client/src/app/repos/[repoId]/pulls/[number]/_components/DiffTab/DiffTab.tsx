@@ -3,17 +3,19 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { SectionLabel, Button, Icon } from "@devdigest/ui";
-import { DiffViewer, type DiffCommentApi } from "@/components/diff-viewer";
-import type { DiffFindingsApi } from "@/components/diff-viewer/findings";
+import type { DiffCommentApi } from "@/components/DiffViewer/comments";
+import { DiffViewer } from "@/components/DiffViewer/DiffViewer";
+import type { DiffFindingsApi } from "@/components/DiffViewer/findings";
 import { useGetPrComments } from "@/lib/hooks/useGetPrComments";
 import { useCreatePrComment } from "@/lib/hooks/useCreatePrComment";
 import { useGetPrReviews } from "@/lib/hooks/useGetPrReviews";
 import { useFindingAction } from "@/lib/hooks/useFindingAction";
 import { useGetSmartDiff } from "@/lib/hooks/useGetSmartDiff";
 import type { PrFile, Severity, SmartDiffRole } from "@devdigest/shared";
-import { FindingCard } from "../FindingCard";
-import { COLLAPSED_BY_DEFAULT, ROLE_COLOR } from "./constants";
+import { FindingCard } from "../FindingCard/FindingCard";
+import { COLLAPSED_BY_DEFAULT } from "./constants";
 import { findingsByFile, groupFilesBySmartDiff } from "./helpers";
+import { s } from "./styles";
 
 interface DiffTabProps {
   prId: string;
@@ -115,16 +117,7 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
       type="button"
       aria-pressed={order === value}
       onClick={() => setOrder(value)}
-      style={{
-        padding: "4px 12px",
-        fontSize: 12,
-        borderRadius: 6,
-        border: 0,
-        cursor: "pointer",
-        background: order === value ? "var(--bg-elevated, #2a2a2a)" : "transparent",
-        color: order === value ? "var(--text)" : "var(--text-muted)",
-        fontWeight: order === value ? 600 : 400,
-      }}
+      style={s.orderBtn(order === value)}
     >
       {text}
     </button>
@@ -150,35 +143,17 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
         {t("smartDiff.eyebrow")}
       </SectionLabel>
 
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          margin: "4px 0 12px",
-        }}
-      >
-        <span style={{ fontSize: 13 }}>
+      <div style={s.toolbar}>
+        <span style={s.summary}>
           {t("smartDiff.summary", { count: filesCount })} ·{" "}
-          <span className="mono" style={{ color: "var(--success, #3fb950)" }}>
+          <span className="mono" style={s.additions}>
             +{additions}
           </span>{" "}
-          <span className="mono" style={{ color: "var(--danger, #f85149)" }}>
+          <span className="mono" style={s.deletions}>
             −{deletions}
           </span>
         </span>
-        <fieldset
-          aria-label={t("smartDiff.groupedByRole")}
-          style={{
-            display: "inline-flex",
-            gap: 2,
-            margin: 0,
-            minWidth: 0,
-            padding: 2,
-            border: "1px solid var(--border)",
-            borderRadius: 8,
-          }}
-        >
+        <fieldset aria-label={t("smartDiff.groupedByRole")} style={s.orderToggle}>
           {toggleBtn("smart", t("smartDiff.smartOrder"))}
           {toggleBtn("original", t("smartDiff.originalOrder"))}
         </fieldset>
@@ -187,10 +162,8 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
       {order === "original" ? (
         <DiffViewer files={files} commenting={commenting} findings={findings} />
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {!reviewed && (
-            <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{t("smartDiff.noReviewYet")}</div>
-          )}
+        <div style={s.groups}>
+          {!reviewed && <div style={s.note}>{t("smartDiff.noReviewYet")}</div>}
           {groups.map(({ role, files: groupFilesList }) => {
             const withFindings = groupFilesList.filter((f) => (byFile.get(f.path)?.length ?? 0) > 0).length;
             const open =
@@ -203,48 +176,21 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
                   aria-expanded={open}
                   disabled={groupFilesList.length === 0}
                   onClick={() => setGroupOpen((g) => ({ ...g, [role]: !open }))}
-                  style={{
-                    position: "sticky",
-                    top: 0,
-                    zIndex: 3,
-                    width: "100%",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    padding: "10px 12px",
-                    background: "var(--bg, #0d0d0d)",
-                    border: 0,
-                    borderBottom: "1px solid var(--border)",
-                    color: "var(--text)",
-                    cursor: groupFilesList.length === 0 ? "default" : "pointer",
-                    textAlign: "left",
-                  }}
+                  style={s.groupHeader(groupFilesList.length > 0)}
                 >
-                  <Icon.ChevronRight
-                    aria-hidden="true"
-                    size={13}
-                    style={{ transform: open ? "rotate(90deg)" : undefined, transition: "transform .15s" }}
-                  />
-                  <span
-                    aria-hidden="true"
-                    style={{ width: 9, height: 9, borderRadius: 2, background: ROLE_COLOR[role] }}
-                  />
-                  <span style={{ fontWeight: 600, fontSize: 14 }}>{label[role]}</span>
-                  <span style={{ fontSize: 12, color: "var(--text-muted)", flex: 1 }}>{desc[role]}</span>
+                  <Icon.ChevronRight aria-hidden="true" size={13} style={s.groupChevron(open)} />
+                  <span aria-hidden="true" style={s.roleSwatch(role)} />
+                  <span style={s.groupLabel}>{label[role]}</span>
+                  <span style={s.groupDesc}>{desc[role]}</span>
                   {withFindings > 0 && (
-                    <span
-                      title={t("smartDiff.filesWithFindings", { count: withFindings })}
-                      style={{ fontSize: 12, color: "var(--danger, #f85149)", fontWeight: 600 }}
-                    >
+                    <span title={t("smartDiff.filesWithFindings", { count: withFindings })} style={s.groupFindings}>
                       ● {withFindings}
                     </span>
                   )}
-                  <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                    {t("smartDiff.filesCount", { count: groupFilesList.length })}
-                  </span>
+                  <span style={s.groupCount}>{t("smartDiff.filesCount", { count: groupFilesList.length })}</span>
                 </button>
                 {open && (
-                  <div style={{ paddingTop: 8 }}>
+                  <div style={s.groupBody}>
                     <DiffViewer files={groupFilesList} commenting={commenting} findings={findings} />
                   </div>
                 )}

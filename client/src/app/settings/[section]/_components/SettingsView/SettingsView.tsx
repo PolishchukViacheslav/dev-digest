@@ -6,11 +6,11 @@
 import { useId } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { EmptyState, SETTINGS_SECTIONS } from "@devdigest/ui";
+import { EmptyState, SETTINGS_ITEM, SETTINGS_SECTIONS } from "@devdigest/ui";
 import { useTranslations } from "next-intl";
-import { AppShell } from "../../../../../components/app-shell";
-import { SettingsApiKeys } from "./_components/SettingsApiKeys";
-import { SettingsModels } from "./_components/SettingsModels";
+import { AppShell } from "@/components/AppShell/AppShell";
+import { SettingsApiKeys } from "./_components/SettingsApiKeys/SettingsApiKeys";
+import { SettingsModels } from "./_components/SettingsModels/SettingsModels";
 import { DEFAULT_SECTION, SECTION_API_KEYS, SECTION_MODELS } from "./constants";
 import { s } from "./styles";
 
@@ -22,7 +22,7 @@ export function SettingsView() {
   const navTitleId = useId();
 
   return (
-    <AppShell crumb={[{ label: t("breadcrumb"), href: "/settings/api-keys" }, { label: current.label }]}>
+    <AppShell crumb={[{ label: t("breadcrumb"), href: SETTINGS_ITEM.href }, { label: current.label }]}>
       <div style={s.layout}>
         <nav aria-labelledby={navTitleId} style={s.nav}>
           <h1 id={navTitleId} style={s.navTitle}>

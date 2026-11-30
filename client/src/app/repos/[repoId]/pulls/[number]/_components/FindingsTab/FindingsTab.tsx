@@ -4,9 +4,9 @@ import React, { useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { Icon, Badge, Button, SectionLabel, EmptyState } from "@devdigest/ui";
 import { useCancelRun } from "@/lib/hooks/useCancelRun";
-import { RunStatus } from "../RunStatus";
+import { RunStatus } from "../RunStatus/RunStatus";
 import { RunHistory } from "../RunHistory/RunHistory";
-import { ReviewRunAccordion } from "../ReviewRunAccordion";
+import { ReviewRunAccordion } from "../ReviewRunAccordion/ReviewRunAccordion";
 import { runAnnouncement } from "./helpers";
 import { s } from "./styles";
 import type { FindingRecord, ReviewRecord, RunSummary, PrCommit } from "@devdigest/shared";
@@ -140,7 +140,7 @@ export function FindingsTab({
 
       {reviewRunning && (
         <div style={s.reviewInProgress}>
-          <Icon.RefreshCw size={16} style={{ color: "var(--accent)", animation: "ddspin 1s linear infinite" }} />
+          <Icon.RefreshCw size={16} style={s.spinner} />
           <span style={s.reviewInProgressText}>Review in progress…</span>
           <span style={s.reviewInProgressSub}>
             the agent is analyzing the diff — this can take a while on large PRs.
@@ -150,7 +150,7 @@ export function FindingsTab({
 
       {lethalTrifecta.length > 0 && (
         <div style={s.lethalTrifecta}>
-          <Icon.Shield size={16} style={{ color: "var(--crit)" }} />
+          <Icon.Shield size={16} style={s.trifectaIcon} />
           <span style={s.lethalTrifectaTitle}>Lethal Trifecta detected</span>
           <Badge color="var(--crit)" bg="transparent">
             {lethalTrifecta.length} finding(s)
@@ -162,7 +162,7 @@ export function FindingsTab({
         <div style={s.timelineSection}>
           <SectionLabel
             icon="Activity"
-            right={<span style={{ fontSize: 12, color: "var(--text-muted)" }}>runs &amp; commits · newest first</span>}
+            right={<span style={s.sectionHint}>runs &amp; commits · newest first</span>}
           >
             Timeline
           </SectionLabel>
@@ -179,7 +179,7 @@ export function FindingsTab({
 
       <SectionLabel
         icon="AlertOctagon"
-        right={<span style={{ fontSize: 12, color: "var(--text-muted)" }}>grouped by run · newest first</span>}
+        right={<span style={s.sectionHint}>grouped by run · newest first</span>}
       >
         Review runs
       </SectionLabel>

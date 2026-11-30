@@ -1,7 +1,6 @@
-import type { PrStatus, Severity } from "@devdigest/shared";
-import type { PrMeta } from "../../../../lib/types";
-
-/** Constants for the PR list page (/repos/:repoId/pulls). */
+/** Constants for the PR list (/repos/:repoId/pulls). The PR detail route (pulls/[number]) shares the
+ *  status and finding-severity ones through this parent route. */
+import { type PrStatus, Severity } from "@devdigest/shared";
 
 /**
  * Review status → colour token + i18n label key (under `list.status`). Open PRs
@@ -15,39 +14,19 @@ export const STATUS_META = {
   open: { c: "var(--warn)", labelKey: "open" },
   merged: { c: "var(--ok)", labelKey: "merged" },
   closed: { c: "var(--stale)", labelKey: "closed" },
-} as const satisfies Record<PrStatus, { c: string; labelKey: string }>;
+} as const satisfies Record<PrStatus, { c: string; labelKey: PrStatus }>;
 
-/** Size bucket → colour token. */
-export const SIZE_COLOR: Record<string, string> = {
-  S: "var(--ok)",
-  M: "var(--warn)",
-  L: "var(--crit)",
-};
+/** Open PRs carry a derived review status; everything else is merged/closed. */
+export const OPEN_STATUSES = ["needs_review", "reviewed", "stale"] as const satisfies readonly PrStatus[];
+
+/** Status filter applied when the URL has none: the most actionable one. */
+export const DEFAULT_STATUS_FILTER = "needs_review" satisfies PrStatus;
 
 /** Grid template for both the header row and PR rows (one track per COLUMN_KEYS entry). */
 export const GRID = "1fr 132px 92px 60px 112px 118px 70px 78px";
 
-/** FINDINGS column: severity → its PrMeta count field, in display order. */
-export const FINDINGS_FIELDS = [
-  { sev: "CRITICAL", field: "findings_critical" },
-  { sev: "WARNING", field: "findings_warning" },
-  { sev: "SUGGESTION", field: "findings_suggestion" },
-] as const satisfies readonly { sev: Severity; field: keyof PrMeta }[];
-
-/** Line-count thresholds for the S/M/L size bucket. */
-export const SIZE_SMALL_MAX = 100;
-export const SIZE_MEDIUM_MAX = 400;
-
-/** Filter chips: status key + i18n label key (under `list.filter`). */
-export const STATUS_FILTERS: { key: string; labelKey: string }[] = [
-  { key: "all", labelKey: "all" },
-  { key: "needs_review", labelKey: "needs_review" },
-  { key: "reviewed", labelKey: "reviewed" },
-  { key: "stale", labelKey: "stale" },
-];
-
 /** Column header i18n keys (under `list.columns`), in display order. */
-export const COLUMN_KEYS: string[] = [
+export const COLUMN_KEYS = [
   "pullRequest",
   "author",
   "size",
@@ -56,13 +35,20 @@ export const COLUMN_KEYS: string[] = [
   "status",
   "cost",
   "updated",
-];
+] as const;
 
 /** Number of skeleton rows shown while loading. */
 export const SKELETON_ROWS = 4;
 
-export type PrSize = "S" | "M" | "L";
-export type SizeInfo = { size: PrSize; lines: number };
+/** Finding severity levels in display order (the contract's order: CRITICAL → SUGGESTION). */
+export const SEVERITY_LEVELS = Severity.options;
 
-/** Re-exported for helpers that consume PrMeta. */
-export type { PrMeta };
+/** Sort weight per severity (lower = shown first). */
+export const SEVERITY_ORDER = {
+  CRITICAL: 0,
+  WARNING: 1,
+  SUGGESTION: 2,
+} as const satisfies Record<Severity, number>;
+
+/** Confidence below this is hidden when "hide low confidence" is on. */
+export const LOW_CONFIDENCE_THRESHOLD = 0.65;

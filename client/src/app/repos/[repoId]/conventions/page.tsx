@@ -4,7 +4,7 @@
 
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { AppShell } from "@/components/app-shell/AppShell";
+import { AppShell } from "@/components/AppShell/AppShell";
 import { ConventionsView } from "./_components/ConventionsView/ConventionsView";
 
 export default function ConventionsPage() {

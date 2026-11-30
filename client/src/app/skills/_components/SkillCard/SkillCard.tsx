@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Badge, Icon, Toggle } from "@devdigest/ui";
 import type { Skill } from "@devdigest/shared";
-import { SkillTypeBadge } from "@/components/SkillTypeBadge/SkillTypeBadge";
+import { SkillTypeBadge } from "@/components/SkillTypeBadge";
 import { useDeleteSkill } from "@/lib/hooks/useDeleteSkill";
 import { useUpdateSkill } from "@/lib/hooks/useUpdateSkill";
 import { SOURCE_ICON, UNTRUSTED_SOURCES } from "./constants";

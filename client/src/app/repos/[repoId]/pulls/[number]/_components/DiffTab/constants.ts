@@ -16,13 +16,14 @@ export const ROLE_ORDER = [
 /** Groups collapsed on open (unless one of their files has a finding). */
 export const COLLAPSED_BY_DEFAULT: ReadonlySet<SmartDiffRole> = new Set(["docs", "boilerplate"]);
 
+/** Swatch colour per group (design tokens). */
 export const ROLE_COLOR = {
   core: "var(--accent)",
-  tests: "var(--success, #3fb950)",
-  wiring: "var(--warning, #d29922)",
-  docs: "var(--info, #58a6ff)",
+  tests: "var(--ok)",
+  wiring: "var(--warn)",
+  docs: "var(--info)",
   boilerplate: "var(--text-muted)",
-} satisfies Record<SmartDiffRole, string>;
+} as const satisfies Record<SmartDiffRole, string>;
 
 interface Rule {
   role: SmartDiffRole;

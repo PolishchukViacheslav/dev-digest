@@ -3,8 +3,8 @@
 
 import { useTranslations } from "next-intl";
 import { Chip, Button, TextInput, SelectInput } from "@devdigest/ui";
-import { STATUS_FILTERS } from "../../constants";
-import { s } from "../../styles";
+import { STATUS_FILTERS } from "./constants";
+import { s } from "./styles";
 
 export function FilterBar({
   active,
@@ -33,7 +33,7 @@ export function FilterBar({
   return (
     <div style={s.filterBar}>
       <div style={s.filterChips}>
-        <div style={{ width: 240 }}>
+        <div style={s.search}>
           <TextInput
             value={query}
             onChange={onQuery}
@@ -41,9 +41,9 @@ export function FilterBar({
             aria-label={t("list.filterLabel")}
           />
         </div>
-        {STATUS_FILTERS.map(({ key, labelKey }) => (
+        {STATUS_FILTERS.map((key) => (
           <Chip key={key} active={active === key} onClick={() => onActive(key)}>
-            {t(`list.filter.${labelKey}`)}
+            {t(`list.filter.${key}`)}
           </Chip>
         ))}
       </div>

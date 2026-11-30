@@ -1,13 +1,14 @@
 import type { CSSProperties } from "react";
+import type { ChipTone } from "./constants";
 
-/** Co-located styles for AgentCard (extracted from inline styles). */
+/** Styles for AgentCard. */
 export const s = {
   card: (active: boolean, enabled: boolean): CSSProperties => ({
     // The name link (.dd-stretch) covers the card from here.
     position: "relative",
     padding: 14,
     borderRadius: 8,
-    border: "1px solid " + (active ? "var(--border-strong)" : "var(--border)"),
+    border: `1px solid ${active ? "var(--border-strong)" : "var(--border)"}`,
     background: active ? "var(--bg-hover)" : "var(--bg-elevated)",
     opacity: enabled ? 1 : 0.6,
     marginBottom: 10,
@@ -55,12 +56,13 @@ export const s = {
     textOverflow: "ellipsis",
   } satisfies CSSProperties,
   metaRow: { display: "flex", alignItems: "center", gap: 8 } satisfies CSSProperties,
-  modelChip: (color: string): CSSProperties => ({
+  modelChip: (tone: ChipTone): CSSProperties => ({
     fontSize: 12,
     fontWeight: 600,
-    color,
-    background: color + "1a",
+    color: tone.color,
+    background: tone.bg,
     padding: "1px 8px",
     borderRadius: 4,
   }),
+  spin: { animation: "ddspin 1s linear infinite" } satisfies CSSProperties,
 } as const;

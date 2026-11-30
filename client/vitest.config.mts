@@ -7,6 +7,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "src"),
+      "@messages": path.resolve(import.meta.dirname, "messages"),
       "@devdigest/shared": path.resolve(import.meta.dirname, "src/vendor/shared"),
       "@devdigest/ui": path.resolve(import.meta.dirname, "src/vendor/ui"),
     },

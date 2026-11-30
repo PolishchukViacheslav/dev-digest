@@ -8,6 +8,8 @@ import { Button, FormField, Modal, Skeleton, Textarea, TextInput, Toggle } from 
 import { useGetConventionSkillDraft } from "@/lib/hooks/useGetConventionSkillDraft";
 import { useCreateConventionSkill } from "@/lib/hooks/useCreateConventionSkill";
 import { useToast } from "@/lib/toast";
+import { MODAL_WIDTH } from "./constants";
+import { s } from "./styles";
 
 interface Props {
   repoId: string;
@@ -22,7 +24,7 @@ export function CreateSkillModal({ repoId, repoName, onClose }: Props) {
 
   return (
     <Modal
-      width={760}
+      width={MODAL_WIDTH}
       title={t("title")}
       subtitle={draft ? t("subtitle", { count: draft.convention_ids.length, repo: repoName }) : undefined}
       onClose={onClose}
@@ -72,7 +74,7 @@ function DraftForm({
     );
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    <div style={s.form}>
       <FormField label={t("name")} required hint={t("nameHint")}>
         <TextInput value={name} onChange={setName} mono />
       </FormField>
@@ -85,7 +87,7 @@ function DraftForm({
       <FormField label={t("body")} required>
         <Textarea value={body} onChange={setBody} rows={16} mono />
       </FormField>
-      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+      <div style={s.actions}>
         <Button onClick={onClose}>{t("cancel")}</Button>
         <Button kind="primary" icon="Sparkles" loading={create.isPending} disabled={!canSave} onClick={save}>
           {create.isPending ? t("creating") : t("create")}

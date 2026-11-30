@@ -1,10 +1,10 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { Gallery } from "../components/showcase";
-import { DiffViewer } from "../components/diff-viewer";
-import type { PrFile } from "../lib/types";
-import shellMessages from "../../messages/en/shell.json";
+import type { PrFile } from "@devdigest/shared";
+import shellMessages from "@messages/en/shell.json";
+import { DiffViewer } from "@/components/DiffViewer/DiffViewer";
+import { Showcase } from "@/components/Showcase/Showcase";
 
 afterEach(cleanup);
 
@@ -15,7 +15,7 @@ describe("web smoke (both themes)", () => {
     it(`component gallery renders in ${theme}`, () => {
       render(
         <div data-theme={theme}>
-          <Gallery />
+          <Showcase />
         </div>
       );
       // a few representative components are present

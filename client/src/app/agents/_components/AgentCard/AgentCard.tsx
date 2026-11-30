@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 import { Icon, Badge, Toggle } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
 import { useDeleteAgent } from "@/lib/hooks/useDeleteAgent";
-import { modelColor } from "./helpers";
+import { modelTone } from "./helpers";
 import { s } from "./styles";
 
 export function AgentCard({
@@ -31,7 +31,7 @@ export function AgentCard({
 }) {
   const t = useTranslations("agents");
   const del = useDeleteAgent();
-  const color = modelColor(ag.model);
+  const tone = modelTone(ag.model);
   return (
     <div style={s.card(!!active, ag.enabled)}>
       <div style={s.headerRow}>
@@ -72,12 +72,12 @@ export function AgentCard({
           aria-label="Delete agent"
           style={s.deleteBtn(del.isPending)}
         >
-          <Icon.Trash size={14} style={del.isPending ? { animation: "ddspin 1s linear infinite" } : undefined} />
+          <Icon.Trash size={14} style={del.isPending ? s.spin : undefined} />
         </button>
       </div>
       <div style={s.description}>{ag.description || t("card.noDescription")}</div>
       <div style={s.metaRow}>
-        <span className="mono" style={s.modelChip(color)}>
+        <span className="mono" style={s.modelChip(tone)}>
           {ag.model}
         </span>
         {skillCount != null && (

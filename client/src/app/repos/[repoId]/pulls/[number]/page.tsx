@@ -9,14 +9,14 @@ import { useEffect, useRef } from "react";
 import { notFound, useParams, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Skeleton, ErrorState } from "@devdigest/ui";
-import { AppShell } from "../../../../../components/app-shell";
-import { RepoNotFound } from "@/components/repo-not-found";
+import { AppShell } from "@/components/AppShell/AppShell";
+import { RepoNotFound } from "@/components/RepoNotFound";
 import { NotFoundState } from "@/components/NotFoundState/NotFoundState";
-import { PrDetailHeader } from "./_components/PrDetailHeader";
-import { OverviewTab } from "./_components/OverviewTab";
-import { FindingsTab } from "./_components/FindingsTab";
-import { DiffTab } from "./_components/DiffTab";
-import RunTraceDrawer from "./_components/RunTraceDrawer";
+import { PrDetailHeader } from "./_components/PrDetailHeader/PrDetailHeader";
+import { OverviewTab } from "./_components/OverviewTab/OverviewTab";
+import { FindingsTab } from "./_components/FindingsTab/FindingsTab";
+import { DiffTab } from "./_components/DiffTab/DiffTab";
+import { RunTraceDrawer } from "./_components/RunTraceDrawer/RunTraceDrawer";
 import { useGetPulls } from "@/lib/hooks/useGetPulls";
 import { useGetPullDetail } from "@/lib/hooks/useGetPullDetail";
 import { useGetPrReviews } from "@/lib/hooks/useGetPrReviews";
@@ -24,10 +24,13 @@ import { useGetPrActiveRuns } from "@/lib/hooks/useGetPrActiveRuns";
 import { useGetPrRuns } from "@/lib/hooks/useGetPrRuns";
 import { useDeleteRun } from "@/lib/hooks/useDeleteRun";
 import { useInvalidatePrActivity } from "@/lib/hooks/useInvalidatePrActivity";
-import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context";
-import { ApiError } from "../../../../../lib/api";
-import { githubPrUrl } from "../../../../../lib/github-urls";
+import { useActiveRepo, useRepoNotFound } from "@/lib/repoContext";
+import { ApiError } from "@/lib/api";
+import { githubPrUrl } from "@/lib/githubUrls";
 import type { FindingRecord } from "@devdigest/shared";
+import type { PrTab } from "./constants";
+import { toPrTab } from "./helpers";
+import { s } from "./styles";
 
 export default function PRDetailPage() {
   const params = useParams<{ repoId: string; number: string }>();
@@ -81,7 +84,7 @@ export default function PRDetailPage() {
     }
   }, [reviewRunning, prId, refetchReviews]);
 
-  const tab = search.get("tab") ?? "overview";
+  const tab = toPrTab(search.get("tab"));
   const traceRunId = search.get("trace");
   const setParam = (key: string, val: string | null) => {
     const sp = new URLSearchParams(search.toString());
@@ -89,7 +92,7 @@ export default function PRDetailPage() {
     else sp.set(key, val);
     router.replace(`/repos/${repoId}/pulls/${number}${sp.toString() ? `?${sp.toString()}` : ""}`);
   };
-  const setTab = (t: string) => setParam("tab", t);
+  const setTab = (next: PrTab) => setParam("tab", next);
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
@@ -119,7 +122,7 @@ export default function PRDetailPage() {
   if (isLoading) {
     return (
       <AppShell crumb={crumb}>
-        <div style={{ padding: "28px 32px", display: "flex", flexDirection: "column", gap: 16, maxWidth: 1080, margin: "0 auto" }}>
+        <div style={s.loading}>
           <Skeleton height={28} width={420} />
           <Skeleton height={16} width={300} />
           <Skeleton height={200} />
@@ -181,7 +184,7 @@ export default function PRDetailPage() {
         onRunStart={() => setTab("findings")}
       />
 
-      <div style={{ padding: "24px 32px 44px", display: "flex", flexDirection: "column", gap: 24, maxWidth: 1080, margin: "0 auto" }}>
+      <div style={s.content}>
         {tab === "overview" && <OverviewTab prId={prId} prBody={pr.body} onPrRefresh={() => refetch()} />}
 
         {tab === "findings" && (

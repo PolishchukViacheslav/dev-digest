@@ -1,3 +1,5 @@
+// Reads message files from disk at request time: server only (a client import fails the build).
+import "server-only";
 import { getRequestConfig } from "next-intl/server";
 import type { AbstractIntlMessages } from "next-intl";
 import { readdirSync, readFileSync } from "node:fs";

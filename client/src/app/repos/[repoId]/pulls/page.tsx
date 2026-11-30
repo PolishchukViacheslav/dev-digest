@@ -5,25 +5,21 @@
 import React from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import {
-  Skeleton,
-  EmptyState,
-  ErrorState,
-  AutoTriggerStatus,
-} from "@devdigest/ui";
-import { AppShell } from "@/components/app-shell";
-import { RepoNotFound } from "@/components/repo-not-found";
+import { Skeleton, EmptyState, ErrorState, AutoTriggerStatus } from "@devdigest/ui";
+import type { PrStatus } from "@devdigest/shared";
+import { AppShell } from "@/components/AppShell/AppShell";
+import { RepoNotFound } from "@/components/RepoNotFound";
 import { useGetPulls } from "@/lib/hooks/useGetPulls";
 import { useRefreshRepo } from "@/lib/hooks/useRefreshRepo";
-import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
+import { useActiveRepo, useRepoNotFound } from "@/lib/repoContext";
 import { ApiError } from "@/lib/api";
-import { COLUMN_KEYS, SKELETON_ROWS } from "./constants";
+import { COLUMN_KEYS, DEFAULT_STATUS_FILTER, OPEN_STATUSES, SKELETON_ROWS } from "./constants";
+import { toEpochMs } from "./helpers";
 import { s } from "./styles";
-import { PRRow } from "./_components/PRRow";
-import { FilterBar } from "./_components/FilterBar";
+import { PRRow } from "./_components/PRRow/PRRow";
+import { FilterBar } from "./_components/FilterBar/FilterBar";
 
-/** Open PRs carry a derived review status; everything else is merged/closed. */
-const OPEN_STATUSES = new Set(["needs_review", "reviewed", "stale"]);
+const OPEN_STATUS_SET: ReadonlySet<PrStatus> = new Set(OPEN_STATUSES);
 
 export default function PullsPage() {
   const t = useTranslations("prReview");
@@ -37,7 +33,7 @@ export default function PullsPage() {
   const refresh = useRefreshRepo();
 
   // Default to "needs review" — the most actionable filter on open.
-  const status = search.get("status") ?? "needs_review";
+  const status = search.get("status") ?? DEFAULT_STATUS_FILTER;
   const setStatus = (k: string) => {
     const sp = new URLSearchParams(search.toString());
     sp.set("status", k); // always explicit so "all" sticks over the needs_review default
@@ -53,12 +49,12 @@ export default function PullsPage() {
     .filter((p) => !q || p.title.toLowerCase().includes(q) || String(p.number).includes(q))
     .slice()
     .sort((a, b) => {
-      const ta = Date.parse(a.updated_at ?? "") || 0;
-      const tb = Date.parse(b.updated_at ?? "") || 0;
+      const ta = toEpochMs(a.updated_at);
+      const tb = toEpochMs(b.updated_at);
       return sort === "oldest" ? ta - tb : tb - ta;
     });
   const repoName = activeRepo?.full_name ?? repoId;
-  const openCount = (pulls ?? []).filter((p) => OPEN_STATUSES.has(p.status)).length;
+  const openCount = (pulls ?? []).filter((p) => OPEN_STATUS_SET.has(p.status)).length;
   const needsReviewCount = (pulls ?? []).filter((p) => p.status === "needs_review").length;
 
   // Stale/unknown :repoId → friendly empty state instead of a 404 error.

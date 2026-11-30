@@ -86,7 +86,7 @@ export function CreateSkillModal({ onClose }: { onClose: () => void }) {
           />
         </FormField>
         <FormField label={t("create.type")}>
-          <SelectInput value={type} onChange={(v) => setType(v as SkillType)} options={typeOptions} />
+          <SelectInput value={type} onChange={setType} options={typeOptions} />
         </FormField>
         <FormField label={t("create.body")} required>
           <Textarea

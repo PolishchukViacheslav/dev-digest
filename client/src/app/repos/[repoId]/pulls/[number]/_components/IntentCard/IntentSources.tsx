@@ -3,8 +3,8 @@
 import { useTranslations } from "next-intl";
 import { Badge } from "@devdigest/ui";
 import type { IntentSource } from "@devdigest/shared";
-import { SOURCE_STATUS_TONE } from "./constants";
-import { TONE_COLOR, s } from "./styles";
+import { SOURCE_STATUS_TONE, TONE_COLOR } from "./constants";
+import { s } from "./styles";
 
 export function IntentSources({ sources }: { sources: IntentSource[] }) {
   const t = useTranslations("intent");

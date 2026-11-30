@@ -27,15 +27,15 @@
         "useImportType": "error",
         "noNonNullAssertion": "warn",
         "useFilenamingConvention": {
-          "level": "warn",
-          "options": { "filenameCases": ["PascalCase", "camelCase"], "requireAscii": true }
+          "level": "error",
+          "options": { "filenameCases": ["PascalCase", "camelCase"], "requireAscii": true, "strictCase": false }
         },
-        "useComponentExportOnlyModules": "warn",
+        "useComponentExportOnlyModules": "error",
         "noProcessEnv": "warn"
       },
       "performance": {
-        "noBarrelFile": "warn",
-        "noReExportAll": "warn"
+        "noBarrelFile": "error",
+        "noReExportAll": "error"
       },
       "suspicious": {
         "noImportCycles": "error",
@@ -78,8 +78,17 @@
       }
     },
     {
-      "includes": ["src/app/**/not-found.tsx", "src/app/**/global-error.tsx", "src/app/**/*.test.tsx", "src/**/*.test.ts"],
+      "includes": ["src/app/**/not-found.tsx", "src/app/**/global-error.tsx", "src/app/**/*.test.tsx", "src/**/*.test.ts", "next-env.d.ts"],
       "linter": { "rules": { "style": { "useFilenamingConvention": "off" } } }
+    },
+    {
+      "includes": ["src/vendor/ui/**"],
+      "linter": {
+        "rules": {
+          "performance": { "noBarrelFile": "off", "noReExportAll": "off" },
+          "style": { "useComponentExportOnlyModules": "off" }
+        }
+      }
     },
     {
       "includes": ["src/app/**/page.tsx", "src/app/**/layout.tsx", "src/app/**/loading.tsx", "src/app/**/error.tsx", "src/app/**/not-found.tsx", "src/app/**/global-error.tsx", "*.config.*", "*.mjs", "*.mts"],

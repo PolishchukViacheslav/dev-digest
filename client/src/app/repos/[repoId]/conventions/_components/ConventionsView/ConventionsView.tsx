@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button, EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
 import { useGetConventions } from "@/lib/hooks/useGetConventions";
 import { useExtractConventions } from "@/lib/hooks/useExtractConventions";
-import { useActiveRepo } from "@/lib/repo-context";
+import { useActiveRepo } from "@/lib/repoContext";
 import { useToast } from "@/lib/toast";
 import { ConventionCard } from "../ConventionCard/ConventionCard";
 import { CreateSkillModal } from "../CreateSkillModal/CreateSkillModal";

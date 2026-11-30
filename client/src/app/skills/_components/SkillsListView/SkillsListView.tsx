@@ -5,7 +5,7 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { EmptyState, ErrorState, Icon, Skeleton } from "@devdigest/ui";
-import { AppShell } from "@/components/app-shell/AppShell";
+import { AppShell } from "@/components/AppShell/AppShell";
 import { useGetSkills } from "@/lib/hooks/useGetSkills";
 import { filterSkills } from "../../helpers";
 import { AddSkillMenu } from "../AddSkillMenu";

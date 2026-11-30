@@ -9,6 +9,7 @@ import { Button, Dropdown, type DropdownItemDef } from "@devdigest/ui";
 import { useGetAgents } from "@/lib/hooks/useGetAgents";
 import { useRunReview } from "@/lib/hooks/useRunReview";
 import { DROPDOWN_WIDTH } from "./constants";
+import { s } from "./styles";
 
 export function RunReviewDropdown({
   prId,
@@ -62,15 +63,13 @@ export function RunReviewDropdown({
       }))
     : [{ label: "No agents yet — create one", icon: "Plus", muted: true, onClick: () => router.push("/agents") }];
 
+  // Merged/closed PRs can still be reviewed (informational only); lead with a
+  // muted, non-actionable warning so the intent is clear.
+  const mergedWarning: DropdownItemDef[] = warnMerged
+    ? [{ label: t("runReview.mergedWarning"), icon: "AlertTriangle", muted: true }, { divider: true }]
+    : [];
   const items: DropdownItemDef[] = [
-    // Merged/closed PRs can still be reviewed (informational only); lead with a
-    // muted, non-actionable warning so the intent is clear.
-    ...(warnMerged
-      ? [
-          { label: t("runReview.mergedWarning"), icon: "AlertTriangle" as const, muted: true },
-          { divider: true } as DropdownItemDef,
-        ]
-      : []),
+    ...mergedWarning,
     {
       label: t("runReview.runAll"),
       icon: "Play",
@@ -97,7 +96,7 @@ export function RunReviewDropdown({
           icon="Sparkles"
           loading={run.isPending}
           title={warnMerged ? t("runReview.mergedTooltip") : undefined}
-          style={warnMerged ? { opacity: 0.6 } : undefined}
+          style={warnMerged ? s.mergedTrigger : undefined}
         >
           {run.isPending ? t("runReview.running") : t("runReview.runReview")}
         </Button>

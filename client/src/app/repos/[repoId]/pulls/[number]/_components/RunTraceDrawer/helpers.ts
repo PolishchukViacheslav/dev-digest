@@ -1,20 +1,16 @@
 import type { LogLine } from "@devdigest/ui";
 import type { RunTrace } from "@devdigest/shared";
-
-interface RawEvent {
-  t: string;
-  kind: string;
-  msg: string;
-}
-
-/** Map run-bus events to the LiveLogStream LogLine shape. */
-export function eventsToLog(events: RawEvent[]): LogLine[] {
-  return events.map((e) => ({ t: e.t, k: e.kind as LogLine["k"], m: e.msg }));
-}
+import { eventsToLog } from "../../helpers";
+import { TABS, type TraceTab } from "./constants";
 
 /** Map a persisted trace's log to the LiveLogStream LogLine shape. */
 export function traceLog(trace: RunTrace | undefined): LogLine[] {
-  return trace?.log.map((l) => ({ t: l.t, k: l.kind as LogLine["k"], m: l.msg })) ?? [];
+  return trace ? eventsToLog(trace.log) : [];
+}
+
+/** A Tabs key as a TraceTab (the drawer only renders its own tabs, so anything else means the trace). */
+export function toTraceTab(key: string): TraceTab {
+  return TABS.find((tab) => tab === key) ?? "trace";
 }
 
 /** Seconds-formatted duration. */

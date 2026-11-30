@@ -7,7 +7,7 @@ import React from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button, Drawer, FormField, Icon, TextInput } from "@devdigest/ui";
-import { SkillTypeBadge } from "@/components/SkillTypeBadge/SkillTypeBadge";
+import { SkillTypeBadge } from "@/components/SkillTypeBadge";
 import { useCreateSkill } from "@/lib/hooks/useCreateSkill";
 import { usePreviewSkillImport } from "@/lib/hooks/usePreviewSkillImport";
 import { useToast } from "@/lib/toast";

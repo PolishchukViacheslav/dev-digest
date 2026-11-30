@@ -1,7 +1,17 @@
 import type { CSSProperties } from "react";
 
-/** Co-located styles for the ReviewRunAccordion header (summary toggle + actions). */
+/** Styles for ReviewRunAccordion (the run card, its header with the summary toggle + actions, and its body). */
 export const s = {
+  root: {
+    border: "1px solid var(--border)",
+    borderRadius: 10,
+    background: "var(--bg-surface)",
+    marginBottom: 14,
+    overflow: "hidden",
+    scrollMarginTop: 16,
+  } satisfies CSSProperties,
+  body: { padding: "0 16px 16px" } satisfies CSSProperties,
+  banner: { marginBottom: 16 } satisfies CSSProperties,
   /** The summary button covers the header from here (position: relative). */
   header: {
     position: "relative",

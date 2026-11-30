@@ -5,7 +5,7 @@
 import { useTranslations } from "next-intl";
 import { Icon, Badge, CircularScore } from "@devdigest/ui";
 import type { Verdict } from "@devdigest/shared";
-import { VERDICT_META } from "./constants";
+import { VERDICT_META } from "../../constants";
 import { s } from "./styles";
 
 export function VerdictBanner({
@@ -24,7 +24,7 @@ export function VerdictBanner({
   agentName?: string | null;
 }) {
   const t = useTranslations("prReview");
-  const m = VERDICT_META[verdict] ?? VERDICT_META.comment;
+  const m = VERDICT_META[verdict];
   const VIcon = Icon[m.icon];
   return (
     <div style={s.wrap}>

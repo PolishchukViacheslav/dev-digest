@@ -7,17 +7,18 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button, ButtonLink, Dropdown, ErrorState, Skeleton, Icon, Badge } from "@devdigest/ui";
-import { AppShell } from "../../../components/app-shell";
+import { AppShell } from "@/components/AppShell/AppShell";
 import { NotFoundState } from "@/components/NotFoundState/NotFoundState";
-import { AgentCard } from "../_components/AgentCard";
-import { AgentEditor } from "./_components/AgentEditor";
-import { TABS } from "./_components/AgentEditor/constants";
+import { AgentCard } from "../_components/AgentCard/AgentCard";
 import { useGetAgents } from "@/lib/hooks/useGetAgents";
 import { useGetAgent } from "@/lib/hooks/useGetAgent";
 import { useUpdateAgent } from "@/lib/hooks/useUpdateAgent";
-import { ApiError } from "../../../lib/api";
-
-const VALID_TABS = TABS.map((tb) => tb.key);
+import { ApiError } from "@/lib/api";
+import type { AgentTab } from "../constants";
+import { toAgentTab } from "../helpers";
+import { AgentEditor } from "./_components/AgentEditor/AgentEditor";
+import { ADD_MENU_WIDTH } from "./constants";
+import { s } from "./styles";
 
 export default function AgentEditorPage() {
   const params = useParams<{ id: string }>();
@@ -30,11 +31,10 @@ export default function AgentEditorPage() {
   const { data: agent, isLoading, isError, error, refetch } = useGetAgent(id);
   const update = useUpdateAgent();
 
-  const requestedTab = search.get("tab") ?? "";
-  const tab = VALID_TABS.includes(requestedTab) ? requestedTab : "config";
-  const setTab = (t: string) => {
+  const tab = toAgentTab(search.get("tab"));
+  const setTab = (next: AgentTab) => {
     const sp = new URLSearchParams(search.toString());
-    sp.set("tab", t);
+    sp.set("tab", next);
     router.replace(`/agents/${id}?${sp.toString()}`);
   };
 
@@ -73,23 +73,14 @@ export default function AgentEditorPage() {
 
   return (
     <AppShell crumb={crumb}>
-      <div style={{ display: "flex", height: "calc(100vh - 52px)" }}>
+      <div style={s.layout}>
         {/* left: agent list */}
-        <div
-          style={{
-            width: 280,
-            flexShrink: 0,
-            borderRight: "1px solid var(--border)",
-            display: "flex",
-            flexDirection: "column",
-            background: "var(--bg-surface)",
-          }}
-        >
-          <div style={{ padding: "16px 16px 12px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
-              <h1 style={{ fontSize: 18, fontWeight: 700, flex: 1 }}>Agents</h1>
+        <div style={s.sidebar}>
+          <div style={s.sidebarHeader}>
+            <div style={s.sidebarTitleRow}>
+              <h1 style={s.sidebarTitle}>Agents</h1>
               <Dropdown
-                width={210}
+                width={ADD_MENU_WIDTH}
                 align="right"
                 trigger={(props) => (
                   <Button {...props} kind="primary" size="sm" icon="Plus">
@@ -100,7 +91,7 @@ export default function AgentEditorPage() {
               />
             </div>
           </div>
-          <div style={{ flex: 1, overflow: "auto", padding: "0 12px 12px" }}>
+          <div style={s.agentList}>
             {(agents ?? []).map((a) => (
               <AgentCard
                 key={a.id}
@@ -117,26 +108,26 @@ export default function AgentEditorPage() {
 
         {/* editor */}
         {isLoading || !agent ? (
-          <div style={{ flex: 1, padding: 28, display: "flex", flexDirection: "column", gap: 16 }}>
+          <div style={s.loading}>
             <Skeleton height={24} width={240} />
             <Skeleton height={200} />
           </div>
         ) : (
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "16px 28px 0", flexShrink: 0 }}>
-              <Icon.Cpu size={18} style={{ color: "var(--accent)" }} />
-              <h1 style={{ fontSize: 18, fontWeight: 700 }}>{agent.name}</h1>
+          <div style={s.editor}>
+            <div style={s.editorHeader}>
+              <Icon.Cpu size={18} style={s.agentIcon} />
+              <h1 style={s.agentName}>{agent.name}</h1>
               <Badge color="var(--text-secondary)" mono>
                 {agent.provider}/{agent.model}
               </Badge>
               {!agent.enabled && <Badge color="var(--text-muted)">disabled</Badge>}
-              <div style={{ marginLeft: "auto" }}>
+              <div style={s.headerActions}>
                 <ButtonLink as={Link} href="/" kind="secondary" size="sm" icon="GitPullRequest">
                   Run on a PR…
                 </ButtonLink>
               </div>
             </div>
-            <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+            <div style={s.editorBody}>
               <AgentEditor agent={agent} tab={tab} onTab={setTab} />
             </div>
           </div>

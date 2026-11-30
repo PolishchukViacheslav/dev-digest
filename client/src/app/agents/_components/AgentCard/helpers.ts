@@ -1,6 +1,6 @@
-import { MODEL_COLOR } from "./constants";
+import { type ChipTone, MODEL_TONE, MODEL_TONE_FALLBACK } from "./constants";
 
-/** Resolve the chip colour for an agent's model (unknown → secondary token). */
-export function modelColor(model: string): string {
-  return MODEL_COLOR[model] ?? "var(--text-secondary)";
+/** The chip colours for an agent's model (unknown models get the neutral tone). */
+export function modelTone(model: string): ChipTone {
+  return MODEL_TONE[model] ?? MODEL_TONE_FALLBACK;
 }

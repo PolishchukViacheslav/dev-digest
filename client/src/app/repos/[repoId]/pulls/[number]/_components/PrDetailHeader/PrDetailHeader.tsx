@@ -1,19 +1,23 @@
 "use client";
 
 import { useCallback } from "react";
+import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, Button, ButtonLink, Tabs } from "@devdigest/ui";
-import { RunReviewDropdown } from "../RunReviewDropdown";
+import type { PrDetail } from "@devdigest/shared";
+import { STATUS_META } from "../../../constants";
+import type { PrTab } from "../../constants";
+import { toPrTab } from "../../helpers";
+import { RunReviewDropdown } from "../RunReviewDropdown/RunReviewDropdown";
 import { s } from "./styles";
-import type { PrDetail } from "@/lib/types";
 
 interface PrDetailHeaderProps {
   pr: PrDetail;
   prId: string | null;
-  tab: string;
+  tab: PrTab;
   findingsCount: number;
   /** github.com PR URL; null when the repo's full_name isn't known yet. */
   githubUrl?: string | null;
-  onSetTab: (tab: string) => void;
+  onSetTab: (tab: PrTab) => void;
   onRunStart: () => void;
 }
 
@@ -26,16 +30,13 @@ export function PrDetailHeader({
   onSetTab,
   onRunStart,
 }: PrDetailHeaderProps) {
+  const t = useTranslations("prReview");
   const handleRunStart = useCallback(() => {
     onRunStart();
   }, [onRunStart]);
 
-  const statusColor =
-    pr.status === "merged"
-      ? "var(--ok)"
-      : pr.status === "closed"
-        ? "var(--stale)"
-        : "var(--warn)";
+  // Same colour and label as the PR list's status column.
+  const status = STATUS_META[pr.status];
 
   return (
     <div style={s.root}>
@@ -53,7 +54,7 @@ export function PrDetailHeader({
               {pr.author}
             </span>
             <span style={s.branchChip}>
-              <Icon.GitBranch size={13} style={{ color: "var(--text-muted)" }} />
+              <Icon.GitBranch size={13} style={s.branchIcon} />
               <span className="mono" style={s.branchMono}>
                 {pr.branch}
               </span>
@@ -63,11 +64,10 @@ export function PrDetailHeader({
               </span>
             </span>
             <span className="mono tnum">
-              <span style={{ color: "var(--code-add-text)" }}>+{pr.additions}</span>{" "}
-              <span style={{ color: "var(--code-del-text)" }}>−{pr.deletions}</span>
+              <span style={s.additions}>+{pr.additions}</span> <span style={s.deletions}>−{pr.deletions}</span>
             </span>
-            <Badge dot bg="transparent" color={statusColor}>
-              {pr.status}
+            <Badge dot bg="transparent" color={status.c}>
+              {t(`list.status.${status.labelKey}`)}
             </Badge>
           </div>
         </div>
@@ -100,7 +100,7 @@ export function PrDetailHeader({
       </div>
       {(pr.status === "merged" || pr.status === "closed") && (
         <div style={s.staleBanner}>
-          <Icon.AlertTriangle size={13} style={{ color: "var(--warn)", flexShrink: 0 }} />
+          <Icon.AlertTriangle size={13} style={s.staleIcon} />
           <span>
             This PR is already {pr.status} — running a review is informational and won't affect the
             merged code.
@@ -109,7 +109,7 @@ export function PrDetailHeader({
       )}
       <Tabs
         value={tab}
-        onChange={onSetTab}
+        onChange={(key) => onSetTab(toPrTab(key))}
         pad="0"
         tabs={[
           { key: "overview", label: "Overview", icon: "FileText" },

@@ -5,7 +5,7 @@ import type { Agent } from "@devdigest/shared";
 import { agentQueries } from "@/lib/queries/agentQueries";
 import { type ApiCall, mockApi } from "@/test/mockApi";
 import { renderWithProviders } from "@/test/utils";
-import messages from "../../../../../../messages/en/agents.json";
+import messages from "@messages/en/agents.json";
 import { AgentEditor } from "./AgentEditor";
 
 let calls: ApiCall[] = [];

@@ -37,7 +37,7 @@ flowchart TD
   SETTINGS -->|"/settings · /providers"| API
 ```
 
-Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
+Cross-cutting chrome lives in `src/components/AppShell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated
 `_components/<Name>/` folders, each with its own `*.test.tsx`.
 

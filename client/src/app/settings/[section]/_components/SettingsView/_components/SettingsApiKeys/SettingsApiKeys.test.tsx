@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ConnTestResult, SecretsStatus } from "@devdigest/shared";
 import { type ApiCall, mockApi } from "@/test/mockApi";
 import { renderWithProviders } from "@/test/utils";
-import messages from "../../../../../../../../messages/en/settings.json";
+import messages from "@messages/en/settings.json";
 import { SettingsApiKeys } from "./SettingsApiKeys";
 
 /** S11 (security hardening) — a verified key leaves the input; a failed one stays for fixing. */

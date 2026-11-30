@@ -60,6 +60,13 @@ export const s = {
     background: "var(--bg-hover)",
     overflow: "hidden",
   } satisfies CSSProperties,
-  bar: { height: "100%", borderRadius: 4, background: "var(--accent)" } satisfies CSSProperties,
+  /** One bar, as wide as its share of the largest count. */
+  bar: (sharePct: number): CSSProperties => ({
+    display: "block",
+    width: `${sharePct}%`,
+    height: "100%",
+    borderRadius: 4,
+    background: "var(--accent)",
+  }),
   barCount: { fontSize: 13, color: "var(--text-muted)", textAlign: "right" } satisfies CSSProperties,
 } as const;

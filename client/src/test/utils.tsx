@@ -6,7 +6,7 @@ import { render, type RenderOptions } from "@testing-library/react";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type AbstractIntlMessages, NextIntlClientProvider } from "next-intl";
 import { createQueryClient } from "@/lib/queryClient";
-import { ToastProvider } from "@/lib/toast";
+import { ToastProvider } from "@/lib/ToastProvider/ToastProvider";
 
 declare global {
   interface ImportMeta {

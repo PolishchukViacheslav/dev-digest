@@ -6,8 +6,8 @@
 
 import { useTranslations } from "next-intl";
 import type { Severity } from "@devdigest/shared";
-import { SEVERITY_LEVELS } from "../../constants";
-import type { SeverityCounts } from "../../helpers";
+import { SEVERITY_LEVELS } from "../../../../../constants";
+import type { SeverityCounts } from "../../../../../helpers";
 import { s } from "./styles";
 
 export function SeverityCounters({

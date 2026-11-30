@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { PrMeta } from "@/lib/types";
+import type { PrMeta } from "@devdigest/shared";
 import { mockApi } from "@/test/mockApi";
 import { renderWithProviders } from "@/test/utils";
 

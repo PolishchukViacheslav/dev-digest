@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { popoverPosition } from "./helpers";
 import { POPOVER_GAP, VIEWPORT_MARGIN } from "./constants";
-import { CARD_WIDTH } from "../../[number]/_components/FindingsPopoverCard";
+import { CARD_WIDTH } from "../FindingsPopoverCard/constants";
 
 const VIEWPORT = { width: 1500, height: 900 };
 

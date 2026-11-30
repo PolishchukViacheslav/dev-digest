@@ -5,9 +5,9 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Badge, ErrorState, Icon, Skeleton } from "@devdigest/ui";
-import { AppShell } from "@/components/app-shell/AppShell";
+import { AppShell } from "@/components/AppShell/AppShell";
 import { NotFoundState } from "@/components/NotFoundState/NotFoundState";
-import { SkillTypeBadge } from "@/components/SkillTypeBadge/SkillTypeBadge";
+import { SkillTypeBadge } from "@/components/SkillTypeBadge";
 import { ApiError } from "@/lib/api";
 import { useGetSkill } from "@/lib/hooks/useGetSkill";
 import { useGetSkills } from "@/lib/hooks/useGetSkills";

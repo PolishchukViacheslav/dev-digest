@@ -1,4 +1,4 @@
-import { CARD_MAX_HEIGHT, CARD_WIDTH } from "../../[number]/_components/FindingsPopoverCard";
+import { CARD_MAX_HEIGHT, CARD_MAX_VIEWPORT_RATIO, CARD_WIDTH } from "../FindingsPopoverCard/constants";
 import { POPOVER_GAP, VIEWPORT_MARGIN } from "./constants";
 
 export interface PopoverPosition {
@@ -19,7 +19,7 @@ export function popoverPosition(
   anchor: { left: number; top: number; bottom: number },
   viewport: { width: number; height: number },
 ): PopoverPosition {
-  const width = Math.min(CARD_WIDTH, viewport.width * 0.85);
+  const width = Math.min(CARD_WIDTH, viewport.width * CARD_MAX_VIEWPORT_RATIO);
   const left = Math.max(
     VIEWPORT_MARGIN,
     Math.min(anchor.left, viewport.width - width - VIEWPORT_MARGIN),

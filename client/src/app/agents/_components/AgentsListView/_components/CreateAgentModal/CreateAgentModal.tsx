@@ -6,7 +6,8 @@ import { useTranslations } from "next-intl";
 import { Button, Modal, FormField, TextInput, SelectInput, Textarea } from "@devdigest/ui";
 import type { Provider } from "@devdigest/shared";
 import { useCreateAgent } from "@/lib/hooks/useCreateAgent";
-import { DEFAULT_MODEL, DEFAULT_PROVIDER, MODAL_WIDTH, PROVIDER_OPTIONS } from "./constants";
+import { DEFAULT_AGENT_TAB, PROVIDER_OPTIONS } from "../../../../constants";
+import { DEFAULT_MODEL, DEFAULT_PROVIDER, MODAL_WIDTH } from "./constants";
 import { s } from "./styles";
 
 /** Create-agent modal — name/description/provider/model/system-prompt. */
@@ -34,7 +35,7 @@ export function CreateAgentModal({ onClose }: { onClose: () => void }) {
       {
         onSuccess: (agent) => {
           onClose();
-          router.push(`/agents/${agent.id}?tab=config`);
+          router.push(`/agents/${agent.id}?tab=${DEFAULT_AGENT_TAB}`);
         },
       },
     );
@@ -68,11 +69,7 @@ export function CreateAgentModal({ onClose }: { onClose: () => void }) {
           />
         </FormField>
         <FormField label={t("create.fields.provider")}>
-          <SelectInput
-            value={provider}
-            onChange={(v) => setProvider(v as Provider)}
-            options={[...PROVIDER_OPTIONS]}
-          />
+          <SelectInput value={provider} onChange={setProvider} options={PROVIDER_OPTIONS} />
         </FormField>
         <FormField label={t("create.fields.model")}>
           <TextInput value={model} onChange={setModel} mono />

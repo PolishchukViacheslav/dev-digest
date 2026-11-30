@@ -6,9 +6,11 @@ export const DRAWER_WIDTH = 720;
 /** Live-log stream viewport height (px). */
 export const LOG_HEIGHT = 420;
 
-/** How long the "Copied" confirmation stays on the copy buttons (ms). */
-export const RAW_COPIED_MS = 1500;
-export const PROMPT_COPIED_MS = 1200;
+/** How long the "Copied" confirmation stays on a copy button (ms). */
+export const COPY_FEEDBACK_MS = 1500;
+
+/** Width of the fullscreen prompt modal (px). */
+export const PROMPT_MODAL_WIDTH = 1200;
 
 /** Tab keys (Trace / Live log). */
 export const TABS = ["trace", "log"] as const;
@@ -23,4 +25,4 @@ export const PROMPT_COLORS = {
   specs: "var(--text-secondary)",
   callers: "var(--warn)",
   user: "var(--ok)",
-} as const;
+} as const satisfies Record<string, string>;

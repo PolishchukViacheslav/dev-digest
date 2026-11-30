@@ -15,11 +15,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Icon, SEV } from "@devdigest/ui";
-import type { PrMeta } from "@/lib/types";
+import type { PrMeta } from "@devdigest/shared";
 import { useGetPrReviews } from "@/lib/hooks/useGetPrReviews";
-import { FindingsPopoverCard } from "../../[number]/_components/FindingsPopoverCard";
-import { FINDINGS_FIELDS } from "../../constants";
-import { HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS } from "./constants";
+import { FindingsPopoverCard } from "../FindingsPopoverCard/FindingsPopoverCard";
+import { FINDINGS_FIELDS, HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS } from "./constants";
 import { popoverPosition, type PopoverPosition } from "./helpers";
 import { s } from "./styles";
 

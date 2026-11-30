@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import type { ConventionCandidate, ConventionStatus } from "@devdigest/shared";
 import { Badge, Button, Icon, ProgressBar, Textarea } from "@devdigest/ui";
 import { useUpdateConvention } from "@/lib/hooks/useUpdateConvention";
-import { githubBlobUrl } from "@/lib/github-urls";
+import { githubBlobUrl } from "@/lib/githubUrls";
 import { useToast } from "@/lib/toast";
 import { s } from "./styles";
 
@@ -55,7 +55,7 @@ export function ConventionCard({ repoId, candidate: c, repoFullName, branch }: P
   return (
     <article style={style} aria-label={c.rule}>
       <div style={s.top}>
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={s.main}>
           {editing ? (
             <div style={s.edit}>
               <Textarea value={draft} onChange={setDraft} rows={3} placeholder={t("ruleLabel")} />
@@ -86,7 +86,7 @@ export function ConventionCard({ repoId, candidate: c, repoFullName, branch }: P
           <div style={s.tags}>
             {c.category && <Badge>{c.category}</Badge>}
             {c.status === "accepted" && (
-              <Badge icon="Check" color="var(--success, #30a46c)">
+              <Badge icon="Check" color="var(--ok)">
                 {t("accepted")}
               </Badge>
             )}

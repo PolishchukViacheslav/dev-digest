@@ -1,0 +1,27 @@
+/** Pure helpers for a PR list row. */
+import type { PrMeta } from "@devdigest/shared";
+import { SIZE_MEDIUM_MAX, SIZE_SMALL_MAX, type SizeInfo } from "./constants";
+
+const MS_PER_MINUTE = 60_000;
+const MINUTES_PER_HOUR = 60;
+const HOURS_PER_DAY = 24;
+
+/** Bucket a PR into S/M/L by total changed lines. */
+export function sizeOf(pr: PrMeta): SizeInfo {
+  const lines = pr.additions + pr.deletions;
+  const size = lines < SIZE_SMALL_MAX ? "S" : lines < SIZE_MEDIUM_MAX ? "M" : "L";
+  return { size, lines };
+}
+
+/** Compact relative time for the list's UPDATED column (e.g. "3h", "2d"). */
+export function relativeTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) return "—";
+  const m = Math.max(0, Math.round((Date.now() - then) / MS_PER_MINUTE));
+  if (m < 1) return "now";
+  if (m < MINUTES_PER_HOUR) return `${m}m`;
+  const h = Math.round(m / MINUTES_PER_HOUR);
+  if (h < HOURS_PER_DAY) return `${h}h`;
+  return `${Math.round(h / HOURS_PER_DAY)}d`;
+}

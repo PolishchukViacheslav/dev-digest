@@ -5,10 +5,9 @@ import { FormField, SearchableSelect, Icon } from "@devdigest/ui";
 import { useGetSettings } from "@/lib/hooks/useGetSettings";
 import { useUpdateSettings } from "@/lib/hooks/useUpdateSettings";
 import { useGetProviderModels } from "@/lib/hooks/useGetProviderModels";
-import { toModelOptions } from "../../../../../../../lib/model-label";
-import { FEATURE_MODELS } from "@devdigest/shared";
-import type { FeatureModelChoice, FeatureModelId } from "../../../../../../../lib/types";
-import { SectionTitle } from "../SectionTitle";
+import { toModelOptions, withCurrentModel } from "@/lib/modelLabel";
+import { FEATURE_MODELS, type FeatureModelChoice, type FeatureModelId } from "@devdigest/shared";
+import { SectionTitle } from "../SectionTitle/SectionTitle";
 import { s } from "./styles";
 
 /**
@@ -23,7 +22,7 @@ export function SettingsModels() {
   const update = useUpdateSettings();
   const { data: models } = useGetProviderModels("openrouter");
 
-  const chosen = (settings?.feature_models ?? {}) as Partial<Record<FeatureModelId, FeatureModelChoice>>;
+  const chosen: Partial<Record<FeatureModelId, FeatureModelChoice>> = settings?.feature_models ?? {};
   const baseOptions = toModelOptions(models);
   const noModels = models !== undefined && models.length === 0;
 
@@ -41,11 +40,9 @@ export function SettingsModels() {
       {FEATURE_MODELS.map((f) => {
         const current = chosen[f.id]?.model ?? f.defaultModel;
         const isDefault = !chosen[f.id];
-        // Ensure the current value is selectable even if it isn't in the live
+        // The current value stays selectable even if it isn't in the live
         // OpenRouter list (e.g. an OpenAI registry default, or an empty list).
-        const options = baseOptions.some((o) => (typeof o === "string" ? o : o.value) === current)
-          ? baseOptions
-          : [current, ...baseOptions];
+        const options = withCurrentModel(baseOptions, current);
         return (
           <div key={f.id} style={s.row}>
             <FormField

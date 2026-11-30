@@ -4,7 +4,7 @@
 import { formatCost, formatTokens, NO_VALUE } from "@/lib/format";
 import { s } from "./styles";
 
-export type RunCostBadgeProps = {
+type RunCostBadgeProps = {
   costUsd: number | null | undefined;
   tokensIn?: number | null;
   tokensOut?: number | null;

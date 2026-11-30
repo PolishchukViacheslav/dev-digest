@@ -1,17 +1,13 @@
 /* reviewMutations — start a review, delete a review run, accept/dismiss a finding.
    Cache rules live here; UI reactions go in the mutate() callbacks at the call site. */
 import { mutationOptions } from "@tanstack/react-query";
-import type { FindingActionKind, FindingRecord, ReviewRunResponse } from "@devdigest/shared";
+import type { FindingActionKind, FindingRecord, ReviewRunResponse, RunRequest } from "@devdigest/shared";
 import { api, apiPath } from "../api";
 import { reviewQueries } from "./reviewQueries";
 import { runQueries } from "./runQueries";
 
 /** Run every enabled agent (`all`) or one agent on a PR. */
-export interface RunReviewInput {
-  prId: string;
-  agentId?: string;
-  all?: boolean;
-}
+type RunReviewInput = RunRequest & { prId: string };
 
 export const reviewMutations = {
   run: () =>

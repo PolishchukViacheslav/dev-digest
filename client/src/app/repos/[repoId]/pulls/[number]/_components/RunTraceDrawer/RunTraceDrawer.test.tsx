@@ -4,7 +4,7 @@ import type { RunTrace } from "@devdigest/shared";
 import { eventSource, runEvent } from "@/test/fakeEventSource";
 import { mockApi } from "@/test/mockApi";
 import { jsonResponse, renderWithProviders } from "@/test/utils";
-import RunTraceDrawer from "./RunTraceDrawer";
+import { RunTraceDrawer } from "./RunTraceDrawer";
 
 const TRACE: RunTrace = {
   config: { agent: "Security", version: "1", provider: "openai", model: "gpt-4.1", pr: 482, source: "local" },
@@ -20,7 +20,7 @@ const TRACE: RunTrace = {
   ],
 };
 
-const NO_TRACE = () => jsonResponse({ error: { code: "not_found", message: "No trace yet" } }, 404);
+const noTrace = () => jsonResponse({ error: { code: "not_found", message: "No trace yet" } }, 404);
 
 const drawer = (running: boolean) => (
   <div data-theme="dark">
@@ -51,7 +51,7 @@ describe("A5 Run Trace drawer (smoke)", () => {
 
 describe("Run Trace drawer for a run in progress", () => {
   it("opens on the live log, streams the run's events and doesn't ask for the trace yet", () => {
-    const calls = mockApi({ "GET /runs/r1/trace": NO_TRACE });
+    const calls = mockApi({ "GET /runs/r1/trace": noTrace });
     renderWithProviders(drawer(true));
 
     expect(eventSource().url).toMatch(/\/runs\/r1\/events$/);
@@ -63,7 +63,7 @@ describe("Run Trace drawer for a run in progress", () => {
 
   it("fetches the saved trace again once the run finishes, after a dropped stream got a 404", async () => {
     let traceRequests = 0;
-    mockApi({ "GET /runs/r1/trace": () => (++traceRequests === 1 ? NO_TRACE() : TRACE) });
+    mockApi({ "GET /runs/r1/trace": () => (++traceRequests === 1 ? noTrace() : TRACE) });
     const { rerender } = renderWithProviders(drawer(true));
 
     // The stream drops while the server still lists the run: the drawer asks for the trace

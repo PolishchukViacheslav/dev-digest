@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import "./globals.css";
-import { Providers } from "../lib/providers";
-import { themeNoFlashScript } from "../lib/themeScript";
+import { Providers } from "@/lib/Providers";
+import { themeNoFlashScript } from "@/lib/themeScript";
 
 export const metadata: Metadata = {
   title: "DevDigest",

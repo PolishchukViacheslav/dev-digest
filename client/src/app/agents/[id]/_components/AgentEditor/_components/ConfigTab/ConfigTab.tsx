@@ -6,9 +6,10 @@ import { FormField, TextInput, SelectInput, SearchableSelect, Textarea, Toggle, 
 import type { Agent, CiFailOn, Provider, ReviewStrategy } from "@devdigest/shared";
 import { useGetProviderModels } from "@/lib/hooks/useGetProviderModels";
 import { useUpdateAgent } from "@/lib/hooks/useUpdateAgent";
-import { useToast } from "../../../../../../../lib/toast";
-import { toModelOptions } from "../../../../../../../lib/model-label";
-import { CI_FAIL_ON_VALUES, OUTPUT_SCHEMA_VALUE, PROVIDER_OPTIONS, STRATEGY_VALUES } from "./constants";
+import { useToast } from "@/lib/toast";
+import { toModelOptions, withCurrentModel } from "@/lib/modelLabel";
+import { PROVIDER_OPTIONS } from "../../../../../constants";
+import { CI_FAIL_ON_VALUES, OUTPUT_SCHEMA_VALUE, STRATEGY_VALUES } from "./constants";
 import { s } from "./styles";
 
 /** Config tab — name/description/provider/model/system-prompt + enabled toggle. */
@@ -39,9 +40,7 @@ export function ConfigTab({ agent }: { agent: Agent }) {
   const { data: models } = useGetProviderModels(provider);
   // Show the price (USD per 1M in/out tokens) in the label when the provider
   // exposes it (OpenRouter) so a cheap model is easy to pick; value stays the id.
-  const modelOptions = toModelOptions(models);
-  const hasModel = modelOptions.some((o) => (typeof o === "string" ? o : o.value) === model);
-  if (model && !hasModel) modelOptions.unshift(model);
+  const modelOptions = withCurrentModel(toModelOptions(models), model);
   // Empty list after load = provider key missing/invalid (listModels failed) —
   // guide the user instead of showing a silent one-item dropdown.
   const noModels = models !== undefined && models.length === 0;
@@ -89,11 +88,7 @@ export function ConfigTab({ agent }: { agent: Agent }) {
         <TextInput value={description} onChange={setDescription} />
       </FormField>
       <FormField label={t("config.provider")}>
-        <SelectInput
-          value={provider}
-          onChange={(v) => changeProvider(v as Provider)}
-          options={[...PROVIDER_OPTIONS]}
-        />
+        <SelectInput value={provider} onChange={changeProvider} options={PROVIDER_OPTIONS} />
       </FormField>
       <FormField
         label={t("config.model")}
@@ -107,18 +102,10 @@ export function ConfigTab({ agent }: { agent: Agent }) {
         />
       </FormField>
       <FormField label={t("config.strategy")} hint={t("config.strategyHint")}>
-        <SelectInput
-          value={strategy}
-          onChange={(v) => setStrategy(v as ReviewStrategy)}
-          options={strategyOptions}
-        />
+        <SelectInput value={strategy} onChange={setStrategy} options={strategyOptions} />
       </FormField>
       <FormField label={t("config.ciFailOn")} hint={t("config.ciFailOnHint")}>
-        <SelectInput
-          value={ciFailOn}
-          onChange={(v) => setCiFailOn(v as CiFailOn)}
-          options={ciFailOnOptions}
-        />
+        <SelectInput value={ciFailOn} onChange={setCiFailOn} options={ciFailOnOptions} />
       </FormField>
       <FormField label={t("config.repoIntel")} hint={t("config.repoIntelHint")}>
         <Toggle on={repoIntel} onChange={setRepoIntel} size={16} />

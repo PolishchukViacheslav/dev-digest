@@ -6,21 +6,10 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import {
-  Icon,
-  SeverityBadge,
-  CategoryTag,
-  MonoLink,
-  ConfidenceNum,
-  Button,
-  Markdown,
-  type Severity,
-  type Category,
-} from "@devdigest/ui";
+import { Icon, SeverityBadge, CategoryTag, MonoLink, ConfidenceNum, Button, Markdown, SEV } from "@devdigest/ui";
 import type { FindingRecord, FindingActionKind } from "@devdigest/shared";
-import { SEV_COLOR, SEV_COLOR_FALLBACK } from "./constants";
-import { lineLabel } from "./helpers";
-import { githubBlobUrl } from "../../../../../../../lib/github-urls";
+import { githubBlobUrl } from "@/lib/githubUrls";
+import { lineLabel } from "../../../helpers";
 import { s } from "./styles";
 
 export function FindingCard({
@@ -43,7 +32,7 @@ export function FindingCard({
   const t = useTranslations("prReview");
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
   const bodyId = React.useId();
-  const sevColor = SEV_COLOR[f.severity] ?? SEV_COLOR_FALLBACK;
+  const sevColor = SEV[f.severity].c;
   const fileHref =
     repoFullName && headSha
       ? githubBlobUrl(repoFullName, headSha, f.file, f.start_line, f.end_line)
@@ -60,7 +49,7 @@ export function FindingCard({
           expands the card; the file link sits above it. */}
       <div style={s.header}>
         <div style={s.badgeWrap}>
-          <SeverityBadge severity={f.severity as Severity} compact />
+          <SeverityBadge severity={f.severity} compact />
         </div>
         <div style={s.headerMain}>
           <div style={s.titleRow}>
@@ -74,7 +63,7 @@ export function FindingCard({
             >
               <span style={s.title(muted, dismissed)}>{f.title}</span>
             </button>
-            <CategoryTag category={f.category as Category} />
+            <CategoryTag category={f.category} />
             {accepted && <span style={s.acceptedTag}>{t("finding.accepted")}</span>}
             {dismissed && <span style={s.dismissedTag}>{t("finding.dismissed")}</span>}
           </div>

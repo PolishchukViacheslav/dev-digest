@@ -9,9 +9,9 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, SEV } from "@devdigest/ui";
 import type { FindingRecord } from "@devdigest/shared";
-import { SEVERITY_LEVELS } from "../../../FindingsPanel/constants";
-import { countBySeverity } from "../../../FindingsPanel/helpers";
-import { FindingsPopoverCard } from "../../../FindingsPopoverCard";
+import { FindingsPopoverCard } from "../../../../../_components/FindingsPopoverCard/FindingsPopoverCard";
+import { SEVERITY_LEVELS } from "../../../../../constants";
+import { countBySeverity } from "../../../../../helpers";
 import { s } from "./styles";
 
 export function RunFindingsPopover({
@@ -48,7 +48,7 @@ export function RunFindingsPopover({
       if (focusInside) triggerRef.current?.focus();
     };
     const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) close();
+      if (wrapRef.current && !(e.target instanceof Node && wrapRef.current.contains(e.target))) close();
     };
     window.addEventListener("keydown", onKey);
     document.addEventListener("mousedown", onDown);

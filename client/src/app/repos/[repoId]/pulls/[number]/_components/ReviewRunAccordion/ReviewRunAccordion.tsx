@@ -7,17 +7,12 @@
 
 import React from "react";
 import { Icon, Badge } from "@devdigest/ui";
-import type { ReviewRecord, Verdict } from "@devdigest/shared";
-import { FindingsPanel } from "../FindingsPanel";
-import { VerdictBanner } from "../VerdictBanner";
+import type { ReviewRecord } from "@devdigest/shared";
 import { useDeleteReview } from "@/lib/hooks/useDeleteReview";
+import { VERDICT_META } from "../../constants";
+import { FindingsPanel } from "../FindingsPanel/FindingsPanel";
+import { VerdictBanner } from "../VerdictBanner/VerdictBanner";
 import { s } from "./styles";
-
-const VERDICT_COLOR: Record<string, string> = {
-  request_changes: "var(--crit)",
-  comment: "var(--warn)",
-  approve: "var(--ok)",
-};
 
 function formatWhen(iso: string): string {
   const d = new Date(iso);
@@ -56,20 +51,12 @@ export function ReviewRunAccordion({
   const del = useDeleteReview();
   const findings = review.findings;
   const blockers = findings.filter((f) => f.severity === "CRITICAL" && !f.dismissed_at).length;
-  const verdictColor = review.verdict ? VERDICT_COLOR[review.verdict] ?? "var(--text-muted)" : "var(--text-muted)";
 
   return (
     <div
       ref={rootRef}
       id={review.run_id ? `review-run-${review.run_id}` : undefined}
-      style={{
-        border: "1px solid var(--border)",
-        borderRadius: 10,
-        background: "var(--bg-surface)",
-        marginBottom: 14,
-        overflow: "hidden",
-        scrollMarginTop: 16,
-      }}
+      style={s.root}
     >
       {/* The summary button is stretched over the header row (.dd-stretch), so a click anywhere
           on it toggles the run; the delete button sits above it, next to (not inside) the toggle. */}
@@ -85,7 +72,8 @@ export function ReviewRunAccordion({
           <Icon.Cpu aria-hidden="true" size={15} style={s.mutedIcon} />
           <span style={s.agentName}>{review.agent_name ?? "Agent"}</span>
           {review.verdict && (
-            <Badge color={verdictColor} bg="transparent">
+            <Badge color={VERDICT_META[review.verdict].c} bg="transparent">
+              {/* Lowercase on purpose ("request changes"): e2e flow 04 waits for this text. */}
               {review.verdict.replace("_", " ")}
             </Badge>
           )}
@@ -121,11 +109,11 @@ export function ReviewRunAccordion({
       </div>
 
       {open && (
-        <div id={bodyId} style={{ padding: "0 16px 16px" }}>
+        <div id={bodyId} style={s.body}>
           {review.verdict && (
-            <div style={{ marginBottom: 16 }}>
+            <div style={s.banner}>
               <VerdictBanner
-                verdict={review.verdict as Verdict}
+                verdict={review.verdict}
                 summary={review.summary}
                 score={review.score}
                 findingsCount={findings.length}
@@ -145,5 +133,3 @@ export function ReviewRunAccordion({
     </div>
   );
 }
-
-export default ReviewRunAccordion;

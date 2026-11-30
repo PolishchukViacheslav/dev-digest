@@ -1,21 +1,13 @@
 /* agentMutations — create, update and delete reviewer agents. Cache rules live here; UI
    reactions (toast, navigation) go in the mutate() callbacks at the call site. */
 import { mutationOptions } from "@tanstack/react-query";
-import type { Agent, Provider, ReviewStrategy } from "@devdigest/shared";
+import type { Agent } from "@devdigest/shared";
 import { api, apiPath } from "../api";
 import { agentQueries } from "./agentQueries";
 
 /** Body of POST /agents. */
-export interface CreateAgentInput {
-  name: string;
-  description?: string;
-  provider: Provider;
-  model: string;
-  system_prompt: string;
-  output_schema?: unknown;
-  strategy?: ReviewStrategy;
-  enabled?: boolean;
-}
+type CreateAgentInput = Pick<Agent, "name" | "provider" | "model" | "system_prompt"> &
+  Partial<Pick<Agent, "description" | "output_schema" | "strategy" | "enabled">>;
 
 /** Body of PUT /agents/:id: the fields to change. */
 export type AgentPatch = Partial<
