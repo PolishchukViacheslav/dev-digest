@@ -1,15 +1,15 @@
-/* FeaturePlaceholder — placeholder for routes owned by feature agents: the full app shell with an
-   EmptyState. Feature agents (A1–A6) replace it with their real screen. Unused today (future
-   milestones), not dead code. */
+/* FeaturePlaceholder — placeholder screen for routes owned by feature agents: an EmptyState inside the
+   page column, with the route's breadcrumb. It renders inside the (app) layout's shell. Feature agents
+   (A1–A6) replace it with their real screen. Unused today (future milestones), not dead code. */
 "use client";
 
 import { useTranslations } from "next-intl";
 import { type Crumb, EmptyState, type IconName } from "@devdigest/ui";
-import { AppShell } from "@/components/AppShell/AppShell";
+import { usePageCrumb } from "@/components/AppShell/pageCrumbContext";
 import { PageContainer } from "./PageContainer";
 
 export function FeaturePlaceholder({
-  crumb,
+  crumb = [],
   title,
   icon = "Boxes",
   owner,
@@ -22,11 +22,10 @@ export function FeaturePlaceholder({
   body?: string;
 }) {
   const t = useTranslations("shell");
+  usePageCrumb(crumb);
   return (
-    <AppShell crumb={crumb}>
-      <PageContainer>
-        <EmptyState icon={icon} title={title} body={body ?? t("featurePlaceholder.defaultBody", { owner })} />
-      </PageContainer>
-    </AppShell>
+    <PageContainer>
+      <EmptyState icon={icon} title={title} body={body ?? t("featurePlaceholder.defaultBody", { owner })} />
+    </PageContainer>
   );
 }

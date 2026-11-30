@@ -6,6 +6,7 @@
 "use client";
 
 import React from "react";
+import { useTranslations } from "next-intl";
 import { Icon, SEV } from "@devdigest/ui";
 import { commentTargetFor, type CommentThread, type DiffCommentApi } from "./comments";
 import type { Line } from "./helpers";
@@ -28,6 +29,7 @@ export function CodeLine({
   /** Set only for a line a finding cites; without it the line renders as a plain diff line. */
   marker?: LineMarker;
 }) {
+  const t = useTranslations("shell");
   const [composing, setComposing] = React.useState(false);
   const addRef = React.useRef<HTMLButtonElement>(null);
   // Set when the composer closes, so focus goes back to the "+" that opened it.
@@ -61,8 +63,8 @@ export function CodeLine({
               ref={addRef}
               type="button"
               className="dd-hover-reveal"
-              title="Add a comment on this line"
-              aria-label="Add a comment on this line"
+              title={t("diffViewer.addComment")}
+              aria-label={t("diffViewer.addComment")}
               onClick={() => setComposing(true)}
               style={s.addBtn}
             >

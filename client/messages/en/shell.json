@@ -42,6 +42,7 @@
     "postedToGitHub": "Posts to GitHub immediately",
     "outdatedTitle": "{count} comment(s) on older revisions",
     "hasFindings": "This file has findings",
-    "findingsOutsideDiff": "Findings on lines outside this diff"
+    "findingsOutsideDiff": "Findings on lines outside this diff",
+    "addComment": "Add a comment on this line"
   }
 }

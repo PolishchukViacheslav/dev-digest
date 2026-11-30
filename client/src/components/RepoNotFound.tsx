@@ -3,21 +3,22 @@
    ErrorState with a friendly prompt to add or pick a repo. */
 "use client";
 
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { EmptyState } from "@devdigest/ui";
+import { routes } from "@/lib/routes";
 
-/** Renders the "no repo selected" empty state. Wrap in the page's <AppShell>. */
+/** Renders the "no repo selected" empty state; its action is a link to onboarding. */
 export function RepoNotFound() {
   const t = useTranslations("common");
-  const router = useRouter();
   return (
     <EmptyState
       icon="GitBranch"
       title={t("repoNotFound.title")}
       body={t("repoNotFound.body")}
       cta={t("repoNotFound.cta")}
-      onCta={() => router.push("/onboarding")}
+      href={routes.onboarding()}
+      linkAs={Link}
     />
   );
 }

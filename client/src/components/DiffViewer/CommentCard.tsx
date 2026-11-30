@@ -5,21 +5,18 @@
 import { useTranslations } from "next-intl";
 import { Icon, Card, Avatar, Markdown } from "@devdigest/ui";
 import type { PrReviewComment } from "@devdigest/shared";
+import { useFormatTimestamp } from "@/lib/hooks/useFormatTimestamp";
 import { s } from "./styles";
-
-function formatWhen(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
-}
 
 export function CommentCard({ c }: { c: PrReviewComment }) {
   const t = useTranslations("shell");
+  const formatTimestamp = useFormatTimestamp();
   return (
     <Card>
       <div style={s.headRow}>
         <Avatar name={c.user} size={20} />
         <span style={s.user}>{c.user}</span>
-        <span style={s.time}>{formatWhen(c.created_at)}</span>
+        <span style={s.time}>{formatTimestamp(c.created_at)}</span>
         <span style={s.spacer} />
         <a href={c.html_url} target="_blank" rel="noopener noreferrer" style={s.ghLink}>
           <Icon.ExternalLink size={12} />

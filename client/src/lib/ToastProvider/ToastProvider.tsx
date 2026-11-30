@@ -2,6 +2,7 @@
 "use client";
 
 import React from "react";
+import { useTranslations } from "next-intl";
 import { registerToastPusher, type ToastApi, ToastContext, type ToastKind } from "../toast";
 import { TOAST_DURATION_MS, TOAST_TONE } from "./constants";
 import { s } from "./styles";
@@ -13,6 +14,7 @@ interface Toast {
 }
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const tCommon = useTranslations("common");
   const [items, setItems] = React.useState<Toast[]>([]);
   const seq = React.useRef(1);
   // Auto-dismiss timers by toast id: cleared when a toast is closed by hand or the provider unmounts.
@@ -67,7 +69,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <div key={t.id} style={s.toast(tone)}>
               <span style={s.icon(tone)}>{tone.icon}</span>
               <span style={s.message}>{t.message}</span>
-              <button type="button" onClick={() => dismiss(t.id)} style={s.dismiss} aria-label="Dismiss">
+              <button type="button" onClick={() => dismiss(t.id)} style={s.dismiss} aria-label={tCommon("actions.dismiss")}>
                 ×
               </button>
             </div>

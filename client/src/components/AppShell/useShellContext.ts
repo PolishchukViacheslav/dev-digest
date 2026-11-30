@@ -6,6 +6,7 @@ import type { ShellContext } from "@devdigest/ui";
 import { useDeleteRepo } from "@/lib/hooks/useDeleteRepo";
 import { useGetPulls } from "@/lib/hooks/useGetPulls";
 import { useActiveRepo } from "@/lib/repoContext";
+import { routes } from "@/lib/routes";
 import { useTheme } from "@/lib/themeContext";
 import { activeKeyFor, toShellRepo } from "./helpers";
 
@@ -25,17 +26,19 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
   const { theme, toggle } = useTheme();
   const { repoId, repos, activeRepo, setRepoId } = useActiveRepo();
   const { data: pulls } = useGetPulls(repoId);
-  const deleteRepo = useDeleteRepo();
+  // `mutate` is stable; the object useMutation returns is new every render, so depending on it would
+  // rebuild the shell context (and re-render the whole frame) on every render.
+  const { mutate: deleteRepo } = useDeleteRepo();
 
   const onSelectRepo = React.useCallback(
     (id: string) => {
       setRepoId(id);
-      router.push(`/repos/${id}/pulls`);
+      router.push(routes.pulls(id));
     },
     [setRepoId, router],
   );
 
-  const onAddRepo = React.useCallback(() => router.push("/onboarding"), [router]);
+  const onAddRepo = React.useCallback(() => router.push(routes.onboarding()), [router]);
 
   const onRemoveRepo = React.useCallback(
     (id: string) => {
@@ -44,11 +47,11 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
         t("removeRepo.confirm", { name: target?.full_name ?? t("removeRepo.fallbackName") }),
       );
       if (!ok) return;
-      deleteRepo.mutate({ repoId: id }, {
+      deleteRepo({ repoId: id }, {
         onSuccess: () => {
           if (repoId === id) {
             const next = repos.find((r) => r.id !== id);
-            router.push(next ? `/repos/${next.id}/pulls` : "/onboarding");
+            router.push(next ? routes.pulls(next.id) : routes.onboarding());
           }
         },
       });

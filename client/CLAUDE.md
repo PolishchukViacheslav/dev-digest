@@ -6,7 +6,11 @@
   request fails the test; `EventSource` is a fake from `src/test/fakeEventSource.ts`)
 
 ## Where things are
-- `src/app/**/page.tsx` thin pages; feature logic in colocated `_components/<Name>/`
+- `src/app/**/page.tsx` thin server pages (await `params`, render one `'use client'` view); feature logic in
+  colocated `_components/<Name>/`. Screens with the shell live in the `src/app/(app)/` route group: its
+  layout renders `AppShell` once; a view sets the top-bar crumb with `usePageCrumb`. `/onboarding` has no shell
+- App URLs: `src/lib/routes.ts` builders. Tab/filter/drawer state: read `useSearchParams()`, write with
+  `useUpdateSearchParams` (History API; `router.replace` costs an RSC round trip per click)
 - Data access: `src/lib/queries/<entity>Queries.ts` / `<entity>Mutations.ts` (keys, fetchers, cache rules) →
   `src/lib/api.ts`; components call one-hook-per-file `src/lib/hooks/use<Verb><Thing>.ts` (SSE run stream: `useRunEvents.ts`)
 - `src/vendor/ui` = `@devdigest/ui` primitives · `messages/en/<namespace>.json` UI strings
@@ -21,13 +25,17 @@
 - Components never fetch. Data code: `queryOptions`/`mutationOptions` factories in
   `src/lib/queries/<entity>Queries.ts` + one thin hook per file in `src/lib/hooks/use<Verb><Thing>.ts`.
   Keys only from the factories; ids in API paths go through `apiPath` (URL-encoded).
-- UI text only via `useTranslations` + `messages/en/*.json`.
+- UI text only via `useTranslations` + `messages/en/*.json`; only the namespaces in
+  `src/i18n/clientNamespaces.ts` reach the browser (a test fails when a component uses another). Dates via
+  `useFormatTimestamp` / next-intl's formatter, not `toLocaleString`.
 - Reuse `@devdigest/ui` primitives before writing new ones.
 
 ## Gotchas
 - `src/vendor/shared` is a manual copy of `server/src/vendor/shared` and has drifted (e.g. no `openrouter`
   in `LLMProvider.id`). Edit the server copy first, then mirror here.
-- PR detail route is `/repos/[repoId]/pulls/[number]`.
+- PR detail route is `/repos/[repoId]/pulls/[number]` (file: `src/app/(app)/repos/[repoId]/pulls/[number]/`).
+- `package.json` `"sideEffects": ["*.css"]` lets webpack drop unused re-exports of the `@devdigest/ui` barrel
+  (react-markdown in every route otherwise). A module that must run just by being imported has to be listed there.
 - `vendor/ui` and `messages/en/` hold future-milestone pieces (blast, brief, ci, eval…) — not dead code.
 
 ## Docs — on demand

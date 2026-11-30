@@ -8,8 +8,10 @@ import { type Theme, ThemeContext, toTheme } from "./themeContext";
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = React.useState<Theme>("dark");
 
-  // hydrate from the attribute set by the no-FOUC inline script
-  React.useEffect(() => {
+  // Sync from the attribute the no-FOUC inline script set. The server renders "dark" (it can't know),
+  // so hydration starts there; a layout effect corrects it before the first paint, so light-theme
+  // users don't see the dark theme's toggle icon for a frame.
+  React.useLayoutEffect(() => {
     setTheme(toTheme(document.documentElement.getAttribute("data-theme")));
   }, []);
 
@@ -27,5 +29,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     set(theme === "dark" ? "light" : "dark");
   }, [theme, set]);
 
-  return <ThemeContext.Provider value={{ theme, toggle, set }}>{children}</ThemeContext.Provider>;
+  // One value object per theme change, not per render: every useTheme consumer re-renders with it.
+  const value = React.useMemo(() => ({ theme, toggle, set }), [theme, toggle, set]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
