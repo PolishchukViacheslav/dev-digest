@@ -4,7 +4,7 @@
 
 import React from "react";
 import { usePathname } from "next/navigation";
-import { useRepos } from "./hooks";
+import { useGetRepos } from "./hooks/useGetRepos";
 import type { Repo } from "./types";
 
 const RepoCtx = React.createContext<{
@@ -23,7 +23,7 @@ function repoIdFromPath(pathname: string | null): string | null {
 
 export function RepoProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { data: repos, isSuccess: reposLoaded } = useRepos();
+  const { data: repos, isSuccess: reposLoaded } = useGetRepos();
   const [stored, setStored] = React.useState<string | null>(null);
 
   React.useEffect(() => {

@@ -10,7 +10,7 @@ import { Icon, Badge } from "@devdigest/ui";
 import type { ReviewRecord, Verdict } from "@devdigest/shared";
 import { FindingsPanel } from "../FindingsPanel";
 import { VerdictBanner } from "../VerdictBanner";
-import { useDeleteReview } from "../../../../../../../lib/hooks/reviews";
+import { useDeleteReview } from "@/lib/hooks/useDeleteReview";
 import { s } from "./styles";
 
 const VERDICT_COLOR: Record<string, string> = {
@@ -53,7 +53,7 @@ export function ReviewRunAccordion({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetRunId, targetNonce, review.run_id]);
-  const del = useDeleteReview(prId);
+  const del = useDeleteReview();
   const findings = review.findings;
   const blockers = findings.filter((f) => f.severity === "CRITICAL" && !f.dismissed_at).length;
   const verdictColor = review.verdict ? VERDICT_COLOR[review.verdict] ?? "var(--text-muted)" : "var(--text-muted)";
@@ -107,7 +107,7 @@ export function ReviewRunAccordion({
           type="button"
           onClick={() => {
             if (window.confirm(`Delete this "${review.agent_name ?? "agent"}" review run and its findings?`)) {
-              del.mutate(review.id);
+              del.mutate({ prId, reviewId: review.id });
             }
           }}
           disabled={del.isPending}

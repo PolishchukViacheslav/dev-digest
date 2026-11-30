@@ -9,8 +9,8 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Drawer, LiveLogStream, Tabs, type LogLine } from "@devdigest/ui";
 import type { FindingRecord } from "@devdigest/shared";
-import { useRunTrace } from "@/lib/hooks/trace";
-import { useRunEvents } from "@/lib/hooks/reviews";
+import { useGetRunTrace } from "@/lib/hooks/useGetRunTrace";
+import { useRunEvents } from "@/lib/hooks/useRunEvents";
 import { DRAWER_WIDTH, LOG_HEIGHT, RAW_COPIED_MS, TABS } from "./constants";
 import { eventsToLog, traceLog } from "./helpers";
 import { s } from "./styles";
@@ -47,7 +47,7 @@ export default function RunTraceDrawer({
   const { events, running: liveRunning } = useRunEvents(running ? [runId] : []);
   // Load the persisted trace once we're not (or no longer) running.
   const stillRunning = running && liveRunning;
-  const { data: trace, isLoading, refetch: refetchTrace } = useRunTrace(runId, !stillRunning);
+  const { data: trace, isLoading, refetch: refetchTrace } = useGetRunTrace(stillRunning ? null : runId);
 
   // The server saves the trace when the run completes. If it was requested earlier (the
   // live stream dropped for a moment) the 404 is cached, so fetch it again once the

@@ -7,7 +7,8 @@ import { useTranslations } from "next-intl";
 import type { ShellContext } from "@devdigest/ui";
 import { useTheme } from "../../../lib/theme";
 import { useActiveRepo } from "../../../lib/repo-context";
-import { usePulls, useDeleteRepo } from "../../../lib/hooks";
+import { useGetPulls } from "@/lib/hooks/useGetPulls";
+import { useDeleteRepo } from "@/lib/hooks/useDeleteRepo";
 import { activeKeyFor, toShellRepo } from "../helpers";
 
 interface ShellContextOptions {
@@ -25,7 +26,7 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
   const router = useRouter();
   const { theme, toggle } = useTheme();
   const { repoId, repos, activeRepo, setRepoId } = useActiveRepo();
-  const { data: pulls } = usePulls(repoId);
+  const { data: pulls } = useGetPulls(repoId);
   const deleteRepo = useDeleteRepo();
 
   const onSelectRepo = React.useCallback(
@@ -45,7 +46,7 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
         t("removeRepo.confirm", { name: target?.full_name ?? t("removeRepo.fallbackName") }),
       );
       if (!ok) return;
-      deleteRepo.mutate(id, {
+      deleteRepo.mutate({ repoId: id }, {
         onSuccess: () => {
           if (repoId === id) {
             const next = repos.find((r) => r.id !== id);

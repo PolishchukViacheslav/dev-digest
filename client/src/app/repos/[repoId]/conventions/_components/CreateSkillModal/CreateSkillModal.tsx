@@ -18,7 +18,7 @@ interface Props {
 /** Review and edit the skill merged from the accepted conventions, then save or cancel. */
 export function CreateSkillModal({ repoId, repoName, onClose }: Props) {
   const t = useTranslations("conventions.modal");
-  const { data: draft, isLoading, isError, error } = useGetConventionSkillDraft(repoId, true);
+  const { data: draft, isLoading, isError, error } = useGetConventionSkillDraft(repoId);
 
   return (
     <Modal

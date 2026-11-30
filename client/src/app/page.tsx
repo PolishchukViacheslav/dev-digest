@@ -4,7 +4,7 @@
 import React from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useRepos } from "../lib/hooks";
+import { useGetRepos } from "@/lib/hooks/useGetRepos";
 import { AppShell } from "../components/app-shell";
 import { PageContainer } from "../components/page-shell";
 import { EmptyState, ErrorState, Button, Skeleton } from "@devdigest/ui";
@@ -12,7 +12,7 @@ import { EmptyState, ErrorState, Button, Skeleton } from "@devdigest/ui";
 export default function HomePage() {
   const router = useRouter();
   const t = useTranslations("common");
-  const { data: repos, isLoading, isError, error, refetch } = useRepos();
+  const { data: repos, isLoading, isError, error, refetch } = useGetRepos();
 
   React.useEffect(() => {
     if (repos && repos.length > 0) {

@@ -3,23 +3,22 @@
 import React, { useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { Icon, Badge, Button, SectionLabel, EmptyState } from "@devdigest/ui";
+import { useCancelRun } from "@/lib/hooks/useCancelRun";
 import { RunStatus } from "../RunStatus";
 import { RunHistory } from "../RunHistory/RunHistory";
 import { ReviewRunAccordion } from "../ReviewRunAccordion";
 import { runAnnouncement } from "./helpers";
 import { s } from "./styles";
 import type { FindingRecord, ReviewRecord, RunSummary, PrCommit } from "@devdigest/shared";
-import type { UseMutationResult } from "@tanstack/react-query";
 
 interface FindingsTabProps {
-  prId: string | null;
+  prId: string;
   liveRunIds: string[];
   reviewRunning: boolean;
   lethalTrifecta: FindingRecord[];
   runs: ReviewRecord[];
   prRuns: RunSummary[] | undefined;
   prCommits: PrCommit[];
-  cancelMutation: UseMutationResult<any, any, string, any>;
   /** owner/repo + head sha — used to deep-link a finding's file:line to GitHub. */
   repoFullName?: string | null;
   headSha?: string | null;
@@ -36,7 +35,6 @@ export function FindingsTab({
   runs,
   prRuns,
   prCommits,
-  cancelMutation,
   repoFullName,
   headSha,
   onOpenTrace,
@@ -44,6 +42,7 @@ export function FindingsTab({
   onRunDone,
 }: FindingsTabProps) {
   const t = useTranslations("prReview");
+  const cancel = useCancelRun();
 
   // Runs that were live while this tab was open. Once none is live, the status line below says
   // how they ended. A new batch (after a quiet period) replaces the old one.
@@ -66,11 +65,9 @@ export function FindingsTab({
     announcementText = t(`runStatus.announce.${announcement.kind}`);
   }
 
-  const handleCancelAll = useCallback(() => {
-    liveRunIds.forEach((id) => {
-      cancelMutation.mutate(id);
-    });
-  }, [liveRunIds, cancelMutation]);
+  const handleCancelAll = () => {
+    for (const runId of liveRunIds) cancel.mutate({ prId, runId });
+  };
 
   const handleOpenFirstTrace = useCallback(() => {
     if (liveRunIds[0]) onOpenTrace(liveRunIds[0]);
@@ -124,7 +121,7 @@ export function FindingsTab({
                   kind="danger"
                   size="sm"
                   icon="X"
-                  loading={cancelMutation.isPending}
+                  loading={cancel.isPending}
                   onClick={handleCancelAll}
                 >
                   Cancel
@@ -195,7 +192,6 @@ export function FindingsTab({
           />
         )
       ) : (
-        prId &&
         runs.map((review, i) => (
           <ReviewRunAccordion
             key={review.id}

@@ -4,7 +4,8 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { FormField, TextInput, SelectInput, SearchableSelect, Textarea, Toggle, Button } from "@devdigest/ui";
 import type { Agent, CiFailOn, Provider, ReviewStrategy } from "@devdigest/shared";
-import { useUpdateAgent, useProviderModels } from "../../../../../../../lib/hooks/agents";
+import { useGetProviderModels } from "@/lib/hooks/useGetProviderModels";
+import { useUpdateAgent } from "@/lib/hooks/useUpdateAgent";
 import { useToast } from "../../../../../../../lib/toast";
 import { toModelOptions } from "../../../../../../../lib/model-label";
 import { CI_FAIL_ON_VALUES, OUTPUT_SCHEMA_VALUE, PROVIDER_OPTIONS, STRATEGY_VALUES } from "./constants";
@@ -35,7 +36,7 @@ export function ConfigTab({ agent }: { agent: Agent }) {
     if (next !== provider) setModel("");
   };
 
-  const { data: models } = useProviderModels(provider);
+  const { data: models } = useGetProviderModels(provider);
   // Show the price (USD per 1M in/out tokens) in the label when the provider
   // exposes it (OpenRouter) so a cheap model is easy to pick; value stays the id.
   const modelOptions = toModelOptions(models);
@@ -52,7 +53,7 @@ export function ConfigTab({ agent }: { agent: Agent }) {
   const save = () =>
     update.mutate(
       {
-        id: agent.id,
+        agentId: agent.id,
         patch: {
           name,
           description,

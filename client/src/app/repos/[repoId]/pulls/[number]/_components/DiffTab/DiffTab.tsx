@@ -5,12 +5,10 @@ import { useTranslations } from "next-intl";
 import { SectionLabel, Button, Icon } from "@devdigest/ui";
 import { DiffViewer, type DiffCommentApi } from "@/components/diff-viewer";
 import type { DiffFindingsApi } from "@/components/diff-viewer/findings";
-import {
-  usePrComments,
-  useCreatePrComment,
-  usePrReviews,
-  useFindingAction,
-} from "@/lib/hooks/reviews";
+import { useGetPrComments } from "@/lib/hooks/useGetPrComments";
+import { useCreatePrComment } from "@/lib/hooks/useCreatePrComment";
+import { useGetPrReviews } from "@/lib/hooks/useGetPrReviews";
+import { useFindingAction } from "@/lib/hooks/useFindingAction";
 import { useGetSmartDiff } from "@/lib/hooks/useGetSmartDiff";
 import type { PrFile, Severity, SmartDiffRole } from "@devdigest/shared";
 import { FindingCard } from "../FindingCard";
@@ -29,10 +27,10 @@ type Order = "smart" | "original";
 
 export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
   const t = useTranslations("prReview");
-  const { data: comments } = usePrComments(prId);
-  const create = useCreatePrComment(prId);
+  const { data: comments } = useGetPrComments(prId);
+  const create = useCreatePrComment();
   // Same cached query as the Agent runs tab — no extra request, no model call.
-  const { data: reviews } = usePrReviews(prId);
+  const { data: reviews } = useGetPrReviews(prId);
   // Group membership and order come from the server; until it answers (or if it fails)
   // the same rules run locally, so the tab never blanks.
   const { data: smartDiff } = useGetSmartDiff(prId);
@@ -60,7 +58,7 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
     // A failure is reported once, by the global mutation error toast; the rejection
     // reaches InlineComposer, which keeps the draft open.
     onSubmit: async (input) => {
-      const res = await create.mutateAsync(input);
+      const res = await create.mutateAsync({ prId, ...input });
       setAnnotationsOverride(true); // a just-posted comment shouldn't stay hidden
       return res;
     },

@@ -1,6 +1,6 @@
 /* api.ts — typed fetch client for the F1 Fastify engine (localhost:3001).
-   All hooks build on `apiFetch`. Errors are normalized to ApiError so the
-   error-UX taxonomy (toast/inline/full-screen) can branch on status. */
+   The query/mutation factories (src/lib/queries) build on `api`. Errors are normalized to
+   ApiError so the error-UX taxonomy (toast/inline/full-screen) can branch on status. */
 
 import { API_BASE } from "./env";
 
@@ -17,10 +17,27 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * An API path with every interpolated value URL-encoded:
+ * apiPath`/repos/${repoId}/pulls`. An id taken from the browser URL (a route param,
+ * `?trace=`) can't add path segments or a query string, so `../settings?` stays one segment.
+ */
+export function apiPath(strings: TemplateStringsArray, ...values: (string | number)[]): string {
+  return strings.reduce(
+    (out, part, i) => out + part + (i < values.length ? encodeURIComponent(String(values[i])) : ""),
+    "",
+  );
+}
+
+/** Absolute URL of an API path, for clients that can't go through `apiFetch` (EventSource). */
+export function apiUrl(path: string): string {
+  return `${API_BASE}${path}`;
+}
+
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    res = await fetch(apiUrl(path), {
       ...init,
       headers: {
         // Only declare a JSON body when one is actually sent — otherwise a

@@ -1,27 +1,37 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { render, renderHook, screen, cleanup, fireEvent, within } from "@testing-library/react";
+import { renderHook, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord, Severity } from "@devdigest/shared";
+import { type ApiCall, mockApi } from "@/test/mockApi";
+import { renderWithProviders } from "@/test/utils";
 import messages from "../../../../../../../../messages/en/prReview.json";
 
-const { mutate, push } = vi.hoisted(() => ({ mutate: vi.fn(), push: vi.fn() }));
-vi.mock("../../../../../../../lib/hooks/reviews", () => ({
-  useFindingAction: () => ({ mutate, isPending: false }),
-}));
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }) }));
 vi.mock("@/lib/repo-context", () => ({ useActiveRepo: () => ({ repoId: "repo-1" }) }));
 
 import { useGlobalShortcuts } from "@/components/app-shell/hooks/useGlobalShortcuts";
 import { FindingsPanel } from "./FindingsPanel";
 
+/** The accept/dismiss requests the panel sent, as "action findingId". */
+let calls: ApiCall[] = [];
+const actions = () => calls.map((c) => c.path.replace(/^\/findings\/(.+)\/(accept|dismiss)$/, "$2 $1"));
+
 beforeEach(() => {
-  mutate.mockClear();
   push.mockClear();
+  // Any finding can be accepted or dismissed; the response body isn't used.
+  const finding = { finding: {} };
+  calls = mockApi(
+    Object.fromEntries(
+      ["f1", "a1", "a2", "b1", "b2"].flatMap((id) => [
+        [`POST /findings/${id}/accept`, finding],
+        [`POST /findings/${id}/dismiss`, finding],
+      ]),
+    ),
+  );
 });
 
 afterEach(() => {
-  cleanup();
   vi.restoreAllMocks();
 });
 
@@ -46,23 +56,15 @@ const FINDINGS: FindingRecord[] = [
   },
 ];
 
-function renderWithIntl(ui: React.ReactElement) {
-  return render(
-    <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-      {ui}
-    </NextIntlClientProvider>,
-  );
-}
-
 describe("FindingsPanel (smoke)", () => {
   it("renders the toolbar + a finding card", () => {
-    renderWithIntl(<FindingsPanel findings={FINDINGS} prId="pr1" />);
+    renderWithProviders(<FindingsPanel findings={FINDINGS} prId="pr1" />);
     expect(screen.getByText("Hide low confidence")).toBeInTheDocument();
     expect(screen.getByText("Hardcoded secret")).toBeInTheDocument();
   });
 
   it("shows the empty state when nothing matches", () => {
-    renderWithIntl(<FindingsPanel findings={[]} prId="pr1" />);
+    renderWithProviders(<FindingsPanel findings={[]} prId="pr1" />);
     expect(screen.getByText("No findings match")).toBeInTheDocument();
   });
 });
@@ -87,7 +89,7 @@ const titles = () =>
 
 describe("FindingsPanel — severity counters + filter", () => {
   it("shows a counter per severity level, none active", () => {
-    renderWithIntl(<FindingsPanel findings={MIXED} prId="pr1" />);
+    renderWithProviders(<FindingsPanel findings={MIXED} prId="pr1" />);
     for (const name of ["2 Critical", "3 Warning", "1 Suggestion"]) {
       expect(pill(name)).toHaveAttribute("aria-pressed", "false");
     }
@@ -95,20 +97,17 @@ describe("FindingsPanel — severity counters + filter", () => {
   });
 
   it("clicking a level keeps only that level's findings, without any request", () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
-      throw new Error("no network expected");
-    });
-    renderWithIntl(<FindingsPanel findings={MIXED} prId="pr1" />);
+    renderWithProviders(<FindingsPanel findings={MIXED} prId="pr1" />);
 
     fireEvent.click(pill("2 Critical"));
 
     expect(titles()).toEqual(["Hardcoded secret", "SQL injection"]);
     expect(pill("2 Critical")).toHaveAttribute("aria-pressed", "true");
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
   });
 
   it("only one level is active: clicking another moves the filter", () => {
-    renderWithIntl(<FindingsPanel findings={MIXED} prId="pr1" />);
+    renderWithProviders(<FindingsPanel findings={MIXED} prId="pr1" />);
 
     fireEvent.click(pill("2 Critical"));
     fireEvent.click(pill("3 Warning"));
@@ -119,7 +118,7 @@ describe("FindingsPanel — severity counters + filter", () => {
   });
 
   it("clicking the active level again clears the filter", () => {
-    renderWithIntl(<FindingsPanel findings={MIXED} prId="pr1" />);
+    renderWithProviders(<FindingsPanel findings={MIXED} prId="pr1" />);
 
     fireEvent.click(pill("1 Suggestion"));
     expect(titles()).toEqual(["Extract magic number"]);
@@ -132,7 +131,7 @@ describe("FindingsPanel — severity counters + filter", () => {
   });
 
   it("works together with Hide low confidence: counts and list pass both conditions", () => {
-    renderWithIntl(<FindingsPanel findings={MIXED} prId="pr1" />);
+    renderWithProviders(<FindingsPanel findings={MIXED} prId="pr1" />);
 
     fireEvent.click(screen.getByRole("switch", { name: "Hide low confidence" }));
     expect(pill("2 Warning")).toBeInTheDocument();
@@ -142,14 +141,14 @@ describe("FindingsPanel — severity counters + filter", () => {
   });
 
   it("shows 0 for a level with no findings and disables it", () => {
-    renderWithIntl(<FindingsPanel findings={MIXED.filter((f) => f.severity !== "SUGGESTION")} prId="pr1" />);
+    renderWithProviders(<FindingsPanel findings={MIXED.filter((f) => f.severity !== "SUGGESTION")} prId="pr1" />);
     expect(pill("0 Suggestion")).toBeDisabled();
     expect(pill("2 Critical")).toBeEnabled();
   });
 
   it("shows the empty state when the filters leave nothing, and the active level can still be cleared", () => {
     const findings = [mk("c1", "CRITICAL", "Hardcoded secret"), mk("s-low", "SUGGESTION", "Rename var", 0.4)];
-    renderWithIntl(<FindingsPanel findings={findings} prId="pr1" />);
+    renderWithProviders(<FindingsPanel findings={findings} prId="pr1" />);
 
     fireEvent.click(pill("1 Suggestion"));
     fireEvent.click(screen.getByRole("switch"));
@@ -175,7 +174,7 @@ const focusPanel = (user: ReturnType<typeof userEvent.setup>, panelEl: HTMLEleme
 describe("FindingsPanel — keyboard shortcuts", () => {
   it("j/k pick a finding and a/d act on it, in the focused panel only", async () => {
     const user = userEvent.setup();
-    renderWithIntl(
+    renderWithProviders(
       <>
         <FindingsPanel findings={RUN_A} prId="pr1" />
         <FindingsPanel findings={RUN_B} prId="pr1" />
@@ -186,29 +185,26 @@ describe("FindingsPanel — keyboard shortcuts", () => {
     // Nothing is picked yet, so "a" does nothing.
     await focusPanel(user, panelA);
     await user.keyboard("a");
-    expect(mutate).not.toHaveBeenCalled();
+    expect(actions()).toEqual([]);
 
     // j → a1, j → a2, k → back to a1; "a" accepts exactly that finding.
     await user.keyboard("jjka");
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate).toHaveBeenLastCalledWith({ findingId: "a1", action: "accept", prId: "pr1" });
+    await waitFor(() => expect(actions()).toEqual(["accept a1"]));
 
     // Both panels now have a picked finding; one "d" in panel B dismisses one finding, B's.
     await focusPanel(user, panelB);
     await user.keyboard("jd");
-    expect(mutate).toHaveBeenCalledTimes(2);
-    expect(mutate).toHaveBeenLastCalledWith({ findingId: "b1", action: "dismiss", prId: "pr1" });
+    await waitFor(() => expect(actions()).toEqual(["accept a1", "dismiss b1"]));
   });
 
   it("clicking a card picks it", async () => {
     const user = userEvent.setup();
-    renderWithIntl(<FindingsPanel findings={RUN_A} prId="pr1" />);
+    renderWithProviders(<FindingsPanel findings={RUN_A} prId="pr1" />);
 
     await user.click(screen.getByText("Missing validation"));
     await user.keyboard("d");
 
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate).toHaveBeenCalledWith({ findingId: "a2", action: "dismiss", prId: "pr1" });
+    await waitFor(() => expect(actions()).toEqual(["dismiss a2"]));
   });
 
   it("ignores modifier shortcuts, typing in a field and key presses while a dialog is open", async () => {
@@ -220,45 +216,36 @@ describe("FindingsPanel — keyboard shortcuts", () => {
         {dialogOpen && <div role="dialog" aria-label="Run trace" />}
       </>
     );
-    const { rerender } = renderWithIntl(ui(false));
+    const { rerender } = renderWithProviders(ui(false));
     await focusPanel(user, panel());
     await user.keyboard("j");
 
     // Cmd+A (select all), Ctrl+D, Alt+A are browser/OS shortcuts, not accept/dismiss.
     await user.keyboard("{Meta>}a{/Meta}{Control>}d{/Control}{Alt>}a{/Alt}");
     await user.type(screen.getByRole("textbox", { name: "Notes" }), "jkad");
-    expect(mutate).not.toHaveBeenCalled();
+    expect(actions()).toEqual([]);
 
-    rerender(
-      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-        {ui(true)}
-      </NextIntlClientProvider>,
-    );
+    rerender(ui(true));
     await focusPanel(user, panel());
     await user.keyboard("a");
-    expect(mutate).not.toHaveBeenCalled();
+    expect(actions()).toEqual([]);
 
-    rerender(
-      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-        {ui(false)}
-      </NextIntlClientProvider>,
-    );
+    rerender(ui(false));
     await user.keyboard("a");
-    expect(mutate).toHaveBeenCalledTimes(1);
-    expect(mutate).toHaveBeenCalledWith({ findingId: "a1", action: "accept", prId: "pr1" });
+    await waitFor(() => expect(actions()).toEqual(["accept a1"]));
   });
 
   it("the g a chord goes to Agents without accepting the picked finding", async () => {
     const user = userEvent.setup();
     // The app's global shortcuts (g-chords) listen on window, as AppShell mounts them.
     renderHook(() => useGlobalShortcuts({ onOpenPalette: () => {}, onOpenHelp: () => {} }));
-    renderWithIntl(<FindingsPanel findings={RUN_A} prId="pr1" />);
+    renderWithProviders(<FindingsPanel findings={RUN_A} prId="pr1" />);
     await focusPanel(user, panel());
     await user.keyboard("j");
 
     await user.keyboard("ga");
 
     expect(push).toHaveBeenCalledWith("/agents");
-    expect(mutate).not.toHaveBeenCalled();
+    expect(actions()).toEqual([]);
   });
 });

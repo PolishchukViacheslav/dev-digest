@@ -1,46 +1,36 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, cleanup } from "@testing-library/react";
-import { NextIntlClientProvider } from "next-intl";
-import messages from "../../../../../../../../messages/en/prReview.json";
-
-const { useRunEvents } = vi.hoisted(() => ({
-  useRunEvents: vi.fn((_runIds: string[]) => ({ events: [], running: false })),
-}));
-vi.mock("../../../../../../../lib/hooks/reviews", () => ({ useRunEvents }));
-
+import { describe, it, expect, vi } from "vitest";
+import { act, screen } from "@testing-library/react";
+import { eventSource, runEvent } from "@/test/fakeEventSource";
+import { renderWithProviders } from "@/test/utils";
 import { RunStatus } from "./RunStatus";
-
-afterEach(cleanup);
-
-function renderWithIntl(ui: React.ReactElement) {
-  return render(
-    <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-      {ui}
-    </NextIntlClientProvider>,
-  );
-}
 
 describe("RunStatus (smoke)", () => {
   it("renders nothing when there are no run ids", () => {
-    const { container } = renderWithIntl(<RunStatus runIds={[]} />);
-    expect(container.firstChild).toBeNull();
+    renderWithProviders(
+      <div data-testid="slot">
+        <RunStatus runIds={[]} />
+      </div>,
+    );
+    expect(screen.getByTestId("slot")).toBeEmptyDOMElement();
+  });
+
+  it("streams the run's log lines", () => {
+    renderWithProviders(<RunStatus runIds={["r1"]} />);
+    act(() => eventSource().send(runEvent("r1", 1, "info", "Reviewing src/config.ts")));
+    expect(screen.getByText("Reviewing src/config.ts")).toBeInTheDocument();
   });
 });
 
 describe("RunStatus — onDone", () => {
   it("calls onDone once when the stream stops, not again on later parent renders", () => {
     const onDone = vi.fn();
-    const ui = () => (
-      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-        {/* a new callback every render, as the PR page passes it */}
-        <RunStatus runIds={["r1"]} onDone={() => onDone()} />
-      </NextIntlClientProvider>
-    );
-    useRunEvents.mockReturnValue({ events: [], running: true });
-    const { rerender } = render(ui());
+    // a new callback every render, as the PR page passes it
+    const ui = () => <RunStatus runIds={["r1"]} onDone={() => onDone()} />;
+    const { rerender } = renderWithProviders(ui());
     expect(onDone).not.toHaveBeenCalled();
 
-    useRunEvents.mockReturnValue({ events: [], running: false });
+    // The server closes the stream when the run completes.
+    act(() => eventSource().drop());
     rerender(ui());
     rerender(ui());
     rerender(ui());

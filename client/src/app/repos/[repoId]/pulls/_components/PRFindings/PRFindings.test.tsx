@@ -1,18 +1,15 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { render, screen, cleanup, fireEvent, act, waitFor } from "@testing-library/react";
+import { screen, fireEvent, act, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord, ReviewRecord, Severity } from "@devdigest/shared";
 import type { PrMeta } from "@/lib/types";
+import { reviewQueries } from "@/lib/queries/reviewQueries";
+import { mockApi } from "@/test/mockApi";
+import { createTestQueryClient, renderWithProviders } from "@/test/utils";
 import messages from "../../../../../../../messages/en/prReview.json";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }) }));
-
-const usePrReviews = vi.fn();
-vi.mock("@/lib/hooks", () => ({
-  usePrReviews: (prId: string | null | undefined) => usePrReviews(prId),
-}));
 
 import { PRFindings } from "./PRFindings";
 import { HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS } from "./constants";
@@ -87,13 +84,20 @@ const REVIEWS: ReviewRecord[] = [
 
 const REVIEWED = pr({ score: 17, findings_critical: 1, findings_warning: 2, findings_suggestion: 0 });
 
-function renderCell(p: PrMeta) {
-  render(
-    <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+/**
+ * Renders the cell. `reviews` are already in the cache (fetched by an earlier hover), so the
+ * fake-timer tests need no network; without them, a hover has to fetch (and mockApi answers).
+ */
+function renderCell(p: PrMeta, reviews?: ReviewRecord[]) {
+  const queryClient = createTestQueryClient();
+  if (reviews) queryClient.setQueryData(reviewQueries.byPr("pr-1").queryKey, reviews);
+  renderWithProviders(
+    <>
       <a href="/before">Previous row</a>
       <PRFindings pr={p} repoId="repo-1" />
       <a href="/after">Next row</a>
-    </NextIntlClientProvider>,
+    </>,
+    { queryClient },
   );
 }
 
@@ -107,13 +111,8 @@ const hoverOpen = () => {
 beforeEach(() => {
   vi.useFakeTimers();
   push.mockReset();
-  usePrReviews.mockReset();
-  usePrReviews.mockImplementation((prId) =>
-    prId ? { data: REVIEWS, isError: false } : { data: undefined, isError: false },
-  );
 });
 afterEach(() => {
-  cleanup();
   vi.useRealTimers();
 });
 
@@ -148,16 +147,19 @@ describe("PRFindings — counts", () => {
 
 describe("PRFindings — hover popover", () => {
   it("does not load anything until hovered", () => {
+    const calls = mockApi({ "GET /pulls/pr-1/reviews": () => new Promise(() => {}) });
     renderCell(REVIEWED);
-    expect(usePrReviews).not.toHaveBeenCalledWith("pr-1");
+    expect(calls).toEqual([]);
     expect(screen.queryByRole("dialog")).toBeNull();
+
+    hoverOpen();
+    expect(calls.map((c) => c.path)).toEqual(["/pulls/pr-1/reviews"]);
   });
 
   it("hover opens the latest review's findings, most severe first", () => {
-    renderCell(REVIEWED);
+    renderCell(REVIEWED, REVIEWS);
     hoverOpen();
     const dialog = screen.getByRole("dialog", { name: "3 findings in the latest review" });
-    expect(usePrReviews).toHaveBeenCalledWith("pr-1");
     expect(trigger()).toHaveAttribute("aria-expanded", "true");
     const titles = [...dialog.querySelectorAll("button")].map((b) => b.textContent);
     expect(titles[0]).toContain("SQL injection via sort param");
@@ -165,17 +167,18 @@ describe("PRFindings — hover popover", () => {
   });
 
   it("a pointer passing over the cell (shorter than the open delay) opens nothing", () => {
+    const calls = mockApi({ "GET /pulls/pr-1/reviews": REVIEWS });
     renderCell(REVIEWED);
     fireEvent.mouseEnter(trigger());
     wait(HOVER_OPEN_DELAY_MS - 50);
     fireEvent.mouseLeave(trigger());
     wait(HOVER_OPEN_DELAY_MS + HOVER_CLOSE_DELAY_MS);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(usePrReviews).not.toHaveBeenCalledWith("pr-1");
+    expect(calls).toEqual([]);
   });
 
   it("stays open while the pointer moves from the icons onto the card, closes after leaving it", () => {
-    renderCell(REVIEWED);
+    renderCell(REVIEWED, REVIEWS);
     hoverOpen();
     fireEvent.mouseLeave(trigger());
     fireEvent.mouseEnter(screen.getByRole("dialog"));
@@ -188,7 +191,7 @@ describe("PRFindings — hover popover", () => {
   });
 
   it("shows a loading line while the reviews are being fetched", () => {
-    usePrReviews.mockImplementation(() => ({ data: undefined, isError: false }));
+    mockApi({ "GET /pulls/pr-1/reviews": () => new Promise(() => {}) });
     renderCell(REVIEWED);
     hoverOpen();
     expect(screen.getByRole("dialog", { name: "3 findings in the latest review" })).toHaveTextContent(
@@ -197,8 +200,7 @@ describe("PRFindings — hover popover", () => {
   });
 
   it("says so when the reviews loaded but hold no findings (stale row counts), instead of loading forever", () => {
-    usePrReviews.mockImplementation(() => ({ data: [], isError: false }));
-    renderCell(REVIEWED);
+    renderCell(REVIEWED, []);
     hoverOpen();
     const dialog = screen.getByRole("dialog", { name: "0 findings in the latest review" });
     expect(dialog).toHaveTextContent(messages.list.findingsPopover.empty);
@@ -206,7 +208,7 @@ describe("PRFindings — hover popover", () => {
   });
 
   it("clicking a finding opens the PR on its Findings tab", () => {
-    renderCell(REVIEWED);
+    renderCell(REVIEWED, REVIEWS);
     hoverOpen();
     fireEvent.click(screen.getByText("SQL injection via sort param"));
     expect(push).toHaveBeenCalledWith("/repos/repo-1/pulls/12?tab=findings");
@@ -214,7 +216,7 @@ describe("PRFindings — hover popover", () => {
   });
 
   it("Escape closes the popover", () => {
-    renderCell(REVIEWED);
+    renderCell(REVIEWED, REVIEWS);
     hoverOpen();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -226,6 +228,7 @@ describe("PRFindings — keyboard", () => {
   beforeEach(() => vi.useRealTimers());
 
   it("Tab onto the counts opens the card, Tab moves into it, Escape closes it and returns to the counts", async () => {
+    mockApi({ "GET /pulls/pr-1/reviews": REVIEWS });
     const user = userEvent.setup();
     renderCell(REVIEWED);
 
@@ -233,6 +236,7 @@ describe("PRFindings — keyboard", () => {
     await user.tab();
     expect(trigger()).toHaveFocus();
     const dialog = await screen.findByRole("dialog", { name: "3 findings in the latest review" });
+    await screen.findByText("SQL injection via sort param");
 
     // The card follows the counts in the Tab order and stays open while focus is inside.
     await user.tab();
@@ -250,10 +254,11 @@ describe("PRFindings — keyboard", () => {
   });
 
   it("Tab past the card closes it", async () => {
+    mockApi({ "GET /pulls/pr-1/reviews": REVIEWS });
     const user = userEvent.setup();
     renderCell(REVIEWED);
     act(() => trigger().focus());
-    await screen.findByRole("dialog");
+    await screen.findByText("SQL injection via sort param");
 
     for (let i = 0; i < 4; i++) await user.tab(); // 3 findings, then the next row's link
     expect(screen.getByRole("link", { name: "Next row" })).toHaveFocus();

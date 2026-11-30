@@ -23,7 +23,7 @@ export function IntentCard({ prId, onDerived }: IntentCardProps) {
   const derive = useDerivePrIntent();
 
   const run = () =>
-    derive.mutate(prId, {
+    derive.mutate({ prId }, {
       onSuccess: onDerived,
       onError: (e) => toast.error(t("deriveError", { message: e.message })),
     });

@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Icon, Badge, Toggle } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
-import { useDeleteAgent } from "../../../../lib/hooks/agents";
+import { useDeleteAgent } from "@/lib/hooks/useDeleteAgent";
 import { modelColor } from "./helpers";
 import { s } from "./styles";
 
@@ -64,7 +64,7 @@ export function AgentCard({
           type="button"
           onClick={() => {
             if (window.confirm(`Delete agent "${ag.name}"? This cannot be undone.`)) {
-              del.mutate(ag.id, { onSuccess: () => onDeleted?.() });
+              del.mutate({ agentId: ag.id }, { onSuccess: () => onDeleted?.() });
             }
           }}
           disabled={del.isPending}

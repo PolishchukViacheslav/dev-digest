@@ -17,10 +17,13 @@ import { OverviewTab } from "./_components/OverviewTab";
 import { FindingsTab } from "./_components/FindingsTab";
 import { DiffTab } from "./_components/DiffTab";
 import RunTraceDrawer from "./_components/RunTraceDrawer";
-import { usePullDetail, usePulls } from "../../../../../lib/hooks";
-import { useQueryClient } from "@tanstack/react-query";
-import { intentQueries } from "../../../../../lib/queries/intentQueries";
-import { usePrReviews, useCancelRun, usePrActiveRuns, usePrRuns, useDeleteRun } from "../../../../../lib/hooks/reviews";
+import { useGetPulls } from "@/lib/hooks/useGetPulls";
+import { useGetPullDetail } from "@/lib/hooks/useGetPullDetail";
+import { useGetPrReviews } from "@/lib/hooks/useGetPrReviews";
+import { useGetPrActiveRuns } from "@/lib/hooks/useGetPrActiveRuns";
+import { useGetPrRuns } from "@/lib/hooks/useGetPrRuns";
+import { useDeleteRun } from "@/lib/hooks/useDeleteRun";
+import { useInvalidatePrActivity } from "@/lib/hooks/useInvalidatePrActivity";
 import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context";
 import { ApiError } from "../../../../../lib/api";
 import { githubPrUrl } from "../../../../../lib/github-urls";
@@ -43,37 +46,30 @@ export default function PRDetailPage() {
     isLoading: pullsLoading,
     error: pullsError,
     refetch: refetchPulls,
-  } = usePulls(repoId);
+  } = useGetPulls(repoId);
   const prId = pulls?.find((p) => p.number === Number(number))?.id ?? null;
-  const { data: pr, isLoading: detailLoading, isError, error, refetch } = usePullDetail(prId);
+  const { data: pr, isLoading: detailLoading, isError, error, refetch } = useGetPullDetail(prId);
 
   const isLoading = pullsLoading || (prId != null && detailLoading);
-  const { data: reviews, refetch: refetchReviews } = usePrReviews(prId);
+  const { data: reviews, refetch: refetchReviews } = useGetPrReviews(prId);
 
   // Live run tracking is SERVER-SOURCED (agent_runs status='running'): survives
   // navigation AND reload, and self-clears via polling when runs finish.
-  const qc = useQueryClient();
-  const { data: activeRuns } = usePrActiveRuns(prId);
-  const { data: prRuns } = usePrRuns(prId);
-  const deleteRun = useDeleteRun(prId);
+  const { data: activeRuns } = useGetPrActiveRuns(prId);
+  const { data: prRuns } = useGetPrRuns(prId);
+  const deleteRun = useDeleteRun();
   const liveRunIds = (activeRuns ?? []).map((r) => r.run_id);
   const reviewRunning = liveRunIds.length > 0;
-  const cancel = useCancelRun();
-  const invalidateActiveRuns = () => {
-    if (prId) qc.invalidateQueries({ queryKey: ["pr-active-runs", prId] });
-  };
-  // When a run settles (done OR failed) refresh the full run history too, so a
-  // just-failed run shows up in "Run history" immediately — no page reload.
-  const invalidateRunHistory = () => {
-    if (prId) qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
-  };
+  // When a run settles (done OR failed) refresh the active runs, the run history, the
+  // findings and the intent, so a just-finished run shows up without a page reload.
+  const invalidatePrActivity = useInvalidatePrActivity(prId);
   // A run can finish while another tab is open (FindingsTab's onRunDone only fires while
   // it is mounted), so refresh findings on every running → idle edge
   // of the server-polled active runs. Files changed then updates its counters, dots and
   // line marks without a reload.
   // Plain deps instead of useEffectEvent: the React build Next 15.5 bundles for SSR has no
-  // `useEffectEvent` named export (the page 500s). refetch and the query client are
-  // stable, so the effect still only acts on the running → idle edge.
+  // `useEffectEvent` named export (the page 500s). refetch is stable, so the effect still
+  // only acts on the running → idle edge.
   const wasRunning = useRef(false);
   useEffect(() => {
     if (reviewRunning) {
@@ -183,7 +179,6 @@ export default function PRDetailPage() {
         githubUrl={repoFullName ? githubPrUrl(repoFullName, pr.number) : null}
         onSetTab={setTab}
         onRunStart={() => setTab("findings")}
-        onRunsStarted={() => invalidateActiveRuns()}
       />
 
       <div style={{ padding: "24px 32px 44px", display: "flex", flexDirection: "column", gap: 24, maxWidth: 1080, margin: "0 auto" }}>
@@ -200,19 +195,12 @@ export default function PRDetailPage() {
             prCommits={pr.commits}
             repoFullName={repoFullName}
             headSha={pr.head_sha}
-            cancelMutation={cancel}
             onOpenTrace={(id) => setParam("trace", id)}
             onDelete={(id) => {
               if (window.confirm("Delete this run from history? (its logs are removed too)"))
-                deleteRun.mutate(id);
+                deleteRun.mutate({ prId, runId: id });
             }}
-            onRunDone={() => {
-              invalidateActiveRuns();
-              invalidateRunHistory();
-              refetchReviews();
-              // Reviews auto-derive the intent server-side: pick it up.
-              qc.invalidateQueries({ queryKey: intentQueries.detail(prId).queryKey });
-            }}
+            onRunDone={invalidatePrActivity}
           />
         )}
 

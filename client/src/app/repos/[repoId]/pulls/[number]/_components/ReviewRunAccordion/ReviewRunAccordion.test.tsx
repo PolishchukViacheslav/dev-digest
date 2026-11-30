@@ -1,20 +1,14 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReviewRecord } from "@devdigest/shared";
+import { reviewQueries } from "@/lib/queries/reviewQueries";
+import { mockApi } from "@/test/mockApi";
 import { renderWithProviders } from "@/test/utils";
-
-const { mutate } = vi.hoisted(() => ({ mutate: vi.fn() }));
-vi.mock("../../../../../../../lib/hooks/reviews", () => ({
-  useDeleteReview: () => ({ mutate, isPending: false }),
-  useFindingAction: () => ({ mutate: vi.fn(), isPending: false }),
-}));
-
 import { ReviewRunAccordion } from "./ReviewRunAccordion";
 
 afterEach(() => {
   vi.restoreAllMocks();
-  mutate.mockClear();
 });
 
 const REVIEW: ReviewRecord = {
@@ -34,6 +28,7 @@ const REVIEW: ReviewRecord = {
 
 describe("ReviewRunAccordion", () => {
   it("toggles from the keyboard, and the delete button next to the toggle doesn't toggle it", async () => {
+    const calls = mockApi({});
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const user = userEvent.setup();
     renderWithProviders(<ReviewRunAccordion review={REVIEW} prId="pr1" />);
@@ -50,7 +45,21 @@ describe("ReviewRunAccordion", () => {
     expect(screen.getByRole("button", { name: "Delete this review run" })).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(mutate).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("a confirmed delete removes the run on the server and refreshes the PR's reviews", async () => {
+    const calls = mockApi({ "DELETE /reviews/rv1": { ok: true } });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const user = userEvent.setup();
+    const { queryClient } = renderWithProviders(<ReviewRunAccordion review={REVIEW} prId="pr1" />);
+    const reviews = reviewQueries.byPr("pr1").queryKey;
+    queryClient.setQueryData(reviews, [REVIEW]);
+
+    await user.click(screen.getByRole("button", { name: "Delete this review run" }));
+
+    await waitFor(() => expect(queryClient.getQueryState(reviews)?.isInvalidated).toBe(true));
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["DELETE /reviews/rv1"]);
   });
 });

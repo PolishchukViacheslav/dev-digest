@@ -2,10 +2,10 @@ import { describe, it, expect, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PrMeta } from "@/lib/types";
+import { mockApi } from "@/test/mockApi";
 import { renderWithProviders } from "@/test/utils";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
-vi.mock("@/lib/hooks", () => ({ usePrReviews: () => ({ data: undefined, isError: false }) }));
 
 import { PRRow } from "./PRRow";
 
@@ -29,6 +29,8 @@ const PR: PrMeta = {
 
 describe("PRRow", () => {
   it("is one link per PR, reached by Tab, plus the findings counts", async () => {
+    // Focus on the counts opens the findings card, which loads the PR's reviews.
+    mockApi({ "GET /pulls/pr-1/reviews": () => new Promise(() => {}) });
     const user = userEvent.setup();
     renderWithProviders(
       <>

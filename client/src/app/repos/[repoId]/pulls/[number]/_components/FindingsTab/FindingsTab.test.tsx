@@ -1,18 +1,11 @@
-import { describe, it, expect, vi } from "vitest";
-import { screen } from "@testing-library/react";
-import type { UseMutationResult } from "@tanstack/react-query";
+import { describe, it, expect } from "vitest";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { RunSummary } from "@devdigest/shared";
+import { runQueries } from "@/lib/queries/runQueries";
+import { mockApi } from "@/test/mockApi";
 import { renderWithProviders } from "@/test/utils";
-
-vi.mock("../../../../../../../lib/hooks/reviews", () => ({
-  useRunEvents: () => ({ events: [], running: true }),
-  useDeleteReview: () => ({ mutate: vi.fn(), isPending: false }),
-  useFindingAction: () => ({ mutate: vi.fn(), isPending: false }),
-}));
-
 import { FindingsTab } from "./FindingsTab";
-
-const cancel = { mutate: vi.fn(), isPending: false } as unknown as UseMutationResult<unknown, unknown, string, unknown>;
 
 const doneRun: RunSummary = {
   run_id: "r1",
@@ -43,7 +36,6 @@ function tab(liveRunIds: string[], prRuns: RunSummary[]) {
       runs={[]}
       prRuns={prRuns}
       prCommits={[]}
-      cancelMutation={cancel}
       onOpenTrace={() => {}}
       onDelete={() => {}}
       onRunDone={() => {}}
@@ -62,5 +54,23 @@ describe("FindingsTab — run status for screen readers", () => {
 
     rerender(tab([], [doneRun]));
     expect(screen.getByText("Review finished: 3 findings")).toHaveAttribute("role", "status");
+  });
+});
+
+describe("FindingsTab — live review", () => {
+  it("Cancel asks the server to cancel every live run, then rechecks the active runs", async () => {
+    const calls = mockApi({
+      "POST /runs/r1/cancel": { ok: true },
+      "POST /runs/r2/cancel": { ok: true },
+    });
+    const user = userEvent.setup();
+    const { queryClient } = renderWithProviders(tab(["r1", "r2"], []));
+    const active = runQueries.activeByPr("pr1").queryKey;
+    queryClient.setQueryData(active, []);
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(queryClient.getQueryState(active)?.isInvalidated).toBe(true));
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /runs/r1/cancel", "POST /runs/r2/cancel"]);
   });
 });

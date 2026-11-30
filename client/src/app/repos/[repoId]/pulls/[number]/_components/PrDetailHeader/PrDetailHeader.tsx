@@ -15,7 +15,6 @@ interface PrDetailHeaderProps {
   githubUrl?: string | null;
   onSetTab: (tab: string) => void;
   onRunStart: () => void;
-  onRunsStarted: () => void;
 }
 
 export function PrDetailHeader({
@@ -26,15 +25,10 @@ export function PrDetailHeader({
   githubUrl,
   onSetTab,
   onRunStart,
-  onRunsStarted,
 }: PrDetailHeaderProps) {
   const handleRunStart = useCallback(() => {
     onRunStart();
   }, [onRunStart]);
-
-  const handleRunsStarted = useCallback(() => {
-    onRunsStarted();
-  }, [onRunsStarted]);
 
   const statusColor =
     pr.status === "merged"
@@ -100,7 +94,6 @@ export function PrDetailHeader({
               prId={prId}
               warnMerged={pr.status === "merged" || pr.status === "closed"}
               onRunStart={handleRunStart}
-              onRunsStarted={handleRunsStarted}
             />
           )}
         </div>

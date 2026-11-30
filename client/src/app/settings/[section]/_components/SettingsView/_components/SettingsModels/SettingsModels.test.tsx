@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { settingsQueries } from "@/lib/queries/settingsQueries";
 import { jsonResponse, renderWithProviders } from "@/test/utils";
 import { SettingsModels } from "./SettingsModels";
 
@@ -30,7 +31,7 @@ describe("SettingsModels", () => {
     );
     const user = userEvent.setup();
     const { queryClient } = renderWithProviders(<SettingsModels />);
-    await waitFor(() => expect(queryClient.getQueryData(["settings"])).toBeDefined());
+    await waitFor(() => expect(queryClient.getQueryData(settingsQueries.detail().queryKey)).toBeDefined());
 
     // Onboarding Tour (default deepseek/…) → model-a; Conventions (default gpt-5.4) → model-b.
     await user.click(screen.getAllByText("deepseek/deepseek-v4-flash")[0]!);

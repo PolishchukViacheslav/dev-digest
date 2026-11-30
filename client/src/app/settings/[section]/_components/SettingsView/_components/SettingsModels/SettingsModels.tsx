@@ -2,8 +2,9 @@
 
 import { useTranslations } from "next-intl";
 import { FormField, SearchableSelect, Icon } from "@devdigest/ui";
-import { useSettings, useUpdateSettings } from "../../../../../../../lib/hooks";
-import { useProviderModels } from "../../../../../../../lib/hooks/agents";
+import { useGetSettings } from "@/lib/hooks/useGetSettings";
+import { useUpdateSettings } from "@/lib/hooks/useUpdateSettings";
+import { useGetProviderModels } from "@/lib/hooks/useGetProviderModels";
 import { toModelOptions } from "../../../../../../../lib/model-label";
 import { FEATURE_MODELS } from "@devdigest/shared";
 import type { FeatureModelChoice, FeatureModelId } from "../../../../../../../lib/types";
@@ -12,15 +13,15 @@ import { s } from "./styles";
 
 /**
  * Settings → Feature Models. One picker per system LLM feature; the model list +
- * prices come LIVE from OpenRouter (useProviderModels), and the choice persists
+ * prices come LIVE from OpenRouter (useGetProviderModels), and the choice persists
  * to `settings.feature_models`. Each feature falls back to its registry default
  * when unset.
  */
 export function SettingsModels() {
   const t = useTranslations("settings");
-  const { data: settings } = useSettings();
+  const { data: settings } = useGetSettings();
   const update = useUpdateSettings();
-  const { data: models } = useProviderModels("openrouter");
+  const { data: models } = useGetProviderModels("openrouter");
 
   const chosen = (settings?.feature_models ?? {}) as Partial<Record<FeatureModelId, FeatureModelChoice>>;
   const baseOptions = toModelOptions(models);

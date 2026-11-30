@@ -16,7 +16,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Icon, SEV } from "@devdigest/ui";
 import type { PrMeta } from "@/lib/types";
-import { usePrReviews } from "@/lib/hooks";
+import { useGetPrReviews } from "@/lib/hooks/useGetPrReviews";
 import { FindingsPopoverCard } from "../../[number]/_components/FindingsPopoverCard";
 import { FINDINGS_FIELDS } from "../../constants";
 import { HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS } from "./constants";
@@ -36,7 +36,7 @@ export function PRFindings({ pr, repoId }: { pr: PrMeta; repoId: string }) {
   const open = pos !== null;
   const prHref = `/repos/${repoId}/pulls/${pr.number}`;
 
-  const reviews = usePrReviews(open ? pr.id : null);
+  const reviews = useGetPrReviews(open ? (pr.id ?? null) : null);
   const latest = reviews.data?.find((r) => r.kind === "review");
   const findings = latest?.findings ?? [];
 

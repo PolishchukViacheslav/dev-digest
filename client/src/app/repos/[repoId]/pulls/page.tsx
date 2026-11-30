@@ -13,7 +13,8 @@ import {
 } from "@devdigest/ui";
 import { AppShell } from "@/components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
-import { usePulls, useRefreshRepo } from "@/lib/hooks";
+import { useGetPulls } from "@/lib/hooks/useGetPulls";
+import { useRefreshRepo } from "@/lib/hooks/useRefreshRepo";
 import { useActiveRepo, useRepoNotFound } from "@/lib/repo-context";
 import { ApiError } from "@/lib/api";
 import { COLUMN_KEYS, SKELETON_ROWS } from "./constants";
@@ -32,7 +33,7 @@ export default function PullsPage() {
   const router = useRouter();
   const { activeRepo } = useActiveRepo();
   const repoNotFound = useRepoNotFound(repoId);
-  const { data: pulls, isLoading, isError, error, refetch } = usePulls(repoId);
+  const { data: pulls, isLoading, isError, error, refetch } = useGetPulls(repoId);
   const refresh = useRefreshRepo();
 
   // Default to "needs review" — the most actionable filter on open.
@@ -93,7 +94,7 @@ export default function PullsPage() {
           onQuery={setQuery}
           sort={sort}
           onSort={setSort}
-          onRefresh={() => refresh.mutate(repoId)}
+          onRefresh={() => refresh.mutate({ repoId })}
           refreshing={refresh.isPending}
         />
         <div style={s.headRow}>

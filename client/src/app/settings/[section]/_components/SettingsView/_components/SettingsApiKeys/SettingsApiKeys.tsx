@@ -3,7 +3,8 @@
 import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Icon, FormField, TextInput } from "@devdigest/ui";
-import { useTestConnection, useSecretsStatus } from "../../../../../../../lib/hooks";
+import { useGetSecretsStatus } from "@/lib/hooks/useGetSecretsStatus";
+import { useTestConnection } from "@/lib/hooks/useTestConnection";
 import { ApiError } from "../../../../../../../lib/api";
 import type { ConnTestProvider } from "../../../../../../../lib/types";
 import { SectionTitle } from "../SectionTitle";
@@ -111,7 +112,7 @@ function KeyRow({
 
 export function SettingsApiKeys() {
   const t = useTranslations("settings");
-  const { data: status } = useSecretsStatus();
+  const { data: status } = useGetSecretsStatus();
   return (
     <div style={s.wrap}>
       <SectionTitle title={t("apiKeys.title")} body={t("apiKeys.body")} />

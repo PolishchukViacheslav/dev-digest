@@ -1,30 +1,25 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { describe, it, expect } from "vitest";
+import { screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { NextIntlClientProvider } from "next-intl";
+import type { ConnTestResult, SecretsStatus } from "@devdigest/shared";
+import { type ApiCall, mockApi } from "@/test/mockApi";
+import { renderWithProviders } from "@/test/utils";
 import messages from "../../../../../../../../messages/en/settings.json";
 import { SettingsApiKeys } from "./SettingsApiKeys";
 
 /** S11 (security hardening) — a verified key leaves the input; a failed one stays for fixing. */
 
-const mutateAsync = vi.fn();
-vi.mock("@/lib/hooks", () => ({
-  useTestConnection: () => ({ mutateAsync, isPending: false }),
-  useSecretsStatus: () => ({ data: { openai: true, anthropic: false, openrouter: false, github: false } }),
-}));
+const STATUS: SecretsStatus = { openai: true, anthropic: false, openrouter: false, github: false };
 
-function renderView() {
-  return render(
-    <NextIntlClientProvider locale="en" messages={{ settings: messages }}>
-      <SettingsApiKeys />
-    </NextIntlClientProvider>,
-  );
+/** Fake API: key status, and a connection test that answers `result`. */
+function mockKeysApi(result: ConnTestResult): ApiCall[] {
+  return mockApi({
+    "GET /settings/secrets-status": STATUS,
+    "POST /settings/test-connection": result,
+  });
 }
 
-afterEach(() => {
-  cleanup();
-  mutateAsync.mockReset();
-});
+const renderView = () => renderWithProviders(<SettingsApiKeys />);
 
 async function typeAndTest(value: string) {
   const input = screen.getAllByPlaceholderText(messages.apiKeys.placeholder)[0] as HTMLInputElement;
@@ -33,18 +28,29 @@ async function typeAndTest(value: string) {
   return input;
 }
 
+const requests = (calls: ApiCall[]) => calls.map((c) => `${c.method} ${c.path}`);
+
 describe("SettingsApiKeys", () => {
-  it("clears the input after the key is verified and saved", async () => {
-    mutateAsync.mockResolvedValue({ provider: "openai", ok: true, message: "OK — 3 models available" });
+  it("clears the input after the key is verified and saved, and refreshes the key status", async () => {
+    const calls = mockKeysApi({ provider: "openai", ok: true, message: "OK — 3 models available" });
     renderView();
+    await waitFor(() => expect(requests(calls)).toEqual(["GET /settings/secrets-status"]));
     const input = await typeAndTest("sk-new");
     await screen.findByText("OK — 3 models available");
-    expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ key: "sk-new" }));
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ provider: "openai", key: "sk-new" });
     await waitFor(() => expect(input.value).toBe(""));
+    // The "Configured / Not set" badges are fetched again.
+    await waitFor(() =>
+      expect(requests(calls)).toEqual([
+        "GET /settings/secrets-status",
+        "POST /settings/test-connection",
+        "GET /settings/secrets-status",
+      ]),
+    );
   });
 
   it("keeps the input when the check fails, so the typo can be fixed", async () => {
-    mutateAsync.mockResolvedValue({ provider: "openai", ok: false, message: "401 — key not saved" });
+    mockKeysApi({ provider: "openai", ok: false, message: "401 — key not saved" });
     renderView();
     const input = await typeAndTest("sk-typo");
     await screen.findByText("401 — key not saved");
@@ -54,8 +60,10 @@ describe("SettingsApiKeys", () => {
 
 describe("SettingsApiKeys — key field", () => {
   it("is labelled, keeps the key away from spellcheck and autofill, and the eye button reveals it", async () => {
+    mockKeysApi({ provider: "openai", ok: true, message: "OK" });
     const user = userEvent.setup();
     renderView();
+    expect(await screen.findByText(messages.apiKeys.configured)).toBeInTheDocument();
     const input = screen.getByLabelText(messages.apiKeys.openaiLabel) as HTMLInputElement;
     expect(input).toHaveAccessibleDescription(messages.apiKeys.openaiHint);
     // One eye button per key row; the first row is OpenAI's.
@@ -72,7 +80,7 @@ describe("SettingsApiKeys — key field", () => {
   });
 
   it("announces the test result and ties a failure to the field", async () => {
-    mutateAsync.mockResolvedValue({ provider: "openai", ok: false, message: "401 — key not saved" });
+    mockKeysApi({ provider: "openai", ok: false, message: "401 — key not saved" });
     const user = userEvent.setup();
     renderView();
     const input = screen.getByLabelText(messages.apiKeys.openaiLabel);

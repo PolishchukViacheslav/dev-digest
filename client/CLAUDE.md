@@ -2,11 +2,13 @@
 
 ## Commands (pnpm)
 - `pnpm dev` (:3000, needs the API on :3001) · `pnpm typecheck` · `pnpm build`
-- `pnpm test` — vitest + jsdom, fetch mocked (no API needed)
+- `pnpm test` — vitest + jsdom, no API needed: fake the network with `src/test/mockApi.ts` (an unanswered
+  request fails the test; `EventSource` is a fake from `src/test/fakeEventSource.ts`)
 
 ## Where things are
 - `src/app/**/page.tsx` thin pages; feature logic in colocated `_components/<Name>/`
-- `src/lib/hooks/*` all data access (TanStack Query) → `src/lib/api.ts`; SSE run stream in `lib/hooks/reviews.ts`
+- Data access: `src/lib/queries/<entity>Queries.ts` / `<entity>Mutations.ts` (keys, fetchers, cache rules) →
+  `src/lib/api.ts`; components call one-hook-per-file `src/lib/hooks/use<Verb><Thing>.ts` (SSE run stream: `useRunEvents.ts`)
 - `src/vendor/ui` = `@devdigest/ui` primitives · `messages/en/<namespace>.json` UI strings
 
 ## Conventions (non-default)
@@ -16,8 +18,9 @@
   `constants.ts`, `helpers.ts`, `styles.ts`, sub-components). No `index.ts` or barrels: import the file itself.
 - Styles = `CSSProperties` objects in `styles.ts` using CSS vars (`var(--border)`). Tailwind 4 is installed,
   but app code barely uses utility classes — follow the styles.ts pattern.
-- Components never fetch. New data code: `queryOptions`/`mutationOptions` factories in
+- Components never fetch. Data code: `queryOptions`/`mutationOptions` factories in
   `src/lib/queries/<entity>Queries.ts` + one thin hook per file in `src/lib/hooks/use<Verb><Thing>.ts`.
+  Keys only from the factories; ids in API paths go through `apiPath` (URL-encoded).
 - UI text only via `useTranslations` + `messages/en/*.json`.
 - Reuse `@devdigest/ui` primitives before writing new ones.
 

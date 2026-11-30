@@ -8,7 +8,7 @@ import type {
   ConventionSkillInput,
   Skill,
 } from "@devdigest/shared";
-import { api } from "../api";
+import { api, apiPath } from "../api";
 import { conventionQueries } from "./conventionQueries";
 import { skillQueries } from "./skillQueries";
 
@@ -16,8 +16,8 @@ export const conventionMutations = {
   /** One extraction run; the response is the fresh list (plus scan stats). */
   extract: (repoId: string) =>
     mutationOptions({
-      mutationKey: ["conventions", "extract", repoId],
-      mutationFn: () => api.post<ConventionList>(`/repos/${repoId}/conventions/extract`),
+      mutationKey: [...conventionQueries.all(), "extract", repoId] as const,
+      mutationFn: () => api.post<ConventionList>(apiPath`/repos/${repoId}/conventions/extract`),
       onSuccess: (list, _vars, _onMutateResult, { client }) => {
         client.setQueryData(conventionQueries.list(repoId).queryKey, list);
       },
@@ -26,7 +26,7 @@ export const conventionMutations = {
   update: (repoId: string) =>
     mutationOptions({
       mutationFn: ({ id, patch }: { id: string; patch: ConventionPatch }) =>
-        api.patch<ConventionCandidate>(`/conventions/${id}`, patch),
+        api.patch<ConventionCandidate>(apiPath`/conventions/${id}`, patch),
       onSuccess: (updated, _vars, _onMutateResult, { client }) => {
         client.setQueryData(conventionQueries.list(repoId).queryKey, (prev) =>
           prev
@@ -39,7 +39,7 @@ export const conventionMutations = {
   createSkill: (repoId: string) =>
     mutationOptions({
       mutationFn: (input: ConventionSkillInput) =>
-        api.post<Skill>(`/repos/${repoId}/conventions/skill`, input),
+        api.post<Skill>(apiPath`/repos/${repoId}/conventions/skill`, input),
       onSuccess: (skill, _vars, _onMutateResult, { client }) => {
         client.setQueryData(skillQueries.detail(skill.id).queryKey, skill);
         return client.invalidateQueries({ queryKey: skillQueries.lists() });

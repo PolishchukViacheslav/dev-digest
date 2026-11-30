@@ -8,7 +8,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Icon, IconBtn, Kbd, TextInput, FormField } from "@devdigest/ui";
-import { useAddRepo } from "@/lib/hooks";
+import { useAddRepo } from "@/lib/hooks/useAddRepo";
 import { ApiError } from "@/lib/api";
 
 export function AddRepoView() {
@@ -35,7 +35,7 @@ export function AddRepoView() {
     if (!repoUrl.trim() || addRepo.isPending) return;
     setError(null);
     try {
-      const repo = await addRepo.mutateAsync(repoUrl.trim());
+      const repo = await addRepo.mutateAsync({ url: repoUrl.trim() });
       router.push(`/repos/${repo.id}/pulls`);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not add repository");

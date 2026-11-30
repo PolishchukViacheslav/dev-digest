@@ -12,7 +12,9 @@ import { NotFoundState } from "@/components/NotFoundState/NotFoundState";
 import { AgentCard } from "../_components/AgentCard";
 import { AgentEditor } from "./_components/AgentEditor";
 import { TABS } from "./_components/AgentEditor/constants";
-import { useAgents, useAgent, useUpdateAgent } from "../../../lib/hooks/agents";
+import { useGetAgents } from "@/lib/hooks/useGetAgents";
+import { useGetAgent } from "@/lib/hooks/useGetAgent";
+import { useUpdateAgent } from "@/lib/hooks/useUpdateAgent";
 import { ApiError } from "../../../lib/api";
 
 const VALID_TABS = TABS.map((tb) => tb.key);
@@ -24,8 +26,8 @@ export default function AgentEditorPage() {
   const t = useTranslations("agents");
   const { id } = params;
 
-  const { data: agents } = useAgents();
-  const { data: agent, isLoading, isError, error, refetch } = useAgent(id);
+  const { data: agents } = useGetAgents();
+  const { data: agent, isLoading, isError, error, refetch } = useGetAgent(id);
   const update = useUpdateAgent();
 
   const requestedTab = search.get("tab") ?? "";
@@ -105,7 +107,7 @@ export default function AgentEditorPage() {
                 ag={a}
                 active={a.id === id}
                 href={`/agents/${a.id}?tab=${tab}`}
-                onToggle={(enabled) => update.mutate({ id: a.id, patch: { enabled } })}
+                onToggle={(enabled) => update.mutate({ agentId: a.id, patch: { enabled } })}
                 // Deleting the agent open in the editor leaves its (now 404) page.
                 onDeleted={a.id === id ? () => router.replace("/agents") : undefined}
               />
