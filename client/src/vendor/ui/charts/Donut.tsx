@@ -1,4 +1,3 @@
-
 import { PieChart, Pie, Cell } from "recharts";
 
 export interface DonutSegment {
@@ -34,14 +33,14 @@ export function Donut({
           isAnimationActive={false}
           stroke="none"
         >
-          {segments.map((s, i) => (
-            <Cell key={i} fill={s.color} />
+          {segments.map((s) => (
+            <Cell key={s.label} fill={s.color} />
           ))}
         </Pie>
       </PieChart>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {segments.map((s, i) => (
-          <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
+        {segments.map((s) => (
+          <div key={s.label} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
             <span style={{ width: 9, height: 9, borderRadius: 2, background: s.color }} />
             <span style={{ color: "var(--text-secondary)", flex: 1 }}>{s.label}</span>
             <span className="mono tnum" style={{ color: "var(--text-primary)", fontWeight: 600 }}>

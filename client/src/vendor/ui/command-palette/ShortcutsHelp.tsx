@@ -1,4 +1,3 @@
-
 import { Kbd } from "../primitives";
 import { SHORTCUTS } from "../nav";
 import { useDialog } from "../kit/useDialog";
@@ -9,9 +8,15 @@ export function ShortcutsHelp({ open, onClose }: { open: boolean; onClose: () =>
   if (!open) return null;
   const groups = Array.from(new Set(SHORTCUTS.map((s) => s.group)));
   return (
-    <div style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", zIndex: 60, padding: 28 }}>
+    <div
+      style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", zIndex: 60, padding: 28 }}
+    >
       {/* Mouse-only shortcut: keyboard users close with Escape. */}
-      <div aria-hidden="true" onClick={onClose} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.5)" }} />
+      <div
+        aria-hidden="true"
+        onClick={onClose}
+        style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.5)" }}
+      />
       <div
         ref={dialog.panelRef}
         role="dialog"
@@ -55,6 +60,7 @@ export function ShortcutsHelp({ open, onClose }: { open: boolean; onClose: () =>
                   <div key={s.label} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
                     <span style={{ flex: 1, color: "var(--text-secondary)" }}>{s.label}</span>
                     {s.keys.split(" ").map((k, i) => (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: a key's place in the sequence is its identity ("g g" repeats a key)
                       <Kbd key={i}>{k}</Kbd>
                     ))}
                   </div>

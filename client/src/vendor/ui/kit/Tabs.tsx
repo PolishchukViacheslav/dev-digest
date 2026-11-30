@@ -1,4 +1,3 @@
-
 import { Icon } from "../icons";
 import type { TabDef } from "./types";
 
@@ -33,7 +32,7 @@ export function Tabs({
               padding: "12px 16px",
               border: "none",
               background: "transparent",
-              borderBottom: "2px solid " + (on ? "var(--accent)" : "transparent"),
+              borderBottom: `2px solid ${on ? "var(--accent)" : "transparent"}`,
               marginBottom: -1,
               cursor: "pointer",
               fontSize: 14,

@@ -1,7 +1,0 @@
-schema_version: "1.1"
-name: places-comments-feature
-expected_outcome: |
-  The query is a queryOptions leaf in a per-entity factory under src/lib/queries with hierarchical keys,
-  the mutation is built with mutationOptions and invalidates through factory keys, each hook lives in its
-  own file named after it, the component under the PR route's _components only calls the hooks, no
-  index.ts or 'use client' query/hook modules are created, and names follow PascalCase/camelCase.

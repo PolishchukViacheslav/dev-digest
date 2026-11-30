@@ -6,7 +6,8 @@
     "close": "Close",
     "import": "Import",
     "export": "Export",
-    "run": "Run"
+    "run": "Run",
+    "dismiss": "Dismiss"
   },
   "states": {
     "loading": "Loading…",
@@ -34,6 +35,26 @@
     "back": "Go to DevDigest"
   },
   "home": {
-    "loadErrorTitle": "Couldn’t load your repositories"
+    "crumb": "DevDigest",
+    "title": "Welcome to DevDigest",
+    "subtitle": "Local-first AI PR review",
+    "loadErrorTitle": "Couldn’t load your repositories",
+    "emptyTitle": "No repositories yet",
+    "emptyBody": "Add a repository to start reviewing pull requests. Set your API keys once in Settings → API Keys.",
+    "emptyCta": "Add repository",
+    "redirecting": "Taking you to your repository…",
+    "open": "Open {name}"
+  },
+  "addRepo": {
+    "metaTitle": "Add repository",
+    "title": "Add a repository",
+    "lede": "Paste a GitHub repository URL — DevDigest clones it locally and imports open PRs. API keys aren’t needed here; set them once in <settings>Settings → API Keys</settings>.",
+    "urlLabel": "Repository URL",
+    "urlHint": "e.g. https://github.com/acme/payments-api",
+    "urlPlaceholder": "https://github.com/owner/repo",
+    "addFailed": "Could not add repository",
+    "cloning": "Cloning…",
+    "submit": "Add repository",
+    "footnote": "API keys live in Settings · <kbd>esc</kbd> to close"
   }
 }

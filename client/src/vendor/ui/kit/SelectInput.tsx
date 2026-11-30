@@ -3,8 +3,9 @@ import { Icon } from "../icons";
 import { useFieldProps } from "./fieldContext";
 
 /** REAL controlled <select>. Extra props (id, aria-label, …) go to the <select>; inside a FormField it
- *  gets the field's label and hint. */
-export function SelectInput({
+ *  gets the field's label and hint. Generic over the option values, so a select of a string union
+ *  (a provider, a strategy) hands back that union without a cast. */
+export function SelectInput<T extends string>({
   value,
   onChange,
   options,
@@ -13,9 +14,9 @@ export function SelectInput({
   "aria-describedby": describedBy,
   ...rest
 }: {
-  value: string;
-  onChange?: (v: string) => void;
-  options: (string | { value: string; label: string })[];
+  value: T;
+  onChange?: (v: T) => void;
+  options: readonly (T | { value: T; label: string })[];
   mono?: boolean;
 } & Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "value" | "onChange">) {
   const field = useFieldProps(id, describedBy);
@@ -38,7 +39,8 @@ export function SelectInput({
         {...rest}
         className={mono ? "mono" : undefined}
         value={value}
-        onChange={(e) => onChange?.(e.target.value)}
+        // The <select> only offers `options`, so its value is always one of them.
+        onChange={(e) => onChange?.(e.target.value as T)}
         style={{
           flex: 1,
           fontSize: 14,

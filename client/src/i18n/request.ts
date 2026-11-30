@@ -1,3 +1,5 @@
+// Reads message files from disk at request time: server only (a client import fails the build).
+import "server-only";
 import { getRequestConfig } from "next-intl/server";
 import type { AbstractIntlMessages } from "next-intl";
 import { readdirSync, readFileSync } from "node:fs";
@@ -13,7 +15,17 @@ import { join } from "node:path";
  */
 export const LOCALE = "en";
 
+/** Messages per locale, read once per process in production (the files don't change there). */
+const loaded = new Map<string, AbstractIntlMessages>();
+
+/**
+ * All `messages/<locale>/*.json` files as `{ [namespace]: messages }`. Dev reads the files on every
+ * request, so edits show up without a restart. The path is relative to the working directory, so
+ * the server must start in client/ (`output: "standalone"` would also need the files copied).
+ */
 export function loadMessages(locale: string): AbstractIntlMessages {
+  const cached = loaded.get(locale);
+  if (cached) return cached;
   const dir = join(process.cwd(), "messages", locale);
   const messages: Record<string, AbstractIntlMessages> = {};
   for (const file of readdirSync(dir)) {
@@ -21,6 +33,7 @@ export function loadMessages(locale: string): AbstractIntlMessages {
     const ns = file.replace(/\.json$/, "");
     messages[ns] = JSON.parse(readFileSync(join(dir, file), "utf8")) as AbstractIntlMessages;
   }
+  if (process.env.NODE_ENV === "production") loaded.set(locale, messages);
   return messages;
 }
 

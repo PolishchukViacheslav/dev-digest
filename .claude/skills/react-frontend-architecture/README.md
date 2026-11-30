@@ -4,7 +4,7 @@ Team-owned skill (ours, not vendored, so not in `skills-lock.json`). It decides 
 how it is split: placement, boundaries, file anatomy, naming and the data-layer shape for `client/src` and
 any React / Next.js App Router app.
 
-**Current version: 1.0.0** (see [Changelog](#changelog))
+**Current version: 1.1.0** (see [Changelog](#changelog))
 
 This file is for people who maintain the skill. **The agent never reads it.** Claude Code loads the
 `name` and `description` from `SKILL.md`, then the `SKILL.md` body when the skill triggers, then a
@@ -24,12 +24,12 @@ react-frontend-architecture/
 │   ├── data-layer.md             queries, mutations, hooks, API client, errors, state homes, prefetch
 │   ├── constants-types-config.md constants, enums, lookup tables, types, env/config, utils vs lib
 │   ├── nextjs-app-router.md      what goes in src/app, 'use client', server-only, Server Actions
-│   ├── enforcement.md            lint/CI for these rules (no linter yet, Biome planned)
-│   └── devdigest-client.md       the only repo-specific file: real paths, legacy list, open tasks
+│   ├── enforcement.md            lint/CI for these rules (Biome rules, ESLint equivalents)
+│   └── devdigest-client.md       the only repo-specific file: real paths, conventions, open tasks
 └── evals/                        `claude plugin eval` suite (schema 1.1)
-    ├── places-comments-feature/  writing: build a feature, grade placement and data layer (6 graders)
+    ├── places-notes-feature/     writing: build a feature, grade placement and data layer (6 graders)
     ├── reviews-structural-diff/  reviewing: planted problems in files/pr.diff (9 graders, needs --scaffold)
-    └── split-and-share-decision/ planning: split a component, place a shared helper (4 graders)
+    └── split-and-share-decision/ planning on a pre-migration snapshot from git (4 graders, needs --scaffold)
 ```
 
 Why it is not one big file:
@@ -60,7 +60,7 @@ checklist and the reviewer's findings all cite these IDs, so:
    - A rule, or anything the agent needs on every task → `SKILL.md`.
    - Detail needed only in some situations → the matching reference. A new reference also needs a row in the
      "Reference files" table in `SKILL.md` and a "Read when …" line at its top.
-   - DevDigest paths, the legacy list, open tasks → `references/devdigest-client.md`.
+   - DevDigest paths, client conventions, open tasks → `references/devdigest-client.md`.
 2. **Keep the cross-links in sync** inside `SKILL.md`: the `description` (trigger words, ≤1024 chars), the
    decision tree, the review checklist and the reference table.
 3. **Check who points here** when the skill's scope changes: `client/CLAUDE.md`,
@@ -93,7 +93,8 @@ claude plugin eval .claude/skills/react-frontend-architecture --case reviews-str
   --scaffold --allow-tools Bash Write Edit
 ```
 
-- `--scaffold` runs `place-files.sh`, which `reviews-structural-diff` needs to get its diff.
+- `--scaffold` runs each case's `place-files.sh`: `reviews-structural-diff` gets its diff, and
+  `split-and-share-decision` gets the PR routes as they were at commit `b0c9bf6`, before the client migration.
 - By default the runner also runs a no-skill baseline and reports the score delta. That delta is the number
   that shows the skill is worth keeping.
 - Results go to `evals/results/<timestamp>/`. They are local output; don't commit them.
@@ -114,6 +115,25 @@ and file names.
 **Fixed**
 - …
 -->
+
+### 1.1.0 — 2026-11-30
+
+The client now follows the skill, so the repo-specific notes describe the migrated code.
+
+**Changed**
+- CNS-1 and the data-layer notes: value imports from `@devdigest/shared` work (`next.config.mjs` maps the
+  package's `.js` specifiers to `.ts`); only types still use `import type`. Runtime validation with the shared
+  Zod schemas stays a separate task.
+- `references/enforcement.md` maps each mechanical rule to the Biome rule that enforces it in
+  `client/biome.json` (ESLint names kept as equivalents).
+- `references/devdigest-client.md`: paths for the `(app)` route group, thin server pages, `routes.ts`,
+  provider/context modules, typed messages and the test helpers.
+- Evals: `places-comments-feature` → `places-notes-feature`, because comment queries now exist in the
+  client; `split-and-share-decision` reads a snapshot of the PR routes from commit `b0c9bf6` via its
+  scaffold script, because the live code no longer has the problems it tests.
+
+**Removed**
+- The legacy-shapes table and the "type-only" convention: the shapes they described are gone.
 
 ### 1.0.0 — 2026-11-29
 

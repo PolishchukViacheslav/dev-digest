@@ -4,7 +4,7 @@
    a server prefetch can import this too. */
 import { queryOptions } from "@tanstack/react-query";
 import type { AgentSkillLink, Skill, SkillStats, SkillVersion } from "@devdigest/shared";
-import { api } from "../api";
+import { api, apiPath } from "../api";
 
 /** Stats aggregate findings over 30 days; they don't need refetching on every visit. */
 const STATS_STALE_MS = 60_000;
@@ -23,7 +23,7 @@ export const skillQueries = {
   detail: (skillId: string) =>
     queryOptions({
       queryKey: [...skillQueries.details(), skillId] as const,
-      queryFn: () => api.get<Skill>(`/skills/${skillId}`),
+      queryFn: () => api.get<Skill>(apiPath`/skills/${skillId}`),
     }),
 
   versionLists: () => [...skillQueries.all(), "versions"] as const,
@@ -31,14 +31,14 @@ export const skillQueries = {
   versions: (skillId: string) =>
     queryOptions({
       queryKey: [...skillQueries.versionLists(), skillId] as const,
-      queryFn: () => api.get<SkillVersion[]>(`/skills/${skillId}/versions`),
+      queryFn: () => api.get<SkillVersion[]>(apiPath`/skills/${skillId}/versions`),
     }),
 
   statsAll: () => [...skillQueries.all(), "stats"] as const,
   stats: (skillId: string) =>
     queryOptions({
       queryKey: [...skillQueries.statsAll(), skillId] as const,
-      queryFn: () => api.get<SkillStats>(`/skills/${skillId}/stats`),
+      queryFn: () => api.get<SkillStats>(apiPath`/skills/${skillId}/stats`),
       staleTime: STATS_STALE_MS,
     }),
 
@@ -47,6 +47,6 @@ export const skillQueries = {
   agentLinks: (agentId: string) =>
     queryOptions({
       queryKey: [...skillQueries.agentLinkLists(), agentId] as const,
-      queryFn: () => api.get<AgentSkillLink[]>(`/agents/${agentId}/skills`),
+      queryFn: () => api.get<AgentSkillLink[]>(apiPath`/agents/${agentId}/skills`),
     }),
 };

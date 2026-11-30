@@ -2,7 +2,9 @@
   "card": {
     "noDescription": "No description",
     "skillCount": "{count} skills",
-    "enabledLabel": "{name} enabled"
+    "enabledLabel": "{name} enabled",
+    "delete": "Delete agent",
+    "deleteConfirm": "Delete agent “{name}”? This cannot be undone."
   },
   "list": {
     "breadcrumbLab": "Skills Lab",

@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { PrIntentState } from "@devdigest/shared";
-import { api } from "../api";
+import { api, apiPath } from "../api";
 
 export const intentQueries = {
   all: () => ["intent"] as const,
@@ -8,6 +8,6 @@ export const intentQueries = {
   detail: (prId: string) =>
     queryOptions({
       queryKey: [...intentQueries.details(), prId] as const,
-      queryFn: () => api.get<PrIntentState>(`/pulls/${prId}/intent`),
+      queryFn: () => api.get<PrIntentState>(apiPath`/pulls/${prId}/intent`),
     }),
 };

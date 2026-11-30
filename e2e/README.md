@@ -29,6 +29,19 @@ A spec lives in `specs/NN-name.flow.json`:
   (they time out and exit non-zero if the condition never holds).
 - Optional `"assert": { "stdoutIncludes": "…" }` adds a substring check on the
   command's stdout.
+- `wait --text` matches the text anywhere on the page. When the same words also
+  appear in the sidebar, a breadcrumb or a sub-nav, assert on the element itself
+  with a role-scoped read: `find role heading text --name "API Keys" --exact`
+  (also `find label "Repository URL" text`). It prints the element's text and
+  exits non-zero when no element matches.
+- `find` looks once and does not wait, so give such a step `"retry": true`: the
+  runner re-runs it every 500 ms until it passes (exit 0 and the stdout check),
+  for up to `E2E_STEP_TIMEOUT`.
+
+  ```jsonc
+  { "cmd": ["find", "role", "heading", "text", "--name", "Pull Requests", "--exact"],
+    "retry": true, "assert": { "stdoutIncludes": "Pull Requests" } }
+  ```
 - Locators are deterministic only (`--url`, `--text`, `find role|text|label`).
   We never use the AI `chat` command, so runs are stable and key-free.
 
@@ -68,6 +81,11 @@ The isolated Postgres is ephemeral (no persistent volume), so it's empty every
 run and the seeded demo repo `acme/payments-api` is the only one — which is
 exactly what flows 02/04/05 need.
 
+The web server is `next dev` started in `client/`, so it writes `client/.next`
+like any `pnpm dev` already running from the same checkout. Stop that dev server
+for the run (and start it again afterwards), or the two corrupt each other's
+build output. CI runs `next build && next start` instead.
+
 ### Against your own running stack
 
 Only safe if your dev DB contains *only* the seeded repo (see precondition
@@ -93,10 +111,10 @@ a CI artifact by `.github/workflows/e2e-web.yml`).
 
 | Spec | Flow |
 |------|------|
-| `01-app-boot` | root → redirect to first repo's PR list → seeded PR #482 |
-| `02-repo-pulls-detail` | PR list → open PR #482 → review detail route |
-| `03-agents` | agents list renders the seeded reviewer agents |
-| `04-pr-findings` | PR #482 → Agent runs tab → seeded run verdict + findings; expand → FindingCard |
-| `05-pr-diff` | PR #482 → Files changed tab → seeded file renders in the diff viewer |
-| `06-onboarding` | `/onboarding` → add-repository form renders (no submit) |
-| `07-settings` | `/settings/api-keys` + `/settings/models` → section titles render |
+| `01-app-boot` | root → redirect to a repo's PR list → the page heading "Pull Requests" |
+| `02-repo-pulls-detail` | PR list → open PR #482 → its title is the detail page heading |
+| `03-agents` | agents list renders the seeded reviewer agents (the card name links to the editor) |
+| `04-pr-findings` | PR #482 → Agent runs tab → the run header button shows verdict + "2 findings"; the open run shows the FindingCard |
+| `05-pr-diff` | PR #482 → Files changed tab → the seeded file is a diff file header |
+| `06-onboarding` | `/onboarding` → "Add a repository" heading + a labelled Repository URL input (no submit) |
+| `07-settings` | `/settings/api-keys` + `/settings/models` → the section headings render |

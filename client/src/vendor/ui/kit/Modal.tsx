@@ -21,12 +21,19 @@ export function Modal({
 }) {
   const { panelRef, titleId, onKeyDown } = useDialog({ onClose });
   return (
-    <div style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", zIndex: 50, padding: 28 }}>
+    <div
+      style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", zIndex: 50, padding: 28 }}
+    >
       {/* Mouse-only shortcut: keyboard users close with Escape or the close button. */}
       <div
         aria-hidden="true"
         onClick={onClose}
-        style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.5)", animation: "ddfadein .15s ease" }}
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: "rgba(0,0,0,0.5)",
+          animation: "ddfadein .15s ease",
+        }}
       />
       <div
         ref={panelRef}
@@ -74,7 +81,13 @@ export function Modal({
           {children}
         </div>
         {footer && (
-          <div style={{ borderTop: "1px solid var(--border)", padding: "16px 24px", background: "var(--bg-surface)" }}>
+          <div
+            style={{
+              borderTop: "1px solid var(--border)",
+              padding: "16px 24px",
+              background: "var(--bg-surface)",
+            }}
+          >
             {footer}
           </div>
         )}

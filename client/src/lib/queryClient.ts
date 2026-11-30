@@ -12,6 +12,12 @@ declare module "@tanstack/react-query" {
   }
 }
 
+/** How long fetched data counts as fresh before a remount or refocus refetches it. */
+const DEFAULT_STALE_TIME_MS = 30_000;
+
+/** Retries for a failed query (network errors and 5xx only; see retryOnce). */
+const DEFAULT_QUERY_RETRIES = 1;
+
 function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
   return "Something went wrong";
@@ -20,7 +26,7 @@ function errorMessage(e: unknown): string {
 /** One retry for network errors and 5xx; none for 4xx, which won't change on a second try (a 404 stays a 404). */
 function retryOnce(failureCount: number, error: unknown): boolean {
   if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false;
-  return failureCount < 1;
+  return failureCount < DEFAULT_QUERY_RETRIES;
 }
 
 export function createQueryClient(queryDefaults: DefaultOptions["queries"] = {}): QueryClient {
@@ -28,7 +34,7 @@ export function createQueryClient(queryDefaults: DefaultOptions["queries"] = {})
     defaultOptions: {
       queries: {
         retry: retryOnce,
-        staleTime: 30_000,
+        staleTime: DEFAULT_STALE_TIME_MS,
         refetchOnWindowFocus: false,
         ...queryDefaults,
       },

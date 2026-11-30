@@ -31,7 +31,10 @@ function formatTokenCount(n: number): string {
  * Token in→out summary, e.g. `8.2K→1.3K`. Small counts stay exact (`420→35`)
  * instead of rounding to `0k`. Either side missing → `—`.
  */
-export function formatTokens(tokensIn: number | null | undefined, tokensOut: number | null | undefined): string {
+export function formatTokens(
+  tokensIn: number | null | undefined,
+  tokensOut: number | null | undefined,
+): string {
   if (tokensIn == null || tokensOut == null) return NO_VALUE;
   return `${formatTokenCount(tokensIn)}→${formatTokenCount(tokensOut)}`;
 }

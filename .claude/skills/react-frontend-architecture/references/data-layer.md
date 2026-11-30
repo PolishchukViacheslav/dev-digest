@@ -120,8 +120,8 @@ export const useDismissFinding = () => useMutation(reviewMutations.dismissFindin
 - Route errors by category above the transport: background failures to a global `QueryCache({ onError })`
   toast, fatal ones to an Error Boundary (`throwOnError`), local ones inline from the `error` field.
 - Runtime validation: not used yet. Response types come from `@devdigest/shared` via `import type`.
-  `api.get<T>` is a typed assertion, a known compromise until Zod parsing at the boundary lands (a separate
-  task: a value import from `@devdigest/shared` currently breaks `next dev`).
+  `api.get<T>` is a typed assertion, a known compromise until the factories' query functions parse responses
+  with the shared Zod schemas (a separate task; value imports from `@devdigest/shared` work).
 
 ## State homes
 
@@ -156,7 +156,7 @@ Server Components only prefetch; they don't also render the data the client quer
 
 - `useQuery({ queryKey: [...], queryFn })` written inside a component.
 - A hook with an `options` parameter forwarded to `useQuery`.
-- Several hooks and their keys mixed in one `<domain>.ts` file (legacy shape in this repo).
+- Several hooks and their keys mixed in one `<domain>.ts` file.
 - Inline key arrays for invalidation.
 - Server data mirrored into `useState` with a syncing `useEffect`.
 - A global client store holding server data.

@@ -2,7 +2,7 @@
    UI reactions (toast, navigation) go in the mutate() callbacks at the call site. */
 import { mutationOptions, type QueryClient } from "@tanstack/react-query";
 import type { AgentSkillLink, Skill, SkillImportPreview, SkillSource, SkillType } from "@devdigest/shared";
-import { api } from "../api";
+import { api, apiPath } from "../api";
 import { skillQueries } from "./skillQueries";
 
 /** Body of POST /skills. */
@@ -63,13 +63,13 @@ export const skillMutations = {
   update: () =>
     mutationOptions({
       mutationFn: ({ skillId, patch }: { skillId: string; patch: SkillPatch }) =>
-        api.put<Skill>(`/skills/${skillId}`, patch),
+        api.put<Skill>(apiPath`/skills/${skillId}`, patch),
       onSuccess: (skill, _vars, _onMutateResult, { client }) => syncSavedSkill(client, skill),
     }),
 
   delete: () =>
     mutationOptions({
-      mutationFn: ({ skillId }: { skillId: string }) => api.del<{ ok: boolean }>(`/skills/${skillId}`),
+      mutationFn: ({ skillId }: { skillId: string }) => api.del<{ ok: boolean }>(apiPath`/skills/${skillId}`),
       onSuccess: (_data, { skillId }, _onMutateResult, { client }) => {
         client.removeQueries({ queryKey: skillQueries.detail(skillId).queryKey });
         client.removeQueries({ queryKey: skillQueries.versions(skillId).queryKey });
@@ -86,7 +86,7 @@ export const skillMutations = {
   restore: () =>
     mutationOptions({
       mutationFn: ({ skillId, version }: { skillId: string; version: number }) =>
-        api.post<Skill>(`/skills/${skillId}/restore`, { version }),
+        api.post<Skill>(apiPath`/skills/${skillId}/restore`, { version }),
       onSuccess: (skill, _vars, _onMutateResult, { client }) => syncSavedSkill(client, skill),
     }),
 
@@ -111,7 +111,7 @@ export const skillMutations = {
       // Each POST replaces the whole set, so run them one at a time, in the order of the clicks.
       scope: { id: mutationKey.join(":") },
       mutationFn: ({ skillIds }: { skillIds: string[] }) =>
-        api.post<AgentSkillLink[]>(`/agents/${agentId}/skills`, { skill_ids: skillIds }),
+        api.post<AgentSkillLink[]>(apiPath`/agents/${agentId}/skills`, { skill_ids: skillIds }),
       // Optimistic: the list reorders at once, and the next change is built on this one.
       onMutate: async ({ skillIds }, { client }) => {
         await client.cancelQueries({ queryKey: linksKey });

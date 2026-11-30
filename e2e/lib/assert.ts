@@ -13,6 +13,12 @@ export interface Step {
   label?: string;
   /** Optional extra check on the command's stdout (beyond its exit code). */
   assert?: { stdoutIncludes?: string };
+  /**
+   * Re-run the command until it passes (exit 0 and the stdout check), for up to the step timeout.
+   * For `find … text` checks: unlike `wait`, `find` looks once and fails at once when the element
+   * isn't rendered yet.
+   */
+  retry?: boolean;
 }
 
 export interface Flow {

@@ -25,34 +25,38 @@
       "preset": "recommended",
       "style": {
         "useImportType": "error",
-        "noNonNullAssertion": "warn",
+        "noNonNullAssertion": "error",
         "useFilenamingConvention": {
-          "level": "warn",
-          "options": { "filenameCases": ["PascalCase", "camelCase"], "requireAscii": true }
+          "level": "error",
+          "options": {
+            "filenameCases": ["PascalCase", "camelCase"],
+            "requireAscii": true,
+            "strictCase": false
+          }
         },
-        "useComponentExportOnlyModules": "warn",
-        "noProcessEnv": "warn"
+        "useComponentExportOnlyModules": "error",
+        "noProcessEnv": "error"
       },
       "performance": {
-        "noBarrelFile": "warn",
-        "noReExportAll": "warn"
+        "noBarrelFile": "error",
+        "noReExportAll": "error"
       },
       "suspicious": {
         "noImportCycles": "error",
-        "noArrayIndexKey": "warn"
+        "noArrayIndexKey": "error"
       },
       "correctness": {
-        "useExhaustiveDependencies": "warn",
+        "useExhaustiveDependencies": "error",
         "noNestedComponentDefinitions": "error"
       },
       "a11y": {
-        "noStaticElementInteractions": "warn",
-        "useKeyWithClickEvents": "warn",
-        "useButtonType": "warn",
-        "useSemanticElements": "warn",
-        "noLabelWithoutControl": "warn",
-        "useFocusableInteractive": "warn",
-        "noSvgWithoutTitle": "warn"
+        "noStaticElementInteractions": "error",
+        "useKeyWithClickEvents": "error",
+        "useButtonType": "error",
+        "useSemanticElements": "error",
+        "noLabelWithoutControl": "error",
+        "useFocusableInteractive": "error",
+        "noSvgWithoutTitle": "error"
       }
     }
   },
@@ -78,11 +82,40 @@
       }
     },
     {
-      "includes": ["src/app/**/not-found.tsx", "src/app/**/global-error.tsx", "src/app/**/*.test.tsx", "src/**/*.test.ts"],
+      "includes": [
+        "src/app/**/not-found.tsx",
+        "src/app/**/global-error.tsx",
+        "src/app/**/*.test.tsx",
+        "src/**/*.test.ts",
+        "next-env.d.ts"
+      ],
       "linter": { "rules": { "style": { "useFilenamingConvention": "off" } } }
     },
     {
-      "includes": ["src/app/**/page.tsx", "src/app/**/layout.tsx", "src/app/**/loading.tsx", "src/app/**/error.tsx", "src/app/**/not-found.tsx", "src/app/**/global-error.tsx", "*.config.*", "*.mjs", "*.mts"],
+      "includes": ["src/**/*.test.tsx"],
+      "linter": { "rules": { "style": { "useComponentExportOnlyModules": "off" } } }
+    },
+    {
+      "includes": ["src/vendor/ui/**"],
+      "linter": {
+        "rules": {
+          "performance": { "noBarrelFile": "off", "noReExportAll": "off" },
+          "style": { "useComponentExportOnlyModules": "off" }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/app/**/page.tsx",
+        "src/app/**/layout.tsx",
+        "src/app/**/loading.tsx",
+        "src/app/**/error.tsx",
+        "src/app/**/not-found.tsx",
+        "src/app/**/global-error.tsx",
+        "*.config.*",
+        "*.mjs",
+        "*.mts"
+      ],
       "linter": { "rules": { "style": { "useComponentExportOnlyModules": "off" } } }
     },
     {

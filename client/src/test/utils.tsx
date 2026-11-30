@@ -6,7 +6,7 @@ import { render, type RenderOptions } from "@testing-library/react";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type AbstractIntlMessages, NextIntlClientProvider } from "next-intl";
 import { createQueryClient } from "@/lib/queryClient";
-import { ToastProvider } from "@/lib/toast";
+import { ToastProvider } from "@/lib/ToastProvider/ToastProvider";
 
 declare global {
   interface ImportMeta {
@@ -31,6 +31,10 @@ function loadMessages(): AbstractIntlMessages {
 
 export const testMessages = loadMessages();
 
+/** The app gets its time zone from the server's next-intl config; tests pin one, so formatted dates
+ *  don't depend on the machine (and next-intl doesn't warn about a missing time zone). */
+export const TEST_TIME_ZONE = "UTC";
+
 /** The app's QueryClient (same error toasts) without retries, so failures surface at once. */
 export function createTestQueryClient(): QueryClient {
   return createQueryClient({ retry: false, gcTime: Number.POSITIVE_INFINITY });
@@ -45,7 +49,7 @@ export function renderWithProviders(
     ...render(ui, {
       wrapper: ({ children }) => (
         <QueryClientProvider client={queryClient}>
-          <NextIntlClientProvider locale="en" messages={testMessages}>
+          <NextIntlClientProvider locale="en" timeZone={TEST_TIME_ZONE} messages={testMessages}>
             <ToastProvider>{children}</ToastProvider>
           </NextIntlClientProvider>
         </QueryClientProvider>

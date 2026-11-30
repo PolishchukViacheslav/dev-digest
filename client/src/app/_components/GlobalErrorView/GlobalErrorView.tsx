@@ -3,7 +3,7 @@
    it uses plain elements instead of @devdigest/ui. */
 "use client";
 
-import common from "../../../../messages/en/common.json";
+import common from "@messages/en/common.json";
 import { s } from "./styles";
 
 export function GlobalErrorView({ onRetry }: { onRetry: () => void }) {

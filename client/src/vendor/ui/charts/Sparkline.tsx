@@ -1,5 +1,3 @@
-
-
 export function Sparkline({
   data,
   color = "var(--accent)",
@@ -15,13 +13,16 @@ export function Sparkline({
   const min = Math.min(...data);
   const max = Math.max(...data);
   const span = max - min || 1;
-  const pts = data.map((v, i) => [(i / (data.length - 1)) * w, h - ((v - min) / span) * (h - 4) - 2]);
-  const d = pts.map((p, i) => (i ? "L" : "M") + p[0]!.toFixed(1) + "," + p[1]!.toFixed(1)).join(" ");
-  const last = pts[pts.length - 1]!;
+  const pts = data.map((v, i): [number, number] => [
+    (i / (data.length - 1)) * w,
+    h - ((v - min) / span) * (h - 4) - 2,
+  ]);
+  const d = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const [lastX, lastY] = pts[pts.length - 1] ?? [0, 0];
   return (
     <svg aria-hidden="true" width={w} height={h} style={{ display: "block", overflow: "visible" }}>
       <path d={d} fill="none" stroke={color} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={last[0]} cy={last[1]} r={2} fill={color} />
+      <circle cx={lastX} cy={lastY} r={2} fill={color} />
     </svg>
   );
 }

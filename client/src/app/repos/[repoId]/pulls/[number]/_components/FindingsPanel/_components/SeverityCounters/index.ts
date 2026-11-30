@@ -1,1 +1,0 @@
-export { SeverityCounters } from "./SeverityCounters";

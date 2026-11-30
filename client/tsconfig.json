@@ -30,6 +30,9 @@
       "@/*": [
         "./src/*"
       ],
+      "@messages/*": [
+        "./messages/*"
+      ],
       "@devdigest/shared": [
         "./src/vendor/shared/index.ts"
       ],

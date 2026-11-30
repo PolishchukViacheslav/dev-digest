@@ -53,6 +53,9 @@ describe("AddRepoView", () => {
 describe("AddRepoView — links", () => {
   it("links to the API Keys settings with a real link", () => {
     renderWithProviders(<AddRepoView />);
-    expect(screen.getByRole("link", { name: "Settings → API Keys" })).toHaveAttribute("href", "/settings/api-keys");
+    expect(screen.getByRole("link", { name: "Settings → API Keys" })).toHaveAttribute(
+      "href",
+      "/settings/api-keys",
+    );
   });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { Markdown, safeUrlTransform } from "./Markdown";
+import { Markdown, hiddenLinkHost, safeUrlTransform } from "./Markdown";
 
 /** S4 (security hardening) — untrusted markdown must not fetch anything. */
 describe("Markdown", () => {
@@ -19,6 +19,27 @@ describe("Markdown", () => {
     expect(link.getAttribute("href")).toBe("https://example.com/docs");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer nofollow");
+  });
+
+  it("names the real host after a link whose text hides it (SEC-03)", () => {
+    render(<Markdown>{"see [https://github.com/a/b](https://evil.tld/x?d=SECRET)"}</Markdown>);
+    const link = screen.getByRole("link", { name: "https://github.com/a/b" });
+    expect(link.getAttribute("href")).toBe("https://evil.tld/x?d=SECRET");
+    expect(link.getAttribute("title")).toBe("https://evil.tld/x?d=SECRET");
+    expect(screen.getByTestId("md-link-host")).toHaveTextContent("evil.tld");
+  });
+
+  it("keeps a named link to GitHub as it is, with its host after it", () => {
+    render(<Markdown>{"[docs](https://github.com/a/b)"}</Markdown>);
+    const link = screen.getByRole("link", { name: "docs" });
+    expect(link.getAttribute("href")).toBe("https://github.com/a/b");
+    expect(screen.getByTestId("md-link-host")).toHaveTextContent("github.com");
+  });
+
+  it("adds nothing to a bare URL or an in-app link", () => {
+    render(<Markdown>{"https://example.com/x and [home](/repos)"}</Markdown>);
+    expect(screen.getByRole("link", { name: "https://example.com/x" })).toBeInTheDocument();
+    expect(screen.queryByTestId("md-link-host")).toBeNull();
   });
 
   it("drops dangerous link schemes", () => {
@@ -43,5 +64,20 @@ describe("safeUrlTransform", () => {
     ["file:///etc/passwd", ""],
   ])("%s → %s", (input, expected) => {
     expect(safeUrlTransform(input)).toBe(expected);
+  });
+});
+
+describe("hiddenLinkHost", () => {
+  it.each([
+    ["https://evil.tld/x", "GitHub Security Advisory", "evil.tld"],
+    ["https://evil.tld/x", "https://github.com/a/b", "evil.tld"],
+    ["https://example.com/x", "https://example.com/x", null],
+    ["https://example.com", "https://example.com/", null],
+    ["/repos/1/pulls", "home", null],
+    ["#top", "top", null],
+    ["mailto:a@b.c", "mail us", null],
+    [undefined, "nothing", null],
+  ])("%s shown as %s → %s", (href, text, expected) => {
+    expect(hiddenLinkHost(href, text)).toBe(expected);
   });
 });

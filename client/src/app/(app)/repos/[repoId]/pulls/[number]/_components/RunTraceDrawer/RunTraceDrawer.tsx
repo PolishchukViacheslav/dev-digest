@@ -1,0 +1,133 @@
+/* RunTraceDrawer — A5 Run Trace + Live Log drawer (720px). Ported from
+   screen_trace.jsx. Tabs: Trace (Configuration / Stats / Prompt assembly /
+   Tool calls / Raw output) and Live log (SSE via useRunEvents → LiveLogStream,
+   which has client-side Filter-input search). */
+"use client";
+
+import React from "react";
+import { useTranslations } from "next-intl";
+import { Button, Drawer, LiveLogStream, Tabs, type LogLine } from "@devdigest/ui";
+import type { FindingRecord, RunTrace } from "@devdigest/shared";
+import { useGetRunTrace } from "@/lib/hooks/useGetRunTrace";
+import { useRunEvents } from "@/lib/hooks/useRunEvents";
+import { eventsToLog } from "../../helpers";
+import { COPY_FEEDBACK_MS, DRAWER_WIDTH, LOG_HEIGHT, TABS, type TraceTab } from "./constants";
+import { toTraceTab, traceLog } from "./helpers";
+import { s } from "./styles";
+import { TraceBody } from "./_components/TraceBody";
+import { useCopyToClipboard } from "./useCopyToClipboard";
+
+interface RunTraceDrawerProps {
+  runId: string;
+  /** Title context (agent name / PR number). */
+  agentName?: string | null;
+  prNumber?: number | null;
+  /** Persisted findings of this run (shown in the Findings section). */
+  findings?: FindingRecord[];
+  /** When true, the drawer defaults to the live log and streams SSE. */
+  running?: boolean;
+  onClose: () => void;
+}
+
+/**
+ * Run Trace + Live Log drawer. While `running`, the Live-log tab streams events
+ * over SSE (useRunEvents). The Trace tab loads the persisted single-document
+ * RunTrace (useRunTrace) once the run completes (or for historical runs).
+ */
+export function RunTraceDrawer({
+  runId,
+  agentName,
+  prNumber,
+  findings = [],
+  running = false,
+  onClose,
+}: RunTraceDrawerProps) {
+  const t = useTranslations("runs");
+  const [tab, setTab] = React.useState<TraceTab>(running ? "log" : "trace");
+  const { events, running: liveRunning } = useRunEvents(running ? [runId] : []);
+  // Load the persisted trace once we're not (or no longer) running.
+  const stillRunning = running && liveRunning;
+  const { data: trace, isLoading, refetch: refetchTrace } = useGetRunTrace(stillRunning ? null : runId);
+
+  // The server saves the trace when the run completes. If it was requested earlier (the
+  // live stream dropped for a moment) the 404 is cached, so fetch it again once the
+  // server reports the run finished.
+  const wasRunning = React.useRef(running);
+  React.useEffect(() => {
+    if (wasRunning.current && !running) void refetchTrace();
+    wasRunning.current = running;
+  }, [running, refetchTrace]);
+
+  // Copy the model's raw output to the clipboard (footer button), with a brief
+  // visual confirmation. Disabled until the trace (and its raw output) loads.
+  const { copied: rawCopied, copy } = useCopyToClipboard(COPY_FEEDBACK_MS);
+  const copyRaw = () => {
+    if (trace?.raw_output) void copy(trace.raw_output);
+  };
+
+  const log: LogLine[] = eventsToLog(events);
+  // When historical, fall back to the trace's persisted log for the Live-log tab.
+  const persistedLog: LogLine[] = traceLog(trace);
+  const shownLog = running ? log : persistedLog;
+
+  const prCtx = prNumber != null ? `${t("drawer.pr", { number: prNumber })} · ` : "";
+  const subtitle = `${prCtx}${stillRunning ? t("drawer.running") : t("drawer.completed")}`;
+
+  return (
+    <Drawer
+      width={DRAWER_WIDTH}
+      title={t("drawer.title", { agent: agentName ?? trace?.config.agent ?? t("drawer.run") })}
+      subtitle={subtitle}
+      onClose={onClose}
+      footer={
+        <div style={s.footer}>
+          <Button
+            kind="secondary"
+            size="sm"
+            icon={rawCopied ? "Check" : "Copy"}
+            onClick={copyRaw}
+            disabled={!trace?.raw_output}
+          >
+            {rawCopied ? t("drawer.copied") : t("drawer.copyRawOutput")}
+          </Button>
+        </div>
+      }
+    >
+      <Tabs
+        tabs={TABS.map((key) => ({ key, label: t(`drawer.tabs.${key}`) }))}
+        value={tab}
+        onChange={(key) => setTab(toTraceTab(key))}
+        pad="0"
+      />
+      <div style={s.tabBody}>
+        {tab === "trace" ? (
+          <TracePane trace={trace} loading={isLoading} stillRunning={stillRunning} findings={findings} />
+        ) : (
+          <LiveLogStream log={shownLog} running={stillRunning} height={LOG_HEIGHT} />
+        )}
+      </div>
+    </Drawer>
+  );
+}
+
+/** The Trace tab: the saved trace, or why there is none yet. */
+function TracePane({
+  trace,
+  loading,
+  stillRunning,
+  findings,
+}: {
+  trace: RunTrace | undefined;
+  loading: boolean;
+  stillRunning: boolean;
+  findings: FindingRecord[];
+}) {
+  const t = useTranslations("runs");
+  if (trace) return <TraceBody trace={trace} findings={findings} />;
+  if (loading) {
+    return (
+      <div style={s.emptyNote}>{stillRunning ? t("drawer.tracePending") : t("drawer.loadingTrace")}</div>
+    );
+  }
+  return <div style={s.emptyNote}>{t("drawer.noTrace")}</div>;
+}

@@ -14,7 +14,12 @@ export const s = {
     color: "var(--text-primary)",
   } satisfies CSSProperties,
   title: { fontSize: 18, fontWeight: 700 } satisfies CSSProperties,
-  body: { fontSize: 14, color: "var(--text-secondary)", maxWidth: 420, lineHeight: 1.5 } satisfies CSSProperties,
+  body: {
+    fontSize: 14,
+    color: "var(--text-secondary)",
+    maxWidth: 420,
+    lineHeight: 1.5,
+  } satisfies CSSProperties,
   retry: {
     marginTop: 8,
     padding: "7px 13px",

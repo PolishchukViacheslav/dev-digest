@@ -37,7 +37,7 @@ export function Checkbox({
           width: 16,
           height: 16,
           borderRadius: 4,
-          border: "1.5px solid " + (checked ? "var(--accent)" : "var(--border-strong)"),
+          border: `1.5px solid ${checked ? "var(--accent)" : "var(--border-strong)"}`,
           background: checked ? "var(--accent)" : "transparent",
           display: "grid",
           placeItems: "center",

@@ -26,7 +26,11 @@ export function FormField({
   return (
     <div style={{ marginBottom: 20 }}>
       <div style={{ display: "flex", alignItems: "center", marginBottom: 8 }}>
-        <label id={labelId} htmlFor={id} style={{ fontSize: 13, fontWeight: 600, color: "var(--text-secondary)" }}>
+        <label
+          id={labelId}
+          htmlFor={id}
+          style={{ fontSize: 13, fontWeight: 600, color: "var(--text-secondary)" }}
+        >
           {label}
           {required && (
             <span aria-hidden="true" style={{ color: "var(--crit)", marginLeft: 4 }}>

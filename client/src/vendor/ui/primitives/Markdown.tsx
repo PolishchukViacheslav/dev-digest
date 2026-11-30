@@ -1,5 +1,5 @@
-
-import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
+import type React from "react";
+import ReactMarkdown, { defaultUrlTransform, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 const SAFE_PROTOCOLS = /^(https?:|mailto:)/i;
@@ -16,6 +16,60 @@ export function safeUrlTransform(url: string): string {
   return !hasScheme || SAFE_PROTOCOLS.test(cleaned) ? cleaned : "";
 }
 
+type HastNode = NonNullable<ExtraProps["node"]>["children"][number];
+
+/** The plain text of a rendered element (a link's visible text). */
+function textOf(node: HastNode | NonNullable<ExtraProps["node"]>): string {
+  if (node.type === "text") return node.value;
+  return "children" in node ? node.children.map(textOf).join("") : "";
+}
+
+/**
+ * SEC-03 — the host an absolute http(s) link really goes to, when its visible text doesn't already
+ * show the address; null for relative/anchor/mailto links and autolinks. LLM-written text can dress
+ * `https://evil.tld/?d=…` up as "GitHub Security Advisory" or as a github.com URL.
+ */
+export function hiddenLinkHost(href: string | undefined, text: string): string | null {
+  if (!href) return null;
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return null; // relative or anchor: stays in the app
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  const shown = text.trim();
+  return shown === href || shown === url.href ? null : url.hostname;
+}
+
+/** A markdown link: opens in a new tab, shows its full address on hover, and names the host it goes
+ *  to after the text when the text could hide it. */
+function MarkdownLink({ href, node, children }: React.ComponentProps<"a"> & ExtraProps) {
+  const host = hiddenLinkHost(href, node ? textOf(node) : "");
+  return (
+    <>
+      <a
+        href={href || undefined}
+        title={href || undefined}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        style={{ color: "var(--accent-text)", textDecoration: "underline" }}
+      >
+        {children}
+      </a>
+      {host && (
+        <span
+          className="mono"
+          data-testid="md-link-host"
+          style={{ marginLeft: 4, fontSize: "0.85em", color: "var(--text-muted)" }}
+        >
+          ↗ {host}
+        </span>
+      )}
+    </>
+  );
+}
+
 /**
  * Markdown renderer (replaces prototype mdLite). Inline + GFM.
  *
@@ -24,7 +78,8 @@ export function safeUrlTransform(url: string): string {
  * (security hardening): an `<img>` would make the browser fetch an
  * attacker-chosen URL the moment the text is shown, and a URL can carry
  * whatever context the model was tricked into writing into it. Images are
- * therefore rendered as inert text with their URL visible, never loaded.
+ * therefore rendered as inert text with their URL visible, never loaded. Links stay
+ * clickable but can't hide where they go (MarkdownLink).
  */
 export function Markdown({ children }: { children?: string | null }) {
   if (!children) return null;
@@ -35,7 +90,11 @@ export function Markdown({ children }: { children?: string | null }) {
         urlTransform={safeUrlTransform}
         components={{
           img: ({ alt, src }) => (
-            <span className="mono" data-testid="md-image-placeholder" style={{ color: "var(--text-secondary)" }}>
+            <span
+              className="mono"
+              data-testid="md-image-placeholder"
+              style={{ color: "var(--text-secondary)" }}
+            >
               [image{alt ? `: ${alt}` : ""}]{typeof src === "string" && src ? ` (${src})` : ""}
             </span>
           ),
@@ -57,16 +116,7 @@ export function Markdown({ children }: { children?: string | null }) {
               {children}
             </code>
           ),
-          a: ({ children, href }) => (
-            <a
-              href={href || undefined}
-              target="_blank"
-              rel="noopener noreferrer nofollow"
-              style={{ color: "var(--accent-text)", textDecoration: "underline" }}
-            >
-              {children}
-            </a>
-          ),
+          a: MarkdownLink,
         }}
       >
         {children}

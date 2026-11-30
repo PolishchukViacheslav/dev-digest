@@ -1,20 +1,18 @@
-
 import { Icon } from "../icons";
 import { Dropdown, type DropdownItemDef } from "../kit";
 import type { ShellContext } from "./types";
 
 export function RepoSwitcher({ ctx }: { ctx: ShellContext }) {
   const active = ctx.activeRepo;
+  const onRemoveRepo = ctx.onRemoveRepo;
   const items: DropdownItemDef[] = [
     ...(ctx.repos ?? []).map((r) => ({
       label: r.full_name,
       icon: "GitBranch" as const,
       onClick: () => ctx.onSelectRepo?.(r.id),
-      ...(ctx.onRemoveRepo
-        ? { onRemove: () => ctx.onRemoveRepo!(r.id), removeLabel: `Remove ${r.full_name}` }
-        : {}),
+      ...(onRemoveRepo ? { onRemove: () => onRemoveRepo(r.id), removeLabel: `Remove ${r.full_name}` } : {}),
     })),
-    ...(ctx.repos && ctx.repos.length ? [{ divider: true }] : []),
+    ...(ctx.repos?.length ? [{ divider: true }] : []),
     { label: "Add repository…", icon: "Plus", muted: true, onClick: () => ctx.onAddRepo?.() },
   ];
   return (
@@ -70,7 +68,9 @@ export function RepoSwitcher({ ctx }: { ctx: ShellContext }) {
               {active?.full_name ?? "No repo selected"}
             </span>
             <span style={{ display: "block", fontSize: 12, color: "var(--text-muted)" }}>
-              {active ? `${active.default_branch ?? "main"} · ${active.syncedLabel ?? "not synced"}` : "Add a repo to begin"}
+              {active
+                ? `${active.default_branch ?? "main"} · ${active.syncedLabel ?? "not synced"}`
+                : "Add a repo to begin"}
             </span>
           </span>
           <Icon.ChevronsUpDown aria-hidden="true" size={14} style={{ color: "var(--text-muted)" }} />

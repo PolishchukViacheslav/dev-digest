@@ -12,18 +12,19 @@ dashboard screens.)
   (`@devdigest/ui`) and shared Zod contracts under `src/vendor/shared`
   (`@devdigest/shared`).
 - **API base:** `NEXT_PUBLIC_API_BASE` (default `http://localhost:3001`), used by
-  `src/lib/api.ts`. Every data hook lives in `src/lib/hooks/*`.
+  `src/lib/api.ts`. Queries and mutations are factories in `src/lib/queries/*`;
+  components call one thin hook per file from `src/lib/hooks/*`.
 - **Run:** `pnpm dev` (`:3000`). **Test:** `pnpm test` (vitest + jsdom, fetch
   mocked — no API needed). **Typecheck:** `pnpm typecheck`.
 
 ## UI route map
 
 Routes (`src/app/**/page.tsx`) and the API surface each leans on (via
-`src/lib/hooks/*` → `src/lib/api.ts`):
+`src/lib/hooks/*` → `src/lib/queries/*` → `src/lib/api.ts`):
 
 ```mermaid
 flowchart TD
-  ROOT["/"] -->|"useRepos → GET /repos"| PULLS["/repos/:repoId/pulls<br/>PR list"]
+  ROOT["/"] -->|"useGetRepos → GET /repos"| PULLS["/repos/:repoId/pulls<br/>PR list"]
   ONB["/onboarding<br/>add repo"] -->|"POST /repos"| API[("Fastify API")]
   PULLS --> PR["/pulls/:number<br/>review detail<br/>(overview · diff · findings)"]
 
@@ -36,14 +37,15 @@ flowchart TD
   SETTINGS -->|"/settings · /providers"| API
 ```
 
-Cross-cutting chrome lives in `src/components/app-shell` (nav, breadcrumbs,
+Cross-cutting chrome lives in `src/components/AppShell` (nav, breadcrumbs,
 `g`-then-key shortcuts). Pages are thin; feature logic sits in colocated
 `_components/<Name>/` folders, each with its own `*.test.tsx`.
 
 ## Testing
 
 Component/interaction tests (`*.test.tsx`) run under vitest + jsdom with `fetch`
-mocked, so they need neither the API nor a browser. The real browser journeys
+faked at the network edge (`src/test/mockApi.ts`), so they need neither the API
+nor a browser. The real browser journeys
 (client + API + seeded DB) are covered by the deterministic agent-browser suite
 in [`../e2e`](../e2e/README.md) and the `e2e-web.yml` workflow. See
 [`../TESTING.md`](../TESTING.md).
