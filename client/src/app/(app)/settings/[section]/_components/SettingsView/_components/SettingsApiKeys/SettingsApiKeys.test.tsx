@@ -22,9 +22,10 @@ function mockKeysApi(result: ConnTestResult): ApiCall[] {
 const renderView = () => renderWithProviders(<SettingsApiKeys />);
 
 async function typeAndTest(value: string) {
-  const input = screen.getAllByPlaceholderText(messages.apiKeys.placeholder)[0] as HTMLInputElement;
+  const input = screen.getByLabelText(messages.apiKeys.openaiLabel) as HTMLInputElement;
   fireEvent.change(input, { target: { value } });
-  fireEvent.click(screen.getAllByRole("button", { name: messages.apiKeys.testConnection })[0]!);
+  // One "Test connection" button per key row; the first row is OpenAI's.
+  fireEvent.click(screen.getAllByRole("button", { name: messages.apiKeys.testConnection })[0] as HTMLElement);
   return input;
 }
 

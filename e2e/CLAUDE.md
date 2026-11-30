@@ -8,7 +8,9 @@
 ## How it works
 - A flow = `specs/NN-name.flow.json`, a list of agent-browser commands run in order by `run.ts`.
   Here `specs/` IS the executable spec — there is no separate specs folder.
-- `wait --text` / `wait --url` are the assertions (non-zero exit fails the step).
+- `wait --text` / `wait --url` are the assertions (non-zero exit fails the step). `wait --text` matches
+  anywhere (sidebar, breadcrumb): for a page heading or a labelled field, read the element with
+  `find role heading text --name "…" --exact` / `find label "…" text`, plus `"retry": true` (`find` doesn't wait).
 
 ## Rules
 - Deterministic locators only (`--url`, `--text`, `find role|text|label`). Never `chat`, never anything that calls an LLM.

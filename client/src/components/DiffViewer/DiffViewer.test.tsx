@@ -73,6 +73,71 @@ describe("DiffViewer — keyboard", () => {
   });
 });
 
+describe("DiffViewer — add-comment buttons are one Tab stop per file (roving focus)", () => {
+  // Line 10 (context), old 11 (removed), new 11 and 12 (added), line 12/13 (context).
+  const patch = "@@ -10,3 +10,4 @@\n ten\n-old eleven\n+new eleven\n+new twelve\n thirteen";
+  const files: PrFile[] = [
+    { path: "src/a.ts", additions: 2, deletions: 1, patch },
+    { path: "src/b.ts", additions: 1, deletions: 0, patch: "@@ -1,1 +1,2 @@\n b one\n+b two" },
+  ];
+  const addButtons = () => screen.getAllByRole("button", { name: "Add a comment on this line" });
+
+  it("Tab enters a file's buttons once, arrows move between them, and Tab comes back to the last one", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn(async () => ({}));
+    const commenting: DiffCommentApi = { comments: [], canComment: true, showComments: true, posting: false, onSubmit };
+    renderWithProviders(<DiffViewer files={files} commenting={commenting} />);
+    const [ten, oldEleven, newEleven, newTwelve, thirteen, bOne] = addButtons();
+
+    await user.tab(); // src/a.ts header
+    await user.tab();
+    expect(ten).toHaveFocus();
+    await user.tab(); // past the other lines of src/a.ts
+    expect(screen.getByRole("button", { name: /src\/b\.ts/ })).toHaveFocus();
+    await user.tab();
+    expect(bOne).toHaveFocus();
+
+    await user.tab({ shift: true });
+    await user.tab({ shift: true });
+    expect(ten).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(oldEleven).toHaveFocus();
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    expect(newTwelve).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(thirteen).toHaveFocus();
+    await user.keyboard("{ArrowDown}"); // stays in this file
+    expect(thirteen).toHaveFocus();
+    await user.keyboard("{Home}{ArrowDown}{ArrowDown}");
+    expect(newEleven).toHaveFocus();
+
+    // Leaving and coming back lands on the last button used, not the first.
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: /src\/a\.ts/ })).toHaveFocus();
+    await user.tab();
+    expect(newEleven).toHaveFocus();
+    expect(addButtons().filter((b) => b.tabIndex === 0)).toEqual([newEleven, bOne]);
+
+    // Enter opens the composer on that line.
+    await user.keyboard("{Enter}");
+    await user.keyboard("Typo here{Control>}{Enter}{/Control}");
+    expect(onSubmit).toHaveBeenCalledWith({ path: "src/a.ts", line: 11, side: "RIGHT", body: "Typo here" });
+    expect(addButtons()[2]).toHaveFocus();
+  });
+
+  it("without comment rights there are no add-comment buttons", () => {
+    const commenting: DiffCommentApi = {
+      comments: [],
+      canComment: false,
+      showComments: true,
+      posting: false,
+      onSubmit: vi.fn(),
+    };
+    renderWithProviders(<DiffViewer files={files} commenting={commenting} />);
+    expect(screen.queryByRole("button", { name: "Add a comment on this line" })).toBeNull();
+  });
+});
+
 describe("DiffViewer — finding line marks", () => {
   const finding = (id: string, severity: Severity, start_line: number): FindingRecord => ({
     id,

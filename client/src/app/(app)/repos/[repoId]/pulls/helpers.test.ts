@@ -1,6 +1,14 @@
 import { describe, it, expect } from "vitest";
-import type { FindingRecord, Severity } from "@devdigest/shared";
-import { confidentFindings, countBySeverity, lineLabel, toEpochMs, visibleFindings } from "./helpers";
+import type { FindingRecord, PrMeta, Severity } from "@devdigest/shared";
+import {
+  confidentFindings,
+  countBySeverity,
+  lineLabel,
+  toEpochMs,
+  toPullSort,
+  visibleFindings,
+  visiblePulls,
+} from "./helpers";
 
 function mk(id: string, severity: Severity, confidence = 0.9): FindingRecord {
   return {
@@ -78,5 +86,51 @@ describe("toEpochMs", () => {
     expect(toEpochMs("2026-11-29T10:00:00Z")).toBe(Date.UTC(2026, 10, 29, 10));
     expect(toEpochMs(null)).toBe(0);
     expect(toEpochMs("not a date")).toBe(0);
+  });
+});
+
+type ListedPr = Pick<PrMeta, "number" | "title" | "status" | "updated_at">;
+const pr = (number: number, title: string, status: PrMeta["status"], updated_at: string | null): ListedPr => ({
+  number,
+  title,
+  status,
+  updated_at,
+});
+
+const PULLS: ListedPr[] = [
+  pr(490, "Fix flaky rate test", "needs_review", "2026-11-28T09:00:00Z"),
+  pr(482, "Add rate limiting to public API endpoints", "needs_review", "2026-11-29T09:00:00Z"),
+  pr(483, "Bump dependencies", "reviewed", "2026-11-29T08:00:00Z"),
+  pr(470, "Never synced", "merged", null),
+];
+const numbers = (ps: ListedPr[]) => ps.map((p) => p.number);
+
+describe("visiblePulls", () => {
+  it("keeps one status, or every PR for 'all', newest update first (a PR without a date sorts as oldest)", () => {
+    expect(numbers(visiblePulls(PULLS, { status: "needs_review", query: "", sort: "newest" }))).toEqual([482, 490]);
+    expect(numbers(visiblePulls(PULLS, { status: "all", query: "", sort: "newest" }))).toEqual([482, 483, 490, 470]);
+    expect(numbers(visiblePulls(PULLS, { status: "all", query: "", sort: "oldest" }))).toEqual([470, 490, 483, 482]);
+    expect(visiblePulls(PULLS, { status: "stale", query: "", sort: "newest" })).toEqual([]);
+  });
+
+  it("matches the text in the title (any case, trimmed) or in the PR number", () => {
+    expect(numbers(visiblePulls(PULLS, { status: "all", query: "  RATE ", sort: "newest" }))).toEqual([482, 490]);
+    expect(numbers(visiblePulls(PULLS, { status: "all", query: "483", sort: "newest" }))).toEqual([483]);
+    expect(numbers(visiblePulls(PULLS, { status: "reviewed", query: "rate", sort: "newest" }))).toEqual([]);
+  });
+
+  it("doesn't reorder the list it was given", () => {
+    const before = numbers(PULLS);
+    visiblePulls(PULLS, { status: "all", query: "", sort: "oldest" });
+    expect(numbers(PULLS)).toEqual(before);
+  });
+});
+
+describe("toPullSort", () => {
+  it("reads ?sort=, falling back to newest for a missing or unknown value", () => {
+    expect(toPullSort("oldest")).toBe("oldest");
+    expect(toPullSort("newest")).toBe("newest");
+    expect(toPullSort("random")).toBe("newest");
+    expect(toPullSort(null)).toBe("newest");
   });
 });

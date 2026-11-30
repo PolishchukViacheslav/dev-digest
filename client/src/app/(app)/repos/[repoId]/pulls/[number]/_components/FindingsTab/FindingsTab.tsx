@@ -72,8 +72,8 @@ export function FindingsTab({ prId, prCommits, onOpenTrace }: FindingsTabProps) 
   };
 
   // Timeline → Review-runs navigation: clicking an agent name in the timeline
-  // opens + scrolls to that run's accordion below. The nonce re-triggers the
-  // scroll even when the same run is clicked twice.
+  // opens + scrolls to that run's accordion below. A new object per click (n counts
+  // them) re-triggers the scroll even when the same run is clicked twice.
   const [target, setTarget] = React.useState<{ runId: string; n: number } | null>(null);
   const goToReview = React.useCallback((runId: string) => {
     setTarget((p) => ({ runId, n: (p?.n ?? 0) + 1 }));
@@ -169,8 +169,7 @@ export function FindingsTab({ prId, prCommits, onOpenTrace }: FindingsTabProps) 
           prId={prId}
           // The newest run starts open (e2e flow 04 relies on it).
           defaultOpen={i === 0}
-          targetRunId={target?.runId ?? null}
-          targetNonce={target?.n ?? 0}
+          target={target}
         />
       ))}
     </section>

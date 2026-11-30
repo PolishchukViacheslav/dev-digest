@@ -20,16 +20,15 @@ export function ReviewRunAccordion({
   review,
   prId,
   defaultOpen = false,
-  targetRunId = null,
-  targetNonce = 0,
+  target = null,
 }: {
   review: ReviewRecord;
   prId: string;
   defaultOpen?: boolean;
-  /** When this matches review.run_id, the accordion opens and scrolls into view
-   *  (driven from the Timeline: clicking an agent name navigates here). */
-  targetRunId?: string | null;
-  targetNonce?: number;
+  /** The run the Timeline navigated to (clicking an agent name there): when `runId` matches
+   *  review.run_id, the accordion opens and scrolls into view. Each click makes a new object
+   *  (`n` counts them), so clicking the same run again scrolls to it again. */
+  target?: { runId: string; n: number } | null;
 }) {
   const t = useTranslations("prReview");
   const formatTimestamp = useFormatTimestamp();
@@ -37,12 +36,11 @@ export function ReviewRunAccordion({
   const bodyId = React.useId();
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   React.useEffect(() => {
-    if (review.run_id && review.run_id === targetRunId) {
+    if (target && review.run_id === target.runId) {
       setOpen(true);
       rootRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetRunId, targetNonce, review.run_id]);
+  }, [target, review.run_id]);
   const del = useDeleteReview();
   const findings = review.findings;
   const blockers = findings.filter((f) => f.severity === "CRITICAL" && !f.dismissed_at).length;

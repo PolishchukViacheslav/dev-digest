@@ -15,7 +15,7 @@ export function ProgressBar({
     <div style={{ width: "100%", height, background: bg, borderRadius: 99, overflow: "hidden" }}>
       <div
         style={{
-          width: Math.max(0, Math.min(100, value)) + "%",
+          width: `${Math.max(0, Math.min(100, value))}%`,
           height: "100%",
           background: color,
           borderRadius: 99,

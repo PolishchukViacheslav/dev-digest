@@ -1,8 +1,9 @@
 /* CodeLine — one rendered diff line: gutter number, +/- sign, text, plus the
    "+" add-comment button, any anchored comment threads, and an inline composer.
-   The "+" is always in the DOM (so Tab reaches it) and shows on row hover or focus
-   (.dd-hover-scope / .dd-hover-reveal in styles.css). A line cited by a review finding
-   gets a severity stripe and a right-side label when `marker` is set. */
+   The "+" is always in the DOM (so the keyboard reaches it) and shows on row hover or focus
+   (.dd-hover-scope / .dd-hover-reveal in styles.css). A file's "+" buttons are one Tab stop
+   (FileCard picks which one gets tabIndex 0; arrow keys move between them). A line cited by a
+   review finding gets a severity stripe and a right-side label when `marker` is set. */
 "use client";
 
 import React from "react";
@@ -21,6 +22,9 @@ export function CodeLine({
   threads,
   commenting,
   marker,
+  addTabIndex = 0,
+  onAddFocus,
+  onAddKeyDown,
 }: {
   ln: Line;
   path: string;
@@ -28,6 +32,12 @@ export function CodeLine({
   commenting?: DiffCommentApi;
   /** Set only for a line a finding cites; without it the line renders as a plain diff line. */
   marker?: LineMarker;
+  /** 0 on the one "+" of the file that Tab stops at, -1 on the rest (roving focus). */
+  addTabIndex?: 0 | -1;
+  /** The "+" got focus: it becomes the file's Tab stop. */
+  onAddFocus?: () => void;
+  /** Arrow keys on the "+" move focus to another line's "+". */
+  onAddKeyDown?: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
 }) {
   const t = useTranslations("shell");
   const [composing, setComposing] = React.useState(false);
@@ -65,6 +75,10 @@ export function CodeLine({
               className="dd-hover-reveal"
               title={t("diffViewer.addComment")}
               aria-label={t("diffViewer.addComment")}
+              tabIndex={addTabIndex}
+              data-add-comment=""
+              onFocus={onAddFocus}
+              onKeyDown={onAddKeyDown}
               onClick={() => setComposing(true)}
               style={s.addBtn}
             >
@@ -87,8 +101,7 @@ export function CodeLine({
         )}
       </div>
 
-      {commenting &&
-        commenting.showComments &&
+      {commenting?.showComments &&
         threads.map((th) => (
           <CommentThreadView key={th.rootId} thread={th} commenting={commenting} path={path} />
         ))}

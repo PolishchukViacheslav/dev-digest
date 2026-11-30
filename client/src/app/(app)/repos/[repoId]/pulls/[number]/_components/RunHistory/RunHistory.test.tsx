@@ -144,7 +144,8 @@ describe("RunHistory — severity icons + findings popover", () => {
   it("click pins it open; Escape closes it", () => {
     renderWithFindings();
     fireEvent.click(trigger());
-    fireEvent.mouseLeave(trigger().parentElement!);
+    // The pointer leaves the counts (and the wrapper whose hover opened the card).
+    fireEvent.mouseLeave(trigger());
     expect(screen.getByRole("dialog")).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: "Escape" });

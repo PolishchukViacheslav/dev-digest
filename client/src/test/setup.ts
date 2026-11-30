@@ -28,14 +28,34 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
 // jsdom has no EventSource: run streams open a fake one the test can drive.
 globalThis.EventSource = FakeEventSource as unknown as typeof EventSource;
 
+// A console.error or console.warn during a test fails it: React's act() and key warnings and library
+// warnings (recharts' zero-size chart) point at a real problem, and a clean output keeps new ones visible.
+// The message still prints. A test that expects one stubs the console method itself.
+const consoleProblems: string[] = [];
+const { error: consoleError, warn: consoleWarn } = console;
+const recordConsole =
+  (level: "error" | "warn", print: (...args: unknown[]) => void) =>
+  (...args: unknown[]) => {
+    consoleProblems.push(`console.${level}: ${args.map(String).join(" ").slice(0, 300)}`);
+    print(...args);
+  };
+
 beforeEach(() => {
   FakeEventSource.instances = [];
+  console.error = recordConsole("error", consoleError);
+  console.warn = recordConsole("warn", consoleWarn);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  console.error = consoleError;
+  console.warn = consoleWarn;
+  const problems = consoleProblems.splice(0);
   const requests = unansweredRequests.splice(0);
   if (requests.length > 0) {
     throw new Error(`Unmocked fetch in test (answer it with mockApi): ${requests.join(", ")}`);
+  }
+  if (problems.length > 0) {
+    throw new Error(`Unexpected console output in test:\n${problems.join("\n")}`);
   }
 });

@@ -26,7 +26,7 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 
 | Suite | Package | Kind | Runner | Workflow | Docker? |
 |-------|---------|------|--------|----------|---------|
-| client | `client/` | component / unit (jsdom) | vitest | `client.yml` | no |
+| client | `client/` | lint + component / unit (jsdom) | Biome + vitest | `client.yml` | no |
 | server-unit | `server/` | unit (hermetic) | vitest | `server-unit.yml` | no |
 | server-integration | `server/` | integration (real Postgres) | vitest | `server-integration.yml` | **yes** |
 | reviewer-core | `reviewer-core/` | unit (engine) | vitest | `reviewer-core.yml` | no |
@@ -35,8 +35,25 @@ If a test wouldn't catch a class of regression we care about, we don't write it.
 ## What each suite covers
 
 **client** — components render and react to interaction (React Testing Library
-+ jsdom). `fetch` is mocked; no API, DB, or browser. Covers the PR-review
-surface (list, diff, findings, run controls) and the agent editor.
++ `user-event` + jsdom), plus unit tests for the pure helpers (diff parsing and
+comment threading, PR-list filtering, query keys). No API, DB, or browser:
+
+- Components run their real hooks, query factories and QueryClient;
+  `renderWithProviders` (`src/test/utils.tsx`) wraps them in the app's providers
+  with every message namespace and retries off.
+- The network is faked at the edge: `mockApi({ "GET /path": body })`
+  (`src/test/mockApi.ts`) stubs `fetch` and records each request. A request no
+  test answered is rejected and **fails the test** (`src/test/setup.ts`), so
+  nothing reaches a dev API by accident. `EventSource` is a fake the test drives
+  (`src/test/fakeEventSource.ts`).
+- A `console.error` or `console.warn` during a test fails it too (act() and key
+  warnings, library warnings), so the output stays clean.
+
+Covers the PR-review surface (PR list, diff and inline comments, findings, run
+controls and live run stream), the agent editor, settings, onboarding and the
+active-repo resolution. CI (`client.yml`) runs the shared-contracts copy check,
+`pnpm typecheck`, `pnpm lint` (Biome: every rule an error, and any warning fails
+the step) and `pnpm test`.
 
 **server-unit** — the DB-free majority: adapters, prompt assembly, grounding,
 repo-intel ranking & indexing, pricing, route smoke. The `typecheck` job also
@@ -60,7 +77,7 @@ No `chat`, no model key.
 
 ```sh
 # per package
-cd client        && pnpm test           # + pnpm typecheck
+cd client        && pnpm typecheck && pnpm lint && pnpm test   # what client.yml runs
 cd reviewer-core && npm test
 
 # server — the unit/integration split (see note below)
@@ -68,10 +85,9 @@ cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'   # unit, no Docke
 cd server && pnpm exec vitest run .it.test                      # integration, needs Docker
 cd server && pnpm test                                          # both
 
-# browser e2e (needs the full stack + agent-browser CLI)
-./scripts/dev.sh
-npm i -g agent-browser && agent-browser install
-cd e2e && npm install && npm test
+# browser e2e (agent-browser CLI; once: npm i -g agent-browser && agent-browser install)
+./scripts/e2e.sh      # hermetic: own Postgres + API + web on alternate ports, freshly seeded
+# or against a running, freshly-seeded stack: ./scripts/dev.sh, then cd e2e && npm install && npm test
 ```
 
 ## Conventions
@@ -87,7 +103,10 @@ cd e2e && npm install && npm test
 - **Hermetic by default.** Reach for `src/adapters/mocks.ts` (MockLLMProvider,
   MockGitClient) rather than real network/keys.
 - **E2E specs are deterministic batch JSON** (`e2e/specs/*.flow.json`) using
-  only `--url` / `--text` / `find` locators — never the AI `chat` command.
+  only `--url` / `--text` / `find` locators — never the AI `chat` command. Text
+  that also appears in the sidebar or a sub-nav is asserted on its element:
+  `find role heading text --name "…" --exact` with `"retry": true` (see
+  `e2e/README.md`).
 - **CI is path-filtered per package.** Cross-package source aliases are encoded
   in each workflow's `paths:` (e.g. `reviewer-core/**` triggers `server-unit`
   because the server type-checks against `../reviewer-core/src`).

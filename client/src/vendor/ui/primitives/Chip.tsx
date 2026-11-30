@@ -35,7 +35,7 @@ export function Chip({
         fontSize: 13,
         fontWeight: 500,
         transition: "all .12s",
-        border: "1px solid " + (active ? "var(--accent)" : "var(--border)"),
+        border: `1px solid ${active ? "var(--accent)" : "var(--border)"}`,
         background: active ? "var(--accent-bg)" : h ? "var(--bg-hover)" : "transparent",
         color: active ? "var(--accent-text)" : h ? "var(--text-primary)" : "var(--text-secondary)",
       }}

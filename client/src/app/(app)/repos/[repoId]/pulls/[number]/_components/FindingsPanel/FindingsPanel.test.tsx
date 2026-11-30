@@ -40,26 +40,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const FINDINGS: FindingRecord[] = [
-  {
-    id: "f1",
-    severity: "CRITICAL",
-    category: "security",
-    title: "Hardcoded secret",
-    file: "src/config.ts",
-    start_line: 11,
-    end_line: 11,
-    rationale: "A secret is committed.",
-    suggestion: null,
-    confidence: 0.95,
-    kind: "finding",
-    trifecta_components: null,
-    evidence: null,
-    review_id: "r1",
-    accepted_at: null,
-    dismissed_at: null,
-  },
-];
+const SECRET: FindingRecord = {
+  id: "f1",
+  severity: "CRITICAL",
+  category: "security",
+  title: "Hardcoded secret",
+  file: "src/config.ts",
+  start_line: 11,
+  end_line: 11,
+  rationale: "A secret is committed.",
+  suggestion: null,
+  confidence: 0.95,
+  kind: "finding",
+  trifecta_components: null,
+  evidence: null,
+  review_id: "r1",
+  accepted_at: null,
+  dismissed_at: null,
+};
+
+const FINDINGS: FindingRecord[] = [SECRET];
 
 describe("FindingsPanel (smoke)", () => {
   it("renders the toolbar + a finding card", () => {
@@ -75,7 +75,7 @@ describe("FindingsPanel (smoke)", () => {
 });
 
 function mk(id: string, severity: Severity, title: string, confidence = 0.9): FindingRecord {
-  return { ...FINDINGS[0]!, id, severity, title, confidence };
+  return { ...SECRET, id, severity, title, confidence };
 }
 
 // 2 CRITICAL · 3 WARNING (one low-confidence) · 1 SUGGESTION

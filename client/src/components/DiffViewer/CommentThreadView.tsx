@@ -23,17 +23,20 @@ export function CommentThreadView({
   const [replying, setReplying] = React.useState(false);
   // Set when the reply composer closes, so focus goes back to the Reply button.
   const refocusReply = React.useRef(false);
+  // Only threads anchored to a rendered line get here (outdated ones go to OutdatedComments).
+  const line = thread.line;
   return (
     <div style={s.thread}>
       {thread.comments.map((c) => (
         <CommentCard key={c.id} c={c} />
       ))}
       {commenting.canComment &&
+        line != null &&
         (replying ? (
           <InlineComposer
             commenting={commenting}
             path={path}
-            line={thread.line!}
+            line={line}
             side={thread.side}
             inReplyTo={thread.rootId}
             onClose={() => {

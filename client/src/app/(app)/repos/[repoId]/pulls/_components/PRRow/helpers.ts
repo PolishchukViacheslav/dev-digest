@@ -7,7 +7,7 @@ const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
 
 /** Bucket a PR into S/M/L by total changed lines. */
-export function sizeOf(pr: PrMeta): SizeInfo {
+export function sizeOf(pr: Pick<PrMeta, "additions" | "deletions">): SizeInfo {
   const lines = pr.additions + pr.deletions;
   const size = lines < SIZE_SMALL_MAX ? "S" : lines < SIZE_MEDIUM_MAX ? "M" : "L";
   return { size, lines };

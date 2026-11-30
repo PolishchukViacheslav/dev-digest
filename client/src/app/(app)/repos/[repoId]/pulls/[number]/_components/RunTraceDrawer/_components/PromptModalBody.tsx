@@ -35,9 +35,10 @@ function highlightLine(line: string, q: string): React.ReactNode {
 export function PromptModalBody({ text }: { text: string }) {
   const t = useTranslations("runs");
   const [q, setQ] = React.useState("");
-  const lines = React.useMemo(() => (text || "—").split("\n"), [text]);
+  // Each line keeps its number in the prompt: it is the line's React key while searching.
+  const lines = React.useMemo(() => (text || "—").split("\n").map((line, n) => ({ line, n })), [text]);
   const ql = q.trim().toLowerCase();
-  const shown = ql ? lines.filter((l) => l.toLowerCase().includes(ql)) : lines;
+  const shown = ql ? lines.filter(({ line }) => line.toLowerCase().includes(ql)) : lines;
   return (
     <div style={s.modalBody}>
       <div style={s.modalSearch}>
@@ -62,7 +63,7 @@ export function PromptModalBody({ text }: { text: string }) {
           </div>
         ) : (
           <pre className="mono" style={s.modalPre}>
-            {ql ? shown.map((l, i) => <div key={i}>{highlightLine(l, q)}</div>) : text || "—"}
+            {ql ? shown.map(({ line, n }) => <div key={n}>{highlightLine(line, q)}</div>) : text || "—"}
           </pre>
         )}
       </div>

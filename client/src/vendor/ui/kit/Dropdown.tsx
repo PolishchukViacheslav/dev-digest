@@ -203,13 +203,16 @@ export function Dropdown({
             animation: "ddpop .12s ease",
           }}
         >
-          {items.map((it, i) =>
-            it.divider ? (
-              <hr key={i} style={{ height: 1, border: 0, background: "var(--border)", margin: "6px 0" }} />
-            ) : (
-              <DropdownItem key={i} it={it} onClose={closeAndRefocus} />
-            ),
-          )}
+          {items.map((it, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a menu is a fixed list per open; dividers have no label to key on
+            <React.Fragment key={i}>
+              {it.divider ? (
+                <hr style={{ height: 1, border: 0, background: "var(--border)", margin: "6px 0" }} />
+              ) : (
+                <DropdownItem it={it} onClose={closeAndRefocus} />
+              )}
+            </React.Fragment>
+          ))}
         </div>
       )}
     </div>

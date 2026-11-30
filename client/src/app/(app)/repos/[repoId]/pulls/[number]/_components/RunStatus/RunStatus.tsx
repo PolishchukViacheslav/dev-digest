@@ -31,13 +31,12 @@ export function RunStatus({
   React.useEffect(() => {
     onDoneRef.current = onDone;
   });
-  const fireDone = () => onDoneRef.current?.();
   React.useEffect(() => {
     if (running) {
       wasRunning.current = true;
     } else if (wasRunning.current) {
       wasRunning.current = false;
-      fireDone();
+      onDoneRef.current?.();
     }
   }, [running]);
 

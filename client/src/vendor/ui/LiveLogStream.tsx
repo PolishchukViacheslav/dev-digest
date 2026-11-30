@@ -118,6 +118,7 @@ export function LiveLogStream({
       >
         {shown.map((l, i) => (
           <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: log lines have no id and only append; a row holds no state
             key={i}
             className="mono"
             style={{ fontSize: 12, lineHeight: 1.5, display: "flex", gap: 10, animation: "ddfadein .2s ease" }}

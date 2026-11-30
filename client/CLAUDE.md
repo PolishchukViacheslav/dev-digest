@@ -2,8 +2,12 @@
 
 ## Commands (pnpm)
 - `pnpm dev` (:3000, needs the API on :3001) · `pnpm typecheck` · `pnpm build`
+- `pnpm lint` — Biome; every configured rule is an error and any warning fails it (`--error-on-warnings`).
+  Suppress one site with `// biome-ignore lint/<group>/<rule>: <reason>`. `pnpm format` = Biome formatter
 - `pnpm test` — vitest + jsdom, no API needed: fake the network with `src/test/mockApi.ts` (an unanswered
-  request fails the test; `EventSource` is a fake from `src/test/fakeEventSource.ts`)
+  request fails the test; `EventSource` is a fake from `src/test/fakeEventSource.ts`). A `console.error`/`warn`
+  during a test fails it too (`src/test/setup.ts`)
+- CI (`.github/workflows/client.yml`): shared-copy diff, typecheck, lint, test
 
 ## Where things are
 - `src/app/**/page.tsx` thin server pages (await `params`, render one `'use client'` view); feature logic in
@@ -13,6 +17,13 @@
   `useUpdateSearchParams` (History API; `router.replace` costs an RSC round trip per click)
 - Data access: `src/lib/queries/<entity>Queries.ts` / `<entity>Mutations.ts` (keys, fetchers, cache rules) →
   `src/lib/api.ts`; components call one-hook-per-file `src/lib/hooks/use<Verb><Thing>.ts` (SSE run stream: `useRunEvents.ts`)
+- App-wide providers: `src/lib/Providers.tsx` (QueryClient from `queryClient.ts` with the error-toast policy,
+  theme, toasts, `RepoProvider`). Active repo: `useActiveRepo` / `useRepoNotFound` in `src/lib/repoContext.ts`
+  (URL `/repos/:id` > last pick in localStorage > first repo)
+- Shared components (used by ≥2 routes): `src/components/<Name>/` (AppShell, DiffViewer, …)
+- Tests sit next to the code (`Name.test.tsx`, `helpers.test.ts`). Render with `renderWithProviders` from
+  `src/test/utils.tsx` (the app's providers, all messages, retries off) and answer requests with
+  `mockApi({ "GET /path": body })`; query by role/label, interact with `userEvent`
 - `src/vendor/ui` = `@devdigest/ui` primitives · `messages/en/<namespace>.json` UI strings
 
 ## Conventions (non-default)

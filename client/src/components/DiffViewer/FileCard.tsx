@@ -6,10 +6,11 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
 import type { FindingRecord, PrFile } from "@devdigest/shared";
-import { AUTO_EXPAND_MAX_LINES } from "./constants";
-import { parsePatch, worstSeverity, type Line } from "./helpers";
+import { ADD_COMMENT_SELECTOR, AUTO_EXPAND_MAX_LINES } from "./constants";
+import { parsePatch, rovingIndex, worstSeverity, type Line } from "./helpers";
 import {
   buildThreads,
+  commentTargetFor,
   keysForLine,
   partitionThreads,
   type CommentThread,
@@ -56,6 +57,26 @@ export function FileCard({
   );
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
   const bodyId = React.useId();
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+
+  // Roving focus: the file's "+" add-comment buttons are one Tab stop (the last one focused, else the
+  // first line's), and the arrow keys move between them, instead of one Tab stop per line.
+  const canComment = !!commenting?.canComment;
+  const commentableKeys = React.useMemo(
+    () => new Set(canComment ? lines.filter((ln) => commentTargetFor(ln)).map(lineKeyOf) : []),
+    [canComment, lines],
+  );
+  const [focusedAdd, setFocusedAdd] = React.useState<string | null>(null);
+  const addTabStop =
+    focusedAdd && commentableKeys.has(focusedAdd) ? focusedAdd : (commentableKeys.values().next().value ?? null);
+  const moveAddFocus = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const buttons = [...(bodyRef.current?.querySelectorAll<HTMLButtonElement>(ADD_COMMENT_SELECTOR) ?? [])];
+    const next = rovingIndex(e.key, buttons.indexOf(e.currentTarget), buttons.length);
+    if (next === null) return;
+    e.preventDefault();
+    buttons[next]?.focus();
+  };
 
   // Group this file's comments into threads, then split into ones we can anchor
   // to a rendered line vs. "outdated" (GitHub dropped the line / it's not here).
@@ -134,7 +155,7 @@ export function FileCard({
         )}
       </button>
       {open && (
-        <div id={bodyId} style={s.fileBody}>
+        <div id={bodyId} ref={bodyRef} style={s.fileBody}>
           {lines.length === 0 ? (
             <div style={s.noDiff}>{t("diffViewer.noDiffText")}</div>
           ) : (
@@ -142,14 +163,18 @@ export function FileCard({
               const newLine = ln.kind !== "del" && ln.newNo != null ? ln.newNo : null;
               const lineFindings =
                 showFindings && newLine != null ? findingsByLine.get(newLine) : undefined;
+              const key = lineKeyOf(ln);
               return (
-                <React.Fragment key={lineKeyOf(ln)}>
+                <React.Fragment key={key}>
                   <CodeLine
                     ln={ln}
                     path={file.path}
                     threads={threadsForLine(ln, matched)}
                     commenting={commenting}
                     marker={newLine != null ? markerByLine.get(newLine) : undefined}
+                    addTabIndex={key === addTabStop ? 0 : -1}
+                    onAddFocus={() => setFocusedAdd(key)}
+                    onAddKeyDown={moveAddFocus}
                   />
                   {lineFindings?.map((f) => (
                     <div key={f.id} style={s.lineFinding}>

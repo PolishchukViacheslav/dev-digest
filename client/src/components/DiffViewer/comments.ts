@@ -41,7 +41,9 @@ export function buildThreads(comments: PrReviewComment[]): CommentThread[] {
   const threads: CommentThread[] = [];
   for (const [rootId, list] of byRoot) {
     const sorted = [...list].sort((a, b) => a.created_at.localeCompare(b.created_at));
-    const root = sorted.find((c) => c.id === rootId) ?? sorted[0]!;
+    // A reply whose root isn't in the list (deleted on GitHub) hangs on the oldest comment.
+    const root = sorted.find((c) => c.id === rootId) ?? sorted[0];
+    if (!root) continue;
     threads.push({
       rootId,
       comments: sorted,

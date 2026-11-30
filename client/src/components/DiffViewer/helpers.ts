@@ -15,12 +15,18 @@ export function parsePatch(patch: string | null | undefined): Line[] {
   const out: Line[] = [];
   let oldNo = 0;
   let newNo = 0;
-  for (const raw of patch.split("\n")) {
+  const rows = patch.split("\n");
+  // A patch that ends with a newline splits into a last "", which is no line of the file.
+  if (rows.at(-1) === "") rows.pop();
+  for (const raw of rows) {
+    // "\ No newline at end of file" annotates the line before it; it is not a line of the file
+    // (numbering it would offer a comment anchor on a line GitHub doesn't have).
+    if (raw.startsWith("\\")) continue;
     if (raw.startsWith("@@")) {
-      const m = raw.match(HUNK_HEADER_RE);
-      if (m) {
-        oldNo = parseInt(m[1]!, 10);
-        newNo = parseInt(m[2]!, 10);
+      const [, oldStart, newStart] = raw.match(HUNK_HEADER_RE) ?? [];
+      if (oldStart && newStart) {
+        oldNo = Number(oldStart);
+        newNo = Number(newStart);
       }
       out.push({ kind: "hunk", text: raw });
     } else if (raw.startsWith("+")) {
@@ -45,4 +51,25 @@ export function worstSeverity(findings: readonly { severity: Severity }[]): Seve
     if (worst === null || SEVERITY_RANK[f.severity] > SEVERITY_RANK[worst]) worst = f.severity;
   }
   return worst;
+}
+
+/**
+ * Where a key moves focus in a roving-focus list of `count` items, from item `index`: ArrowDown/ArrowUp
+ * one step (stopping at the ends), Home/End to the first/last. Null for any other key, which the list
+ * leaves alone.
+ */
+export function rovingIndex(key: string, index: number, count: number): number | null {
+  if (index < 0 || index >= count) return null;
+  switch (key) {
+    case "ArrowDown":
+      return Math.min(index + 1, count - 1);
+    case "ArrowUp":
+      return Math.max(index - 1, 0);
+    case "Home":
+      return 0;
+    case "End":
+      return count - 1;
+    default:
+      return null;
+  }
 }

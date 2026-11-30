@@ -55,6 +55,7 @@ export function ShortcutsHelp({ open, onClose }: { open: boolean; onClose: () =>
                   <div key={s.label} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
                     <span style={{ flex: 1, color: "var(--text-secondary)" }}>{s.label}</span>
                     {s.keys.split(" ").map((k, i) => (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: a key's place in the sequence is its identity ("g g" repeats a key)
                       <Kbd key={i}>{k}</Kbd>
                     ))}
                   </div>

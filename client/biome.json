@@ -25,13 +25,13 @@
       "preset": "recommended",
       "style": {
         "useImportType": "error",
-        "noNonNullAssertion": "warn",
+        "noNonNullAssertion": "error",
         "useFilenamingConvention": {
           "level": "error",
           "options": { "filenameCases": ["PascalCase", "camelCase"], "requireAscii": true, "strictCase": false }
         },
         "useComponentExportOnlyModules": "error",
-        "noProcessEnv": "warn"
+        "noProcessEnv": "error"
       },
       "performance": {
         "noBarrelFile": "error",
@@ -39,20 +39,20 @@
       },
       "suspicious": {
         "noImportCycles": "error",
-        "noArrayIndexKey": "warn"
+        "noArrayIndexKey": "error"
       },
       "correctness": {
-        "useExhaustiveDependencies": "warn",
+        "useExhaustiveDependencies": "error",
         "noNestedComponentDefinitions": "error"
       },
       "a11y": {
-        "noStaticElementInteractions": "warn",
-        "useKeyWithClickEvents": "warn",
-        "useButtonType": "warn",
-        "useSemanticElements": "warn",
-        "noLabelWithoutControl": "warn",
-        "useFocusableInteractive": "warn",
-        "noSvgWithoutTitle": "warn"
+        "noStaticElementInteractions": "error",
+        "useKeyWithClickEvents": "error",
+        "useButtonType": "error",
+        "useSemanticElements": "error",
+        "noLabelWithoutControl": "error",
+        "useFocusableInteractive": "error",
+        "noSvgWithoutTitle": "error"
       }
     }
   },
@@ -80,6 +80,10 @@
     {
       "includes": ["src/app/**/not-found.tsx", "src/app/**/global-error.tsx", "src/app/**/*.test.tsx", "src/**/*.test.ts", "next-env.d.ts"],
       "linter": { "rules": { "style": { "useFilenamingConvention": "off" } } }
+    },
+    {
+      "includes": ["src/**/*.test.tsx"],
+      "linter": { "rules": { "style": { "useComponentExportOnlyModules": "off" } } }
     },
     {
       "includes": ["src/vendor/ui/**"],

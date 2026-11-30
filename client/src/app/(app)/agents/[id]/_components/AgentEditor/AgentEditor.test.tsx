@@ -11,8 +11,13 @@ import { AgentEditor } from "./AgentEditor";
 let calls: ApiCall[] = [];
 beforeEach(() => {
   calls = mockApi({
-    "GET /providers/openai/models": [{ id: "gpt-4.1", provider: "openai" }],
+    "GET /providers/openai/models": [
+      { id: "gpt-4.1", provider: "openai" },
+      { id: "gpt-4.1-mini", provider: "openai" },
+    ],
     "GET /providers/anthropic/models": [{ id: "claude-sonnet", provider: "anthropic" }],
+    // No OpenRouter key: listing its models fails, so the server answers an empty list.
+    "GET /providers/openrouter/models": [],
     // The server answers with the saved agent (a new version).
     "PUT /agents/ag1": ({ body }: ApiCall) => ({ ...AGENT, ...(body as Partial<Agent>), version: 2 }),
   });
@@ -33,15 +38,6 @@ const AGENT: Agent = {
   version: 1,
 };
 
-describe("A2 Agent Editor (smoke)", () => {
-  it("renders the Config tab fields", () => {
-    renderWithProviders(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
-    expect(screen.getByText("Config")).toBeInTheDocument();
-    expect(screen.getByText("Configuration")).toBeInTheDocument();
-    expect(screen.getByText("Save agent")).toBeInTheDocument();
-  });
-});
-
 describe("Agent Editor — Config form", () => {
   it("opening another agent shows that agent's values, not the previous draft", async () => {
     const user = userEvent.setup();
@@ -56,33 +52,80 @@ describe("Agent Editor — Config form", () => {
     expect(screen.queryByDisplayValue("Unsaved draft")).toBeNull();
   });
 
-  it("changing the provider clears the model, and Save waits for a new one", async () => {
+  it("changing the provider clears the model, lists that provider's models, and Save waits for a pick", async () => {
     const user = userEvent.setup();
     renderWithProviders(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
     expect(screen.getByRole("button", { name: "Save agent" })).toBeEnabled();
 
-    await user.selectOptions(screen.getByDisplayValue("openai"), "anthropic");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Provider" }), "anthropic");
 
     expect(screen.getByText(messages.config.modelSearch)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save agent" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: /^Model/ }));
+    await user.click(await screen.findByRole("button", { name: "claude-sonnet" }));
+    expect(screen.getByRole("button", { name: "Save agent" })).toBeEnabled();
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toContain("GET /providers/anthropic/models");
+  });
+
+  it("a provider with no models (no API key) says where to add the key", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
+    expect(await screen.findByText(messages.config.modelHint)).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Provider" }), "openrouter");
+
+    expect(
+      await screen.findByText("No models loaded — set the openrouter API key in Settings → API Keys."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save agent" })).toBeDisabled();
   });
 });
 
 describe("Agent Editor — Save", () => {
-  it("saves the edited fields, keeps the saved agent in the cache and confirms with a toast", async () => {
+  it("sends every field of the form, keeps the saved agent in the cache and confirms with the new version", async () => {
     const user = userEvent.setup();
     const { queryClient } = renderWithProviders(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
-    const name = screen.getByDisplayValue("Security Reviewer");
-    await user.clear(name);
-    await user.type(name, "Secrets Reviewer");
+    const replace = async (name: string, value: string) => {
+      const field = screen.getByRole("textbox", { name });
+      await user.clear(field);
+      await user.type(field, value);
+    };
+    await replace("Name", "Secrets Reviewer");
+    await replace("Description", "Finds leaked keys");
+    await replace("System prompt", "Look for secrets.");
+    await user.click(screen.getByRole("button", { name: /^Model/ }));
+    await user.click(await screen.findByRole("button", { name: "gpt-4.1-mini" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Review strategy" }), "map-reduce");
+    await user.selectOptions(screen.getByRole("combobox", { name: "CI gate" }), "warning");
+    await user.click(screen.getByRole("switch", { name: "Repo intelligence" }));
+    await user.click(screen.getByRole("switch", { name: "Enabled" }));
 
     await user.click(screen.getByRole("button", { name: "Save agent" }));
 
-    expect(await within(screen.getByRole("status")).findByText(/v2/)).toBeInTheDocument();
-    const put = calls.find((c) => c.method === "PUT");
-    expect(put?.body).toMatchObject({ name: "Secrets Reviewer", provider: "openai", model: "gpt-4.1" });
+    expect(await within(screen.getByRole("status")).findByText("Agent saved (v2)")).toBeInTheDocument();
+    expect(screen.getByText("Saved (v2)")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "PUT")).toEqual([
+      {
+        method: "PUT",
+        path: "/agents/ag1",
+        body: {
+          name: "Secrets Reviewer",
+          description: "Finds leaked keys",
+          provider: "openai",
+          model: "gpt-4.1-mini",
+          system_prompt: "Look for secrets.",
+          strategy: "map-reduce",
+          ci_fail_on: "warning",
+          repo_intel: false,
+          enabled: false,
+        },
+      },
+    ]);
     await waitFor(() =>
-      expect(queryClient.getQueryData(agentQueries.detail("ag1").queryKey)?.name).toBe("Secrets Reviewer"),
+      expect(queryClient.getQueryData(agentQueries.detail("ag1").queryKey)).toMatchObject({
+        name: "Secrets Reviewer",
+        version: 2,
+      }),
     );
   });
 });

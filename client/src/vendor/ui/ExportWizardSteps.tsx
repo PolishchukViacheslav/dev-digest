@@ -7,7 +7,7 @@ export function ExportWizardSteps({ step, labels }: { step: number; labels: stri
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 0, padding: "0 5px" }}>
       {labels.map((l, i) => (
-        <React.Fragment key={i}>
+        <React.Fragment key={l}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <div
               style={{

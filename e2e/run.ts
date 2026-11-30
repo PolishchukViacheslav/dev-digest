@@ -11,7 +11,8 @@
  * Env:
  *   E2E_BASE_URL       web app origin (default http://localhost:3000)
  *   AGENT_BROWSER_BIN  binary name/path (default "agent-browser")
- *   E2E_STEP_TIMEOUT   per-command timeout in ms (default 60000)
+ *   E2E_STEP_TIMEOUT   per-command timeout in ms (default 60000); also how long a
+ *                      `"retry": true` step keeps re-running its command
  *
  * Specs target read-only seeded data, so nothing here triggers an LLM call or
  * needs an API key. Run order is the lexical order of the spec filenames.
@@ -27,6 +28,7 @@ import {
   summarize,
   type Flow,
   type FlowResult,
+  type Step,
   type StepResult,
 } from "./lib/assert.js";
 
@@ -39,6 +41,10 @@ const RESULTS_DIR = join(HERE, "test-results");
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 const BIN = process.env.AGENT_BROWSER_BIN ?? "agent-browser";
 const STEP_TIMEOUT = Number(process.env.E2E_STEP_TIMEOUT ?? 60_000);
+/** Pause between attempts of a `"retry": true` step. */
+const RETRY_INTERVAL_MS = 500;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Run one agent-browser command; resolve with its stdout, reject on non-zero exit. */
 async function ab(args: string[]): Promise<string> {
@@ -48,6 +54,24 @@ async function ab(args: string[]): Promise<string> {
     maxBuffer: 32 * 1024 * 1024,
   });
   return stdout ?? "";
+}
+
+/**
+ * Run a step's command; a `"retry": true` step re-runs it until it exits 0 and passes its stdout
+ * check, or the step timeout runs out (then the last attempt's result is reported).
+ */
+async function runStep(step: Step, args: string[]): Promise<string> {
+  const deadline = Date.now() + STEP_TIMEOUT;
+  for (;;) {
+    try {
+      const stdout = await ab(args);
+      const expected = step.assert?.stdoutIncludes;
+      if (!step.retry || !expected || stdoutContains(stdout, expected) || Date.now() > deadline) return stdout;
+    } catch (e) {
+      if (!step.retry || Date.now() > deadline) throw e;
+    }
+    await sleep(RETRY_INTERVAL_MS);
+  }
 }
 
 function loadFlows(): { file: string; flow: Flow }[] {
@@ -69,7 +93,7 @@ async function runFlow(file: string, flow: Flow): Promise<FlowResult> {
     const args = resolveArgs(step.cmd, BASE);
     const label = step.label ?? args.join(" ");
     try {
-      const stdout = await ab(args);
+      const stdout = await runStep(step, args);
       if (step.assert?.stdoutIncludes && !stdoutContains(stdout, step.assert.stdoutIncludes)) {
         steps.push({ label, ok: false, detail: `stdout missing "${step.assert.stdoutIncludes}"` });
         console.log(`   ✗ ${label} — assertion failed`);
