@@ -25,7 +25,7 @@ export default async function reposRoutes(appBase: FastifyInstance) {
 
   app.post('/repos', { schema: { body: RepoInput } }, async (req, reply) => {
     const { workspaceId, userId } = await getContext(app.container, req);
-    const { repo, created } = await service.add(workspaceId, userId, req.body.url);
+    const { repo, created } = await service.add(workspaceId, userId, req.body.repo_url);
     reply.status(created ? 201 : 200);
     return repo;
   });
@@ -40,9 +40,10 @@ export default async function reposRoutes(appBase: FastifyInstance) {
     return service.refresh(workspaceId, req.params.id);
   });
 
-  app.delete('/repos/:id', { schema: { params: IdParams } }, async (req) => {
+  // Archiving keeps the repo's reviews; it replaces hard deletion.
+  app.post('/repos/:id/archive', { schema: { params: IdParams } }, async (req) => {
     const { workspaceId } = await getContext(app.container, req);
     await service.remove(workspaceId, req.params.id);
-    return { deleted: req.params.id };
+    return { archived: true };
   });
 }
