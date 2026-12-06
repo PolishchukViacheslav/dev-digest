@@ -8,12 +8,13 @@ trigger rules ("Use proactively when…").
 | Agent | Model | Tools (permissions) | Role | Input → Output |
 |-------|-------|-----------------|------|----------------|
 | [`researcher`](./researcher.md) | sonnet | Read, Glob, Grep, Bash, WebSearch, WebFetch — no Write/Edit | Read-only research (project + internet), strict structured output | question → research report (findings, evidence, links, "not found") |
+| [`spec-creator`](./spec-creator.md) | opus | Read, Glob, Grep, Bash (read-only), Write (spec file only), Agent, devdigest MCP read tools — no Edit | Writes the WHAT/WHY: EARS acceptance criteria with IDs, priority, verification; finds design gaps; asks instead of guessing | request + design sources → `specs/YYYY-MM-DD-<slug>.md` or `<package>/specs/…` (Draft → Approved) |
 | [`brainstorm`](./brainstorm.md) | sonnet | Read, Glob, Grep, Bash — no Write/Edit | Compares 2–4 design options before planning, recommends one | feature idea → options + recommendation (chat) |
-| [`planner`](./planner.md) | opus | Read, Glob, Grep, Bash, Agent, Write (plan file only) | Read-only architect — structured Development Plan | requirements (+ research) → `docs/plans/<feature>.md` |
+| [`implementation-planner`](./implementation-planner.md) | opus | Read, Glob, Grep, Bash, Agent, Write (plan file only) | Read-only architect — Implementation Plan from an Approved spec; every task cites AC-IDs | Approved spec → `docs/plans/<slug>.md` (Draft → Approved) |
 | [`implementer`](./implementer.md) | sonnet | Read, Glob, Grep, Edit, Write, Bash, Skill, Agent | Implements tasks from a plan (backend or UI), self-verifies | plan task(s) → code changes + check results |
 | [`test-writer`](./test-writer.md) | sonnet | Read, Glob, Grep, Edit, Write, Bash, Skill, Agent | Writes unit + integration tests, self-verifies | code + plan → test files + test run |
-| [`architecture-reviewer`](./architecture-reviewer.md) | opus | Read, Glob, Grep — no Bash/Write/Edit | Structural/architecture review of a diff or file set | diff (+ plan) → findings table with file:line evidence + gate |
-| [`plan-verifier`](./plan-verifier.md) | opus | Read, Glob, Grep, Bash (read-only checks) — no Write/Edit | Requirements-completion / traceability check | plan + requirements + diff → PASS/PARTIAL/MISSING matrix + gate |
+| [`architecture-reviewer`](./architecture-reviewer.md) | sonnet | Read, Glob, Grep — no Bash/Write/Edit | Structural/architecture review of a diff or file set | diff (+ plan) → findings table with file:line evidence + gate |
+| [`plan-verifier`](./plan-verifier.md) | sonnet | Read, Glob, Grep, Bash (read-only checks) — no Write/Edit | Final gate: AC → task → test → commit traceability | spec + plan + branch → matrix, unclosed rows, PASS/REVIEW/FAIL |
 | [`security-reviewer`](./security-reviewer.md) | opus | Read, Glob, Grep, Bash (read-only) — no Write/Edit | Exploitable issues only, severity + confidence, refutes its own findings first | diff → findings (input → path → impact) + "checked, not exploitable" |
 | [`doc-writer`](./doc-writer.md) | sonnet | Read, Glob, Grep, Write, Edit, Bash, Skill, Agent | Writes documentation (Diátaxis + Mermaid), knows where docs belong | shipped code / plan → Markdown docs in `docs/` |
 
@@ -21,26 +22,41 @@ Read-only agents that keep `Bash` (for `git diff`, `grep`, running checks) are b
 
 ## Intended workflow
 
+Spec-Driven Development: the WHAT is written and approved before the HOW is planned, and the
+plan is executed and verified against the spec's acceptance-criterion IDs.
+
 ```
 you / main session
-   └─ brainstorm (sonnet, read-only)          — only when the design has real alternatives
-   └─ planner (opus, read-only) → docs/plans/<feature>.md
-         (phased tasks with Type · Skills · Owned paths · Depends-on · Acceptance)
-         └─ implementer (sonnet) — one task each, inside its Owned paths
-               └─ architecture-reviewer ∥ plan-verifier ∥ security-reviewer (read-only, parallel)
-                     └─ test-writer → doc-writer → pr-self-review (existing skill, pre-PR gate)
+ 1 spec-creator (opus) → specs/YYYY-MM-DD-<slug>.md  (or <package>/specs/… for one package)
+      blocking questions in one batch · [NEEDS CLARIFICATION] markers · Draft
+      ⇄ user answers ⇄ … no markers + user approval → Status: Approved
+ 2 implementation-planner (opus, read-only) → docs/plans/<slug>.md
+      refuses a non-Approved spec · asks multi-agent vs single-agent · every task cites AC-IDs
+      · AC → task coverage table · Draft → user approval → Approved
+      (brainstorm (sonnet) — optional, when the HOW has real alternatives)
+ 3 /run-plan (skill) — executes an Approved plan
+      └─ implementer (sonnet) × N — one task each, inside its Owned paths
+      └─ test-writer (sonnet) — optional, when a task needs new tests
+ 4 architecture-reviewer (sonnet, read-only) → findings + gate
+      └─ fix loop: FAIL → implementer fixes → re-review, until PASS
+ 5 plan-verifier (sonnet, read-only) — final gate: AC → task → test → commit, unclosed rows before merge
+    (security-reviewer, doc-writer and the pr-self-review skill stay available around steps 4–5)
 ```
 
-Inputs/outputs between stages are files, not chat: the plan file is the planner's output and the
-implementer's input; reviewers read the diff (`git diff <base>`) plus the plan and return a report.
-Reviewers never get Write/Edit — fixes go back to the implementer after a human decides.
+Inputs/outputs between stages are files, not chat: the spec is spec-creator's output and the
+implementation-planner's input; the plan is its output and the implementers' input; reviewers read the
+diff (`git diff <base>`) plus the spec and plan and return a report. Reviewers never get Write/Edit —
+fixes go back to the implementer after a human decides. Approval of the spec and of the plan is
+always the user's; agents never self-approve. How `/run-plan` dispatches steps 3–5 is described in
+its skill.
 
 Other agents in this folder (`pr-review-*`) belong to the `pr-self-review` skill and are not part
 of this pipeline.
 
-The pipeline mirrors Claude Code's recommended **Explore → Plan → Implement → Commit** loop: the
-planner runs read-only during Plan, the implementers run during Implement, and review stays a
-separate fresh-context step.
+The pipeline mirrors Claude Code's recommended **Explore → Plan → Implement → Commit** loop with a
+Specify step in front: spec-creator and the implementation-planner run read-only (except for their
+one output file), the implementers run during Implement, and review stays a separate fresh-context
+step.
 
 ---
 
@@ -48,18 +64,62 @@ separate fresh-context step.
 
 Pre-existing read-only research agent. Finds information inside the project or on the public
 internet and returns it in a strict template. Never edits files, never runs deep-research. The
-planner and implementer both follow its writing conventions (YAML frontmatter + Hard rules + fixed
-output template).
+spec-creator, implementation-planner and implementer follow its writing conventions (YAML
+frontmatter + Hard rules + fixed output template); spec-creator and implementation-planner launch several
+researchers in parallel for independent questions.
 
 ---
 
-## `planner`
+## `spec-creator`
 
-**What it does.** Turns a request into a structured, file-specific **Development Plan** written to
-`docs/plans/<feature>.md`. Knows every DevDigest module (`server/`, `client/`, `reviewer-core/`,
-`e2e/`, `@devdigest/shared`) and assigns each task a `Type`, a skill set, non-overlapping
-`Owned paths`, dependencies (a DAG), known gotchas from module insights, and measurable acceptance
-criteria. Read-only except for the plan file.
+**What it does.** Writes the **spec** — WHAT the feature must do and WHY, never HOW — as exactly one
+file: `specs/YYYY-MM-DD-<slug>.md` when the feature spans ≥ 2 packages, otherwise
+`<package>/specs/YYYY-MM-DD-<slug>.md`. Before drafting it walks six clarification categories
+(scope & non-goals · users & flows · data & provenance · edge cases & failure modes ·
+non-functional budgets with units · integration & contracts), reads the system read-only (code via
+Read/Glob/Grep/`git grep`, the running product via the devdigest MCP read tools, parallel
+`researcher`s for missing facts) and only the `INSIGHTS.md` files of the folders the feature touches.
+It analyses the design sources (screenshots, Figma links, text, existing code) for what they miss —
+uncovered states, module communication, UX improvements — and proposes or asks instead of deciding.
+
+**Dialogue model.** Blocking questions in one batch; every other unknown inline as
+`[NEEDS CLARIFICATION: …]`; a Draft is always written; status becomes `Approved` only when no marker
+is left and the user approves. Acceptance criteria are EARS sentences with stable feature-scoped IDs
+(`PB-AC1`), priority (P1 blocks merge · P2 · P3) and a verification hint — the IDs the
+implementation-planner, implementers and plan-verifier trace. The spec may hold Mermaid workflow diagrams,
+service-communication sketches and contract shapes; no file-by-file steps or function names. Ends
+with a self-check. No `Edit` tool: the prompt limits `Write` to the spec file.
+
+**Based on:**
+
+- **EARS — Easy Approach to Requirements Syntax** (Ubiquitous / Event-driven / State-driven /
+  Unwanted / Optional patterns) — Alistair Mavin et al., [EARS official guide](https://alistairmavin.com/ears/)
+- **Spec before plan before tasks, `[NEEDS CLARIFICATION]` markers instead of guesses** —
+  [GitHub Spec Kit](https://github.com/github/spec-kit)
+- **Requirements as EARS acceptance criteria, separate requirements → design → tasks documents** —
+  [Kiro specs](https://kiro.dev/docs/specs/)
+- **Where spec-driven tools help and where they over-specify** — Birgitta Böckeler,
+  [Understanding Spec-Driven-Development: Kiro, spec-kit, and Tessl (martinfowler.com)](https://martinfowler.com/articles/exploring-gen-ai/sdd-3-tools.html)
+- **Opus for requirements and design** (model tiering) — [wshobson/agents](https://github.com/wshobson/agents)
+- **Delegating discovery to parallel read-only subagents** — [Claude Code subagents docs](https://code.claude.com/docs/en/sub-agents)
+- **Module-scoped insights** — project convention in [`/CLAUDE.md`](../../CLAUDE.md) (Insights loop)
+
+---
+
+## `implementation-planner`
+
+**What it does.** Turns an **Approved spec** into a structured, file-specific **Implementation
+Plan** written to `docs/plans/<slug>.md` (`Status: Draft | Approved`). It refuses a spec that is not
+Approved or still has `[NEEDS CLARIFICATION]` markers, and it never writes or edits requirements: it
+checks them for feasibility, asks HOW questions and gives recommendations, while changes to the WHAT
+go back to spec-creator. Before writing it asks the user for the execution mode — multi-agent
+(parallel implementers with non-overlapping `Owned paths`) or single-agent — and records the answer in
+the plan header. Every task lists the AC-IDs it `Satisfies`; an AC → task coverage table flags
+uncovered criteria. Knows every DevDigest package (`server/`, `client/`, `reviewer-core/`,
+`mcp-server/`, `e2e/`, `@devdigest/shared`) and assigns each task a `Type`, a skill set,
+`Owned paths`, dependencies (a DAG), known gotchas from module insights, and measurable acceptance.
+The multi-agent execution brief forbids `git stash`, `git checkout -- <file>` and wide
+`biome --write` (root `INSIGHTS.md`, 2026-12-06). Read-only except for the plan file.
 
 **Carries the full skill set.** It preloads the same skills the implementer uses (backend + UI +
 core practices) plus `mermaid-diagram`, on purpose: it plans the implementation, so every practice
@@ -76,12 +136,13 @@ an implementer must follow has to be reflected in the plan.
 - **Preloading skills via the `skills:` field** (full skill body injected at startup) — [Extend Claude with skills](https://code.claude.com/docs/en/skills)
 - **Delegating heavy discovery to a subagent** to keep planning context clean — [subagents docs](https://code.claude.com/docs/en/sub-agents)
 - **Module-scoped insights** (read the nearest `INSIGHTS.md` rather than the whole repo) — project convention in [`/CLAUDE.md`](../../CLAUDE.md) "Read When", combined with the nested-skills pattern from [Extend Claude with skills](https://code.claude.com/docs/en/skills)
+- **Plan derived from an approved spec, tasks traced to requirements** — [GitHub Spec Kit](https://github.com/github/spec-kit) (`/plan` → `/tasks`), [Kiro specs](https://kiro.dev/docs/specs/) (design and tasks linked to requirements)
 
 ---
 
 ## `implementer`
 
-**What it does.** Implements exactly one task from a Development Plan — backend (Fastify/Drizzle/
+**What it does.** Implements exactly one task from an Implementation Plan — backend (Fastify/Drizzle/
 onion) or UI (Next.js/React) — and brings it to green. Runs in parallel with other implementers on
 the **same branch** (no worktree isolation), so staying inside the task's `Owned paths` is what
 keeps the parallel run safe. Its self-check is narrow: write the code and make the module's existing
@@ -151,6 +212,10 @@ review independence.
 injection vectors (those belong to `pr-self-review` and the `security` skill). Structural contracts
 only.
 
+**In the pipeline.** Runs after the implementers (step 4); a FAIL gate sends findings back to the
+implementer, and the review repeats until PASS. `model: sonnet`: the seven rules are explicit and
+checked against cited docs, so the cheaper tier is enough; it runs once per fix-loop round.
+
 **Based on:**
 
 - **Subagent design and trigger-rule `description`** — [Claude Code subagents docs](https://code.claude.com/docs/en/sub-agents), [Best practices for Claude Code subagents (PubNub)](https://www.pubnub.com/blog/best-practices-for-claude-code-sub-agents/)
@@ -163,14 +228,16 @@ only.
 
 ## `plan-verifier`
 
-**What it does.** A **read-only** completeness checker (`tools: Read, Glob, Grep, Bash` — no
-`Edit` or `Write`). Given a Development Plan, it walks every requirement and acceptance criterion,
-searches for the concrete implementing artifact (grep → structural glob → read), quotes verbatim
-evidence, and assigns one of four statuses: `done | partial | missing | cannot-verify`. `Bash` is
-used only to run grep/typecheck commands and capture output as evidence — never to modify state.
-After the per-requirement pass it performs an implicit-concerns sweep (error handling, auth,
-idempotency, test coverage, type safety). Output is a traceability matrix table followed by a gate
-verdict.
+**What it does.** The **read-only final gate** of the pipeline (`tools: Read, Glob, Grep, Bash` —
+no `Edit` or `Write`; `model: sonnet` — the work is search and evidence, not design). It reads the
+**spec's AC-IDs** (not only the plan's tasks) and builds one row per AC: AC → plan task →
+implementation evidence (grep → structural glob → read, quoted verbatim) → test or check matching the
+AC's verification hint → commit (`git log <base>..HEAD -- <paths>`). Each row is
+`done | partial | missing | cannot-verify`; a row is closed only when it is done with a task, a test
+and a commit, and every unclosed row is listed before merge. It also flags plan tasks that satisfy no
+AC and runs an implicit-concerns sweep (error handling, `workspaceId` scoping, idempotency, untested
+paths, type safety). Gate: FAIL on any unclosed P1 or a non-Approved spec, REVIEW on unclosed P2/P3,
+PASS when every row is closed.
 
 **Skill routing.** The skill set is intentionally lean: `typescript-expert` to locate TypeScript
 artifacts, `onion-architecture` to know where backend artifacts should live, and
@@ -231,7 +298,7 @@ gotchas) are appended back to the nearest `INSIGHTS.md`.
 
 ## `brainstorm`
 
-**What it does.** Before the planner commits to a design, compares 2–4 concrete options (files they
+**What it does.** Before the implementation-planner commits to a design, compares 2–4 concrete options (files they
 touch, what they reuse, cost/risk/testability) and recommends one. Read-only; output is a fixed
 Markdown template. Skipped when the design is obvious — a linear task doesn't need it.
 
