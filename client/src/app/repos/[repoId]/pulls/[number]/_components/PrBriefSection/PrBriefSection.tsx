@@ -11,6 +11,8 @@ import { useIsGeneratingPrBrief } from "@/lib/hooks/useIsGeneratingPrBrief";
 import { BlastRadiusCard } from "../BlastRadiusCard/BlastRadiusCard";
 import { IntentCard } from "../IntentCard/IntentCard";
 import { LatestReviewBanner } from "./LatestReviewBanner";
+import { ReviewFocus } from "./ReviewFocus";
+import { RiskAreas } from "./RiskAreas";
 import { shortSha, unusedInputs } from "./briefState";
 import { s } from "./styles";
 
@@ -143,11 +145,7 @@ export function PrBriefSection({ prId, repoId, repoFullName, onPrRefresh }: PrBr
             <IntentCard prId={prId} onDerived={onPrRefresh} />
           )}
           {record && (
-            <div>
-              <h4 style={s.blockTitle}>{t("block.risks")}</h4>
-              {/* Replaced by the risk-areas list when it lands. */}
-              <span style={s.missing}>{t("count.risks", { count: record.risks.risks.length })}</span>
-            </div>
+            <RiskAreas prId={prId} risks={record.risks.risks} />
           )}
         </div>
         <div style={s.column}>
@@ -160,10 +158,7 @@ export function PrBriefSection({ prId, repoId, repoFullName, onPrRefresh }: PrBr
       </div>
 
       {record && (
-        <div>
-          {/* Replaced by the review-focus list when it lands. */}
-          <span style={s.missing}>{t("count.focus", { count: record.review_focus.length })}</span>
-        </div>
+        <ReviewFocus prId={prId} items={record.review_focus} />
       )}
 
       {record && <DataNote inputs={record.inputs} />}

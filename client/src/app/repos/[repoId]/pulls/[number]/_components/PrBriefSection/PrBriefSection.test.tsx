@@ -169,8 +169,9 @@ describe("PrBriefSection", () => {
     expect(server.posts).toBe(1);
     expect(screen.getByText("No intent was available when this brief was generated.")).toBeInTheDocument();
     expect(screen.getByText("No blast radius was available when this brief was generated.")).toBeInTheDocument();
-    expect(screen.getByText("1 risk areas")).toBeInTheDocument();
-    expect(screen.getByText("1 places to read first")).toBeInTheDocument();
+    expect(screen.getByText("Auth touched")).toBeInTheDocument();
+    expect(screen.getByText("src/a.ts:3")).toBeInTheDocument();
+    expect(screen.getByText("— check")).toBeInTheDocument();
     expect(onPrRefresh).toHaveBeenCalledTimes(1);
   });
 

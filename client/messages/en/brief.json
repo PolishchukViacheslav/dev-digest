@@ -7,6 +7,21 @@
     "history": "PR history"
   },
   "noRisks": "No notable risks flagged.",
+  "noFocus": "No review focus suggested.",
+  "focus": {
+    "title": "Review focus — read these first",
+    "reason": "— {reason}"
+  },
+  "risk": {
+    "toggle": "Details for {title}",
+    "severity": "Severity: {severity}",
+    "level": { "high": "high", "medium": "medium", "low": "low" }
+  },
+  "fileRef": {
+    "open": "Open {file} at line {line}",
+    "openFile": "Open {file}",
+    "notInDiff": "File not in this PR's diff"
+  },
   "noHistory": "No prior PRs overlap these files.",
   "overlap": "{count} overlap",
   "unavailable": "Brief not available yet.",
