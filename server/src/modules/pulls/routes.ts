@@ -276,6 +276,7 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
       await container.db
         .update(t.pullRequests)
         .set({
+          headSha: detail.head_sha,
           body: detail.body ?? null,
           // Diff stats aren't on GitHub's PR-list payload — backfill them from
           // the detail fetch so the Pull Requests list shows real size/files.
