@@ -22,6 +22,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-29 — a module facade exposed as a `Container` getter built by `modules/<m>/wiring.ts` (which imports `type Container`) shows up in `pnpm arch:check` as `warn no-circular` (container → wiring → container, plus a second path via `settings/index.ts` → `feature-models.ts`); it is type-only, not a runtime cycle, and warnings don't change the exit code → expect it like repo-intel's, don't restructure or baseline it (server/src/platform/container.ts:143)
 - 2026-11-30 — `GET /repos/:id/pulls` syncs only the most recent page of PRs from GitHub (a fresh import of the upstream repo got 50 of 80+; #250 missing) and there is no import-by-number → in a fresh/scratch DB pick a recent PR for demos or fixtures; older PRs can't be pulled in without a code change (server/src/modules/pulls/routes.ts:26)
 - 2026-11-30 — upstream lesson modules (e.g. `skills` from `upstream/lesson-2-lab/skills`) are written pre-onion: service takes `Container` + a concrete repository (R3), helpers import `db/rows` (R1), the store returns rows (R4). R8 also blocks a module's `wiring.ts` from importing ANOTHER module's repository → when porting, split into ports/service/repository+mapper/wiring; share a store across modules through a `Container` getter (`container.skillStore`, used by skills and conventions) and expose cross-module functions via that module's `index.ts` (`settings/index.ts` → `resolveFeatureModel`) (server/src/platform/container.ts:104, server/src/modules/settings/index.ts:5)
+- 2026-12-06 — Project Context's `readDocs` reports a repo without a clone as `skipped_missing` for every path, so the brief's `BriefDocsSource` cannot emit `no_clone`; the note reads "not found" per document → if a distinct no-clone note is wanted, PC's facade must expose clone presence (server/src/modules/brief/infrastructure/project-docs.ts)
 
 ## Tool & Library Notes
 <!-- Dependency/tool/env quirks and measured facts (timings, limits, sizes) -->
@@ -50,6 +51,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-30 — API Contract Reviewer with/without-skills experiment — 1 entry
 - 2026-12-06 — L04 PR lookup by number + Blast Radius route — 1 entry
 - 2026-12-06 — L04 Blast Radius demo PR + reference styling — 1 entry
+- 2026-12-06 — PR brief wiring, routes, Project Context docs adapter — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
