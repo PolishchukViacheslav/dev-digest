@@ -255,13 +255,22 @@ export class SimpleGitClient implements GitClient {
     return parseBlamePorcelain(raw);
   }
 
-  async log(repo: RepoRef, path?: string): Promise<GitCommit[]> {
-    const log = await this.git(repo).log(path ? { file: path } : undefined);
+  async log(
+    repo: RepoRef,
+    path?: string,
+    opts?: { firstParent?: boolean; maxCount?: number },
+  ): Promise<GitCommit[]> {
+    const options: Record<string, string | number | null> = {};
+    if (path) options.file = path;
+    if (opts?.firstParent) options['--first-parent'] = null;
+    if (opts?.maxCount !== undefined) options.maxCount = opts.maxCount;
+    const log = await this.git(repo).log(Object.keys(options).length ? options : undefined);
     return log.all.map((c) => ({
       sha: c.hash,
       message: c.message,
       author: c.author_name,
       date: c.date,
+      body: c.body,
     }));
   }
 
