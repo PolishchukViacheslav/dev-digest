@@ -7,9 +7,12 @@ import type { BlastDownstreamEntry } from "@devdigest/shared";
 import { useGetBlastRadius } from "@/lib/hooks/useGetBlastRadius";
 import { useResyncRepoIntel } from "@/lib/hooks/repo-intel";
 import { useToast } from "@/lib/toast";
-import { DEFAULT_OPEN_ROWS } from "./constants";
+import { BlastGraph } from "./BlastGraph";
+import { PriorPrs } from "./PriorPrs";
+import { ViewToggle } from "./ViewToggle";
+import { DEFAULT_OPEN_ROWS, type BlastView } from "./constants";
 import { callableSymbolKeys, callerHref, symbolKey, symbolsWithoutCallers } from "./helpers";
-import { CRON_TONE, DEGRADED_TONE, ENDPOINT_TONE, s } from "./styles";
+import { CRON_TONE, DEGRADED_TONE, ENDPOINT_TONE, g, s } from "./styles";
 
 interface BlastRadiusCardProps {
   prId: string;
@@ -26,6 +29,7 @@ export function BlastRadiusCard({ prId, repoId, repoFullName }: BlastRadiusCardP
   const resync = useResyncRepoIntel(repoId);
   // Rows the user toggled; every other row follows the default (first DEFAULT_OPEN_ROWS open).
   const [override, setOverride] = useState<Record<string, boolean>>({});
+  const [view, setView] = useState<BlastView>("tree");
 
   if (isLoading) {
     return (
@@ -93,20 +97,25 @@ export function BlastRadiusCard({ prId, repoId, repoFullName }: BlastRadiusCardP
         {t("title")}
       </SectionLabel>
       <div style={s.body}>
-        <dl style={s.stats}>
-          {stats.map((stat) => (
-            <div key={stat.key} style={s.stat}>
-              <stat.icon aria-hidden="true" size={15} style={s.statIcon} />
-              <dd style={s.statValue}>{stat.value}</dd>
-              <dt style={s.statLabel}>{t(`stat.${stat.key}`)}</dt>
-            </div>
-          ))}
-        </dl>
+        <div style={g.statsRow}>
+          <dl style={s.stats}>
+            {stats.map((stat) => (
+              <div key={stat.key} style={s.stat}>
+                <stat.icon aria-hidden="true" size={15} style={s.statIcon} />
+                <dd style={s.statValue}>{stat.value}</dd>
+                <dt style={s.statLabel}>{t(`stat.${stat.key}`)}</dt>
+              </div>
+            ))}
+          </dl>
+          <ViewToggle value={view} onChange={setView} />
+        </div>
 
         {data.counts.symbols === 0 ? (
           <p style={s.muted}>{t("noSymbols")}</p>
         ) : data.downstream.length === 0 ? (
           <p style={s.muted}>{t("noDownstream", { count: data.counts.symbols })}</p>
+        ) : view === "graph" ? (
+          <BlastGraph data={data} />
         ) : (
           <>
             <ul style={s.list}>
@@ -125,6 +134,8 @@ export function BlastRadiusCard({ prId, repoId, repoFullName }: BlastRadiusCardP
             {uncalled.length > 0 && <p style={s.muted}>{t("noCallers", { symbols: uncalled.join(", ") })}</p>}
           </>
         )}
+        <hr style={g.divider} />
+        <PriorPrs prId={prId} />
       </div>
     </Card>
   );
@@ -169,9 +180,7 @@ function SymbolRow({
         </span>
         <span style={s.count}>{t("callerCount", { count: entry.callers.length })}</span>
         {entry.endpoints_affected.length > 0 && (
-          <span style={s.countPlain}>
-            {t("endpointCount", { count: entry.endpoints_affected.length })}
-          </span>
+          <span style={s.countPlain}>{t("endpointCount", { count: entry.endpoints_affected.length })}</span>
         )}
       </button>
       {open && (

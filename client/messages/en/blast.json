@@ -9,15 +9,21 @@
     "crons": "cron/jobs"
   },
   "view": {
-    "tree": "tree",
-    "graph": "graph"
+    "label": "View",
+    "tree": "Tree",
+    "graph": "Graph"
   },
   "callerCount": "{count, plural, one {# caller} other {# callers}}",
   "endpointCount": "{count, plural, one {# endpoint} other {# endpoints}}",
   "noDownstream": "{count, plural, one {# changed symbol} other {# changed symbols}}, no downstream callers found.",
   "graph": {
     "empty": "No downstream callers to graph.",
-    "ariaLabel": "Blast radius graph"
+    "ariaLabel": "Blast radius graph",
+    "legend": {
+      "symbol": "changed symbol",
+      "callers": "callers",
+      "endpoints": "endpoints affected"
+    }
   },
   "noSymbols": "No changed symbols were found in this PR.",
   "noCallers": "No callers found for: {symbols}",
@@ -38,5 +44,15 @@
     "button": "Resync",
     "started": "Resync started. Reload in a moment to see the updated map.",
     "error": "Could not start the resync: {message}"
+  },
+  "prior": {
+    "title": "Prior PRs touching these files",
+    "loading": "Loading earlier PRs…",
+    "loadError": "Could not load earlier PRs.",
+    "retry": "Retry",
+    "empty": "No earlier PRs touched these files.",
+    "degraded": "The repo clone is missing, so history could not be read.",
+    "prTitle": "#{number} {title}",
+    "byline": "{author} · {date}"
   }
 }
