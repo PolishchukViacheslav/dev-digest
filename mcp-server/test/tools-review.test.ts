@@ -21,11 +21,12 @@ function reviewApi(over: Partial<DevDigestApi> = {}): DevDigestApi {
 }
 
 describe('review tools', () => {
-  it('exposes the four lab tools with the expected annotations', async () => {
+  it('exposes the five lab tools with the expected annotations', async () => {
     const { client } = await connect(reviewApi());
     const { tools } = await client.listTools();
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
-    expect(Object.keys(byName).sort()).toEqual(['get_conventions', 'get_findings', 'list_agents', 'run_agent_on_pr']);
+    expect(Object.keys(byName).sort()).toEqual(['get_blast_radius', 'get_conventions', 'get_findings', 'list_agents', 'run_agent_on_pr']);
+    expect(byName.get_blast_radius?.annotations).toMatchObject({ readOnlyHint: true });
     expect(byName.run_agent_on_pr?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(byName.get_findings?.annotations).toMatchObject({ readOnlyHint: true });
     expect(byName.get_findings?.inputSchema.required).toEqual(['repo', 'pr']);
@@ -75,5 +76,14 @@ describe('review tools', () => {
     const { client } = await connect(reviewApi());
     const res = await client.callTool({ name: 'get_findings', arguments: { repo: 'acme/payments-api', pr: 3, min_severity: 'BLOCKER' } });
     expect(res.isError).toBe(true);
+  });
+});
+
+describe('get_blast_radius (lab stub)', () => {
+  it('says honestly that the map is not available yet', async () => {
+    const { client } = await connect(fakeApi());
+    const res = await client.callTool({ name: 'get_blast_radius', arguments: { repo: 'acme/payments-api', pr: 3 } });
+    expect(res.isError).toBe(true);
+    expect(JSON.stringify(res.content)).toMatch(/not available yet/);
   });
 });

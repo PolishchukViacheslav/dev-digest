@@ -5,6 +5,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import type { DevDigestApi } from './api/client.js';
 import type { Config } from './config.js';
+import { registerGetBlastRadius } from './tools/get-blast-radius.js';
 import { registerGetConventions } from './tools/get-conventions.js';
 import { registerGetFindings } from './tools/get-findings.js';
 import { registerListAgents } from './tools/list-agents.js';
@@ -33,5 +34,6 @@ export function createServer({ api, config }: ServerDeps): McpServer {
   registerRunAgentOnPr(server, api, config);
   registerGetFindings(server, api);
   registerGetConventions(server, api);
+  registerGetBlastRadius(server);
   return server;
 }
