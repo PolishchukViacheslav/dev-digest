@@ -6,6 +6,7 @@ import { Button, Card, EmptyState, Skeleton } from "@devdigest/ui";
 import type { OnboardingSkeletonReason, OnboardingTour } from "@devdigest/shared";
 import { ApiError } from "@/lib/api";
 import { useSettings } from "@/lib/hooks/core";
+import { useActiveRepo } from "@/lib/repo-context";
 import { useResyncRepoIntel } from "@/lib/hooks/repo-intel";
 import { useGenerateOnboardingTour } from "@/lib/hooks/useGenerateOnboardingTour";
 import { useGetOnboardingTour } from "@/lib/hooks/useGetOnboardingTour";
@@ -26,6 +27,8 @@ export function OnboardingTourView({ repoId, repoName }: OnboardingTourViewProps
   const { data, isLoading, isError, refetch } = useGetOnboardingTour(repoId);
   const generate = useGenerateOnboardingTour();
   const generating = useIsGeneratingOnboardingTour(repoId);
+  const { repos } = useActiveRepo();
+  const fullName = repos.find((r) => r.id === repoId)?.full_name ?? null;
 
   const run = () => generate.mutate(repoId);
 
@@ -135,7 +138,7 @@ export function OnboardingTourView({ repoId, repoName }: OnboardingTourViewProps
           />
         </Card>
       ) : (
-        <TourSections tour={tour as OnboardingTour} />
+        <TourSections tour={tour as OnboardingTour} fullName={fullName} />
       )}
     </section>
   );

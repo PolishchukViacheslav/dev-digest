@@ -112,7 +112,10 @@ describe("OnboardingTourView", () => {
     for (const [reason, line] of Object.entries(lines) as [OnboardingSkeletonReason, string][]) {
       const server = stub({ get: state(skeleton(reason)) });
       view();
-      expect(await screen.findByText(new RegExp(line))).toBeInTheDocument();
+      // the status line, not the first-tasks empty note that repeats the short reason
+      expect(
+        await screen.findByText(new RegExp(`^(Generated without the model: )?${line}`)),
+      ).toBeInTheDocument();
       const resync = screen.queryByRole("button", { name: "Resync" });
       if (reason.startsWith("index_")) {
         await userEvent.click(resync as HTMLElement);

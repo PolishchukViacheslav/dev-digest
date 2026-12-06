@@ -1,5 +1,6 @@
 import { FEATURE_MODELS } from "@devdigest/shared";
 import type { OnboardingSkeletonReason, Settings } from "@devdigest/shared";
+import { githubBlobUrl } from "@/lib/github-urls";
 
 export const SECTION_KINDS = [
   "architecture",
@@ -32,4 +33,23 @@ export function onboardingProvider(settings: Settings | undefined): string {
   const override = settings?.feature_models?.onboarding?.provider;
   if (override) return override;
   return FEATURE_MODELS.find((f) => f.id === "onboarding")?.defaultProvider ?? "";
+}
+
+/** Tour section anchor id; the "On this page" links point at it. */
+export function sectionAnchor(kind: (typeof SECTION_KINDS)[number]): string {
+  return `tour-${kind}`;
+}
+
+/** What the copy button puts on the clipboard: the command, from its package directory when not the root. */
+export function commandToCopy(step: { command: string; cwd: string }): string {
+  return step.cwd === "." ? step.command : `cd ${step.cwd} && ${step.command}`;
+}
+
+/** The file at the indexed commit on GitHub, or null when there is no repo name or no indexed SHA to pin it to. */
+export function tourFileUrl(
+  fullName: string | null | undefined,
+  sha: string | null | undefined,
+  path: string,
+): string | null {
+  return fullName && sha ? githubBlobUrl(fullName, sha, path) : null;
 }

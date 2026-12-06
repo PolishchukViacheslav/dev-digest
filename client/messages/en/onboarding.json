@@ -60,5 +60,20 @@
       "line": "Generated without the model: the model returned an invalid answer",
       "short": "the model returned an invalid answer"
     }
+  },
+  "onThisPage": "On this page",
+  "open": "Open",
+  "openOnGithub": "Open {path} on GitHub",
+  "copy": "Copy",
+  "copyCommand": "Copy command: {command}",
+  "copied": "Copied",
+  "diagramSource": "Diagram source (could not be rendered)",
+  "empty": {
+    "architecture": "No architecture overview is available for this tour.",
+    "critical_paths": "No critical paths are available for this tour.",
+    "run_locally": "No run commands could be confirmed from the repo's scripts.",
+    "reading_path": "No guided reading path is available for this tour.",
+    "first_tasks": "No first tasks were suggested.",
+    "first_tasks_reason": "No first tasks: {reason}."
   }
 }
