@@ -17,6 +17,8 @@ export {
   wrapUntrusted,
   estimateTokens,
   renderIntentSection,
+  renderProjectContextSection,
+  type SpecDoc,
   type PromptParts,
   type AssembledPrompt,
   type PromptIntent,
