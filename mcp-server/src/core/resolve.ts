@@ -14,8 +14,11 @@ function listed(values: string[]): string {
   return values.length > MAX_LISTED ? `${head}, … (${values.length} total)` : head;
 }
 
-/** Matches "owner/name" exactly (case-insensitive), or a bare repo name when it is unique. */
+/** Matches the DevDigest repo id, "owner/name" exactly (case-insensitive), or a bare repo name when it is unique. */
 export function matchRepo(repos: ApiRepo[], input: string): ApiRepo {
+  // The DevDigest repo id (the uuid in /repos/<id>/pulls/<n> URLs) works too.
+  const byId = repos.find((r) => r.id === input.trim());
+  if (byId) return byId;
   const needle = input.trim().replace(/^https:\/\/github\.com\//i, '').replace(/\.git$/i, '').toLowerCase();
   const exact = repos.filter((r) => r.full_name.toLowerCase() === needle);
   const byName = needle.includes('/') ? [] : repos.filter((r) => r.name.toLowerCase() === needle);

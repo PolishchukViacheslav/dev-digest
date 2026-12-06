@@ -4,7 +4,7 @@ import { z } from 'zod';
 export const RepoArg = z
   .string()
   .min(1)
-  .describe('Repository as owner/name, e.g. "ai-agentic-engineering-neo/dev-digest" (a bare name works if unique).');
+  .describe('Repository as owner/name, e.g. "ai-agentic-engineering-neo/dev-digest" (a bare name works if unique, so does the DevDigest repo id).');
 
 export const PrArg = z.number().int().positive().describe('Pull request number on GitHub, e.g. 3.');
 

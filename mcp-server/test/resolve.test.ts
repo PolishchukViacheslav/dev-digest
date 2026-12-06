@@ -10,6 +10,9 @@ describe('matchRepo', () => {
     expect(matchRepo(REPOS, 'AI-Agentic-Engineering-Neo/dev-digest').id).toBe('r-up');
     expect(matchRepo(REPOS, 'https://github.com/acme/payments-api.git').id).toBe('r-acme');
   });
+  it('accepts the DevDigest repo id', () => {
+    expect(matchRepo(REPOS, 'r-fork').full_name).toBe('PolishchukViacheslav/dev-digest');
+  });
   it('accepts a bare name only when it is unique', () => {
     expect(matchRepo(REPOS, 'payments-api').id).toBe('r-acme');
     expect(() => matchRepo(REPOS, 'dev-digest')).toThrow(/ambiguous.*owner\/name/);
