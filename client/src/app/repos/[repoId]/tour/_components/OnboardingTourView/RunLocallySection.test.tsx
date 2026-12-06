@@ -30,10 +30,12 @@ describe("RunLocallySection", () => {
     expect(writeText).toHaveBeenLastCalledWith("docker compose up -d");
     expect(await screen.findByText("Copied")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Copy command: pnpm dev" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy command: cd server && pnpm dev" }));
     expect(writeText).toHaveBeenLastCalledWith("cd server && pnpm dev");
     expect(writeText.mock.calls.flat().join(" ")).not.toMatch(/needs Docker|starts the API/);
     expect(screen.getByText("starts the API")).toBeInTheDocument();
+    // shows the command exactly as copied
+    expect(screen.getByText("cd server && pnpm dev")).toBeInTheDocument();
   });
 
   it("falls back to execCommand when the clipboard API rejects", async () => {
@@ -42,7 +44,7 @@ describe("RunLocallySection", () => {
     const exec = vi.fn().mockReturnValue(true);
     Object.defineProperty(document, "execCommand", { value: exec, configurable: true });
     renderWithProviders(<RunLocallySection section={run} />);
-    await userEvent.click(screen.getByRole("button", { name: "Copy command: pnpm dev" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy command: cd server && pnpm dev" }));
     expect(exec).toHaveBeenCalledWith("copy");
     expect(await screen.findByText("Copied")).toBeInTheDocument();
   });

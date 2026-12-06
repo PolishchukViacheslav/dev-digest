@@ -7,7 +7,7 @@ import { commandToCopy } from "./helpers";
 import { useCopyCommand } from "./useCopyCommand";
 import { s } from "./styles";
 
-/** Numbered commands, each with a copy button that copies the command only, never the note. */
+/** Numbered commands shown exactly as copied (with `cd <dir> &&` outside the root); the note is never copied. */
 export function RunLocallySection({ section }: { section: OnboardingSection | undefined }) {
   const t = useTranslations("onboarding");
   const { copiedKey, copy } = useCopyCommand();
@@ -24,13 +24,13 @@ export function RunLocallySection({ section }: { section: OnboardingSection | un
               <li key={key} style={s.row}>
                 <span style={s.index}>{i + 1}.</span>
                 <span style={s.rowText}>
-                  <code style={s.command}>{step.command}</code>
+                  <code style={s.command}>{commandToCopy(step)}</code>
                   {step.note && <span style={s.why}>{step.note}</span>}
                 </span>
                 <button
                   type="button"
                   style={s.copyBtn}
-                  aria-label={t("copyCommand", { command: step.command })}
+                  aria-label={t("copyCommand", { command: commandToCopy(step) })}
                   onClick={() => copy(key, commandToCopy(step))}
                 >
                   {t("copy")}
