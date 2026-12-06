@@ -39,6 +39,8 @@ const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   // `.env` (and .env.example) ship `LOG_LEVEL=` empty; an empty string is not a
   // valid enum member, so coerce '' → undefined to fall through to the default.
+  // Local-only prompt-structure logging (see AppConfig.promptLogVerbose).
+  PROMPT_LOG_VERBOSE: z.string().optional(),
   LOG_LEVEL: z.preprocess(
     (v) => (v === '' ? undefined : v),
     z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
@@ -75,7 +77,16 @@ export type AppConfig = {
    * EXACTLY like the ripgrep-only baseline.
    */
   repoIntelEnabled: boolean;
+  /**
+   * Verbose prompt logging: adds trusted prompt text, the hunk-header outline
+   * and the intent classifier result to the logs (never PR/issue/spec contents
+   * or diff bodies). Effective only when PROMPT_LOG_VERBOSE=true AND
+   * NODE_ENV=development AND the API binds to loopback.
+   */
+  promptLogVerbose: boolean;
 };
+
+const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '::1'];
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = EnvSchema.parse(env);
@@ -104,5 +115,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     webOrigin: `http://localhost:${parsed.WEB_PORT}`,
     embeddingsEnabled: parsed.EMBEDDINGS_ENABLED === 'true',
     repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
+    promptLogVerbose:
+      parsed.PROMPT_LOG_VERBOSE === 'true' &&
+      parsed.NODE_ENV === 'development' &&
+      LOOPBACK_HOSTS.includes(parsed.API_HOST),
   };
 }

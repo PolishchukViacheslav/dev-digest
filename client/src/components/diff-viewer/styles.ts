@@ -1,4 +1,6 @@
 import type { CSSProperties } from "react";
+import type { Severity } from "@devdigest/shared";
+import { SEV } from "@devdigest/ui";
 import type { Line } from "./helpers";
 
 /** Co-located styles for the DiffViewer (extracted from inline styles). */
@@ -71,7 +73,22 @@ export const s = {
     color: "var(--text-primary)",
     paddingRight: 12,
   } satisfies CSSProperties,
+  findingLabel: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 0,
+    padding: "0 12px 0 8px",
+    fontSize: 11,
+    fontWeight: 600,
+    userSelect: "none",
+  } satisfies CSSProperties,
 } as const;
+
+/** A line cited by a finding: an inset left stripe in the severity colour (no layout shift). */
+export function findingStripeFor(severity: Severity): CSSProperties {
+  return { boxShadow: `inset 3px 0 0 ${SEV[severity].c}` };
+}
 
 /** Chevron rotates 90deg when the file card is open. */
 export function chevronFor(open: boolean): CSSProperties {

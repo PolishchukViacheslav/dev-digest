@@ -6,6 +6,10 @@
 export {
   assemblePrompt,
   wrapUntrusted,
+  estimateTokens,
+  renderIntentSection,
   type PromptParts,
   type AssembledPrompt,
+  type PromptIntent,
+  type PromptSectionStat,
 } from '@devdigest/reviewer-core';

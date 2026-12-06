@@ -6,8 +6,9 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
 import type { PrFile } from "@/lib/types";
+import type { FindingRecord } from "@devdigest/shared";
 import { AUTO_EXPAND_MAX_LINES } from "../constants";
-import { parsePatch, type Line } from "../helpers";
+import { parsePatch, worstSeverity, type Line } from "../helpers";
 import {
   buildThreads,
   keysForLine,
@@ -16,7 +17,8 @@ import {
   type DiffCommentApi,
 } from "../comments";
 import { s, chevronFor } from "../styles";
-import { CodeLine } from "../CodeLine";
+import { CodeLine } from "../CodeLine/CodeLine";
+import type { DiffFindingsApi, LineMarker } from "../findings";
 import { OutdatedComments } from "../OutdatedComments";
 
 /** Threads anchored to a given parsed line (RIGHT=new, LEFT=old). */
@@ -38,7 +40,17 @@ function lineKeyOf(ln: Line): string {
   return ln.kind === "hunk" ? `hunk:${ln.text}` : `${ln.kind}:${ln.oldNo ?? ""}:${ln.newNo ?? ""}`;
 }
 
-export function FileCard({ file, commenting }: { file: PrFile; commenting?: DiffCommentApi }) {
+const NO_FINDINGS: FindingRecord[] = [];
+
+export function FileCard({
+  file,
+  commenting,
+  findings: findingsApi,
+}: {
+  file: PrFile;
+  commenting?: DiffCommentApi;
+  findings?: DiffFindingsApi;
+}) {
   const t = useTranslations("shell");
   const [open, setOpen] = React.useState(
     (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
@@ -57,6 +69,34 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
     return partitionThreads(fileThreads, renderedKeys);
   }, [comments, file.path, lines]);
 
+  const fileFindings = findingsApi?.byFile.get(file.path) ?? NO_FINDINGS;
+  const showFindings = !!findingsApi?.show && fileFindings.length > 0;
+  // Anchor a finding to its start_line on the new side (RIGHT); the rest go to the end.
+  const { findingsByLine, unanchored } = React.useMemo(() => {
+    const byLine = new Map<number, FindingRecord[]>();
+    const newLines = new Set<number>();
+    for (const ln of lines) if (ln.kind !== "del" && ln.newNo != null) newLines.add(ln.newNo);
+    const rest: FindingRecord[] = [];
+    for (const f of fileFindings) {
+      if (newLines.has(f.start_line)) {
+        const list = byLine.get(f.start_line) ?? [];
+        list.push(f);
+        byLine.set(f.start_line, list);
+      } else rest.push(f);
+    }
+    return { findingsByLine: byLine, unanchored: rest };
+  }, [fileFindings, lines]);
+  const severityLabel = findingsApi?.severityLabel;
+  const markerByLine = React.useMemo(() => {
+    const out = new Map<number, LineMarker>();
+    if (!severityLabel) return out;
+    for (const [line, list] of findingsByLine) {
+      const severity = worstSeverity(list);
+      if (severity) out.set(line, { severity, label: severityLabel(severity) });
+    }
+    return out;
+  }, [findingsByLine, severityLabel]);
+
   const commentCount = commenting
     ? commenting.comments.filter((c) => c.path === file.path).length
     : 0;
@@ -74,6 +114,22 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
         <Icon.FileText aria-hidden="true" size={14} style={s.fileIcon} />
         <span className="mono" style={s.filePath}>
           {file.path}
+          {fileFindings.length > 0 && (
+            <span
+              role="img"
+              aria-label={t("diffViewer.hasFindings")}
+              title={t("diffViewer.hasFindings")}
+              style={{
+                display: "inline-block",
+                width: 7,
+                height: 7,
+                borderRadius: "50%",
+                background: "var(--danger, #f85149)",
+                marginLeft: 8,
+                verticalAlign: "middle",
+              }}
+            />
+          )}
         </span>
         <span className="mono tnum" style={s.fileStat}>
           <span style={s.addText}>+{file.additions}</span>{" "}
@@ -93,15 +149,39 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
           {lines.length === 0 ? (
             <div style={s.noDiff}>{t("diffViewer.noDiffText")}</div>
           ) : (
-            lines.map((ln) => (
-              <CodeLine
-                key={lineKeyOf(ln)}
-                ln={ln}
-                path={file.path}
-                threads={threadsForLine(ln, matched)}
-                commenting={commenting}
-              />
-            ))
+            lines.map((ln) => {
+              const newLine = ln.kind !== "del" && ln.newNo != null ? ln.newNo : null;
+              const lineFindings =
+                showFindings && newLine != null ? findingsByLine.get(newLine) : undefined;
+              return (
+                <React.Fragment key={lineKeyOf(ln)}>
+                  <CodeLine
+                    ln={ln}
+                    path={file.path}
+                    threads={threadsForLine(ln, matched)}
+                    commenting={commenting}
+                    marker={newLine != null ? markerByLine.get(newLine) : undefined}
+                  />
+                  {lineFindings?.map((f) => (
+                    <div key={f.id} style={{ padding: "8px 12px 8px 48px" }}>
+                      {findingsApi?.render(f)}
+                    </div>
+                  ))}
+                </React.Fragment>
+              );
+            })
+          )}
+          {showFindings && unanchored.length > 0 && (
+            <div style={{ padding: "8px 12px", borderTop: "1px solid var(--border)" }}>
+              <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 6 }}>
+                {t("diffViewer.findingsOutsideDiff")}
+              </div>
+              {unanchored.map((f) => (
+                <div key={f.id} style={{ marginBottom: 8 }}>
+                  {findingsApi?.render(f)}
+                </div>
+              ))}
+            </div>
           )}
           {commenting?.showComments && <OutdatedComments threads={outdated} />}
         </div>

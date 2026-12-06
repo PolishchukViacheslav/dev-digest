@@ -7,6 +7,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 ## What Works
 <!-- Approaches and solutions proven to work in this module -->
 - 2026-11-29 — LLM reviewers cite wrong line numbers when they count lines in a raw unified diff (a real R6 finding landed 6 lines off) and sometimes return HTML-escaped quotes (`=&gt;` for `=>`) → give reviewers the diff annotated with new-file line numbers, and entity-decode quotes before grounding them against the file (.claude/skills/pr-self-review/scripts/lib.mjs:121, :253)
+- 2026-11-30 — verify a branch that adds a migration without touching the shared dev DB (auto mode refuses `db:migrate` on it): `CREATE DATABASE devdigest_l03` in the same container, run the worktree server with `DATABASE_URL=postgres://devdigest:devdigest@localhost:5432/devdigest_l03 API_PORT=3101` → `pnpm db:migrate && pnpm db:seed`, import repos with `POST /repos {url}`, and point a client at it (`NEXT_PUBLIC_API_BASE=http://localhost:3101 next dev -p 3100`). Driving that app with a headless-Chrome CDP screencast caught two runtime crashes that typecheck and tests missed (server/src/platform/config.ts:16)
 
 ## What Doesn't Work
 <!-- Dead ends and antipatterns: what was tried, why it failed, what to do instead (highest value) -->
@@ -32,6 +33,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 <!-- One line per session that added entries: date — task — entries -->
 - 2026-11-22 — severity-testing reviewer fixture PR — 2 entries
 - 2026-11-29 — pr-self-review skill (gate, hook, agents) — 5 entries
+- 2026-11-30 — L03 (Smart Diff + Intent Layer) verification and demo — 1 entry
 - 2026-11-30 — L02 homework (conventions extractor, API contract reviewer skills) — 2 entries
 
 ## Open Questions

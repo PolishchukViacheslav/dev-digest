@@ -52,6 +52,20 @@ export const prIntent = pgTable('pr_intent', {
   intent: text('intent').notNull(),
   inScope: jsonb('in_scope').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
   outOfScope: jsonb('out_of_scope').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  // Intent layer: classifier output + provenance. `intent` holds the summary.
+  // Local jsonb types (no @devdigest/shared here — drizzle-kit loads schema
+  // files outside the TS path aliases); the mapper parses them with Zod.
+  confidence: text('confidence'),
+  missingContext: jsonb('missing_context').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  sources: jsonb('sources')
+    .$type<{ kind: string; ref: string; status: string; detail?: string | null; chars: number }[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
+  /** PR head SHA the intent was derived at — the reuse/staleness key. */
+  headSha: text('head_sha'),
+  provider: text('provider'),
+  model: text('model'),
+  derivedAt: timestamp('derived_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const prBrief = pgTable('pr_brief', {

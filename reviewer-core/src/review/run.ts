@@ -7,9 +7,10 @@ import type {
   UnifiedDiff,
 } from '@devdigest/shared';
 import { Review as ReviewSchema } from '@devdigest/shared';
-import { assemblePrompt } from '../prompt.js';
+import { assemblePrompt, type PromptIntent } from '../prompt.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
+import { ScopedReviewSchema, applyScopeGate } from './scope.js';
 
 /**
  * reviewPullRequest — the review engine entry point.
@@ -33,6 +34,18 @@ export const DEFAULT_REVIEW_MAX_RETRIES = 2;
 
 export type ReviewStrategy = 'auto' | 'single-pass' | 'map-reduce';
 export type ReviewMode = 'single-pass' | 'map-reduce';
+
+/**
+ * Optional structured logger injected by the caller (pino-like; structural so
+ * the engine imports nothing). Lines carry prompt STRUCTURE only — sections,
+ * lengths, token estimates, model, tokens, cost — never diff or PR text.
+ * `verbose` is present only when the caller enabled local verbose logging and
+ * receives trusted text only.
+ */
+export interface ReviewLogger {
+  info(obj: Record<string, unknown>, msg: string): void;
+  verbose?(obj: Record<string, unknown>, msg: string): void;
+}
 
 /** Progress event emitted during a review (server → SSE bus, runner → log). */
 export interface ReviewEvent {
@@ -73,6 +86,16 @@ export interface ReviewInput {
   prDescription?: string;
   /** Task framing line, e.g. "Review PR #482 …". */
   task?: string;
+  /**
+   * Derived PR intent (untrusted). When set: rendered as `## PR intent & scope`,
+   * the trusted SCOPE POLICY is added, the model tags findings `in_scope`, and
+   * the scope gate runs after grounding. Undefined → behaviour unchanged.
+   */
+  intent?: PromptIntent;
+  /** Correlation id stamped on every structured log line (shared with the intent call). */
+  correlationId?: string;
+  /** Optional structured logger (see ReviewLogger). */
+  logger?: ReviewLogger;
   /** Override the structured-output retry budget. */
   maxRetries?: number;
   /** Override the map-reduce line threshold. */
@@ -110,6 +133,8 @@ export interface ReviewOutcome {
   costUsd: number | null;
   /** Joined raw model outputs (for the run trace). */
   raw: string;
+  /** Scope-gate counts — present only when the review ran with an intent. */
+  scope?: { inScope: number; droppedOutOfScope: number; outOfScopeSignals: number };
 }
 
 function selectMode(strategy: ReviewStrategy, diff: UnifiedDiff, threshold: number): ReviewMode {
@@ -136,7 +161,12 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     repoMap: input.repoMap,
     prDescription: input.prDescription,
     task: input.task,
+    intent: input.intent,
   };
+  const { logger, correlationId } = input;
+  // With an intent the model also tags `in_scope`; the schemaName stays
+  // 'Review' either way (mock providers key fixtures by it).
+  const schema = input.intent ? ScopedReviewSchema : ReviewSchema;
 
   // Whole-diff assembly is the trace default; overwritten below for single-pass.
   let assembly: PromptAssembly = assemblePrompt({ ...promptParts, diff: input.diff.raw }).assembly;
@@ -171,14 +201,56 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     );
     const a = assemblePrompt({ ...promptParts, diff: chunk.diffText });
     if (mode === 'single-pass') assembly = a.assembly;
+    const totalChars = a.messages.reduce((n, m) => n + m.content.length, 0);
+    logger?.info(
+      {
+        event: 'llm.prompt',
+        call: 'review',
+        correlationId,
+        model: input.model,
+        mode,
+        chunk: chunk.label,
+        sections: a.sections,
+        totalChars,
+        estTokens: a.sections.reduce((n, sec) => n + sec.estTokens, 0),
+      },
+      'review prompt assembled',
+    );
+    logger?.verbose?.(
+      {
+        event: 'llm.prompt.verbose',
+        call: 'review',
+        correlationId,
+        chunk: chunk.label,
+        trustedText: { system: a.messages[0]?.content ?? '' },
+      },
+      'review prompt (trusted parts)',
+    );
+    const started = Date.now();
     const res = await input.llm.completeStructured<Review>({
       model: input.model,
-      schema: ReviewSchema,
+      schema,
       schemaName: 'Review',
       messages: a.messages,
       maxRetries,
       ...(input.sessionId ? { sessionId: input.sessionId } : {}),
     });
+    logger?.info(
+      {
+        event: 'llm.call',
+        call: 'review',
+        correlationId,
+        model: res.model || input.model,
+        chunk: chunk.label,
+        tokensIn: res.tokensIn,
+        tokensOut: res.tokensOut,
+        // null = unknown price (never coerced to 0).
+        costUsd: res.costUsd,
+        attempts: res.attempts,
+        durationMs: Date.now() - started,
+      },
+      'review llm call done',
+    );
     tokensIn += res.tokensIn;
     tokensOut += res.tokensOut;
     costUsd = costUsd == null || res.costUsd == null ? null : costUsd + res.costUsd;
@@ -201,11 +273,31 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   }
   emit('result', `Citation grounding: ${grounding}`);
 
-  // Score is derived from the findings that SURVIVED grounding (not the model's
-  // self-reported number, and not the pre-grounding set) so the score, the
-  // findings list, and the deterministic event always agree.
+  // Scope gate — only with an intent, and always AFTER grounding: drops
+  // out-of-scope non-critical findings, keeps each out-of-scope CRITICAL as one
+  // signal, and strips the `in_scope` tag from what is returned.
+  let findings: Finding[] = ground.kept;
+  let scope: ReviewOutcome['scope'];
+  if (input.intent) {
+    const gate = applyScopeGate(ground.kept);
+    findings = gate.kept;
+    scope = {
+      inScope: gate.inScope,
+      droppedOutOfScope: gate.droppedOutOfScope,
+      outOfScopeSignals: gate.outOfScopeSignals,
+    };
+    emit(
+      'info',
+      `scope gate: kept ${gate.inScope} in-scope, dropped ${gate.droppedOutOfScope} out-of-scope (non-critical or merged), ${gate.outOfScopeSignals} out-of-scope critical signal(s)`,
+    );
+    logger?.info({ event: 'review.scope_gate', call: 'review', correlationId, ...scope }, 'review scope gate');
+  }
+
+  // Score is derived from the findings that SURVIVED grounding (and the scope
+  // gate) — not the model's self-reported number — so the score, the findings
+  // list, and the deterministic event always agree.
   return {
-    review: { ...merged, findings: ground.kept, score: scoreFromFindings(ground.kept) },
+    review: { ...merged, findings, score: scoreFromFindings(findings) },
     grounding,
     dropped: ground.dropped,
     mode,
@@ -215,5 +307,6 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     tokensOut,
     costUsd,
     raw: raws.join('\n---\n'),
+    ...(scope ? { scope } : {}),
   };
 }

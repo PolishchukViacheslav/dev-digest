@@ -31,6 +31,8 @@ import type {
   AuthWorkspace,
   SecretsProvider,
   SecretKey,
+  WebFetchClient,
+  WebFetchResult,
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from './git/diff-parser.js';
 
@@ -249,6 +251,8 @@ export interface MockGitOptions {
   head?: string;
   /** Head `currentHead()` returns AFTER `sync()` runs — simulates fetch+reset advancing HEAD. */
   syncedHead?: string;
+  /** `readFileAt` content keyed by `<ref>:<path>` (falls back to `files[path]`). */
+  filesAt?: Record<string, string>;
 }
 
 export class MockGitClient implements GitClient {
@@ -292,6 +296,30 @@ export class MockGitClient implements GitClient {
   }
   async readFile(_repo: RepoRef, path: string): Promise<string> {
     return this.opts.files?.[path] ?? '';
+  }
+  async readFileAt(_repo: RepoRef, ref: string, path: string): Promise<string> {
+    const content = this.opts.filesAt?.[`${ref}:${path}`] ?? this.opts.files?.[path];
+    if (content === undefined) throw new Error('not found');
+    return content;
+  }
+}
+
+// ---------- Mock WebFetch ----------
+export interface MockWebFetchOptions {
+  /** Result per exact URL; unconfigured URLs return a `network_error`. */
+  responses?: Record<string, WebFetchResult>;
+}
+
+export class MockWebFetchClient implements WebFetchClient {
+  public calls: string[] = [];
+
+  constructor(private opts: MockWebFetchOptions = {}) {}
+
+  async fetchText(url: string): Promise<WebFetchResult> {
+    this.calls.push(url);
+    return (
+      this.opts.responses?.[url] ?? { ok: false, reason: 'network_error', detail: 'mock: no response' }
+    );
   }
 }
 

@@ -5,6 +5,7 @@
    Tab state lives in query (?tab). */
 "use client";
 
+import { useEffect, useRef } from "react";
 import { notFound, useParams, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Skeleton, ErrorState } from "@devdigest/ui";
@@ -18,6 +19,7 @@ import { DiffTab } from "./_components/DiffTab";
 import RunTraceDrawer from "./_components/RunTraceDrawer";
 import { usePullDetail, usePulls } from "../../../../../lib/hooks";
 import { useQueryClient } from "@tanstack/react-query";
+import { intentQueries } from "../../../../../lib/queries/intentQueries";
 import { usePrReviews, useCancelRun, usePrActiveRuns, usePrRuns, useDeleteRun } from "../../../../../lib/hooks/reviews";
 import { useActiveRepo, useRepoNotFound } from "../../../../../lib/repo-context";
 import { ApiError } from "../../../../../lib/api";
@@ -65,6 +67,23 @@ export default function PRDetailPage() {
   const invalidateRunHistory = () => {
     if (prId) qc.invalidateQueries({ queryKey: ["pr-runs", prId] });
   };
+  // A run can finish while another tab is open (FindingsTab's onRunDone only fires while
+  // it is mounted), so refresh findings on every running → idle edge
+  // of the server-polled active runs. Files changed then updates its counters, dots and
+  // line marks without a reload.
+  // Plain deps instead of useEffectEvent: the React build Next 15.5 bundles for SSR has no
+  // `useEffectEvent` named export (the page 500s). refetch and the query client are
+  // stable, so the effect still only acts on the running → idle edge.
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (reviewRunning) {
+      wasRunning.current = true;
+    } else if (wasRunning.current) {
+      wasRunning.current = false;
+      if (!prId) return;
+      void refetchReviews();
+    }
+  }, [reviewRunning, prId, refetchReviews]);
 
   const tab = search.get("tab") ?? "overview";
   const traceRunId = search.get("trace");
@@ -168,7 +187,7 @@ export default function PRDetailPage() {
       />
 
       <div style={{ padding: "24px 32px 44px", display: "flex", flexDirection: "column", gap: 24, maxWidth: 1080, margin: "0 auto" }}>
-        {tab === "overview" && <OverviewTab prBody={pr.body} />}
+        {tab === "overview" && <OverviewTab prId={prId} prBody={pr.body} onPrRefresh={() => refetch()} />}
 
         {tab === "findings" && (
           <FindingsTab
@@ -191,6 +210,8 @@ export default function PRDetailPage() {
               invalidateActiveRuns();
               invalidateRunHistory();
               refetchReviews();
+              // Reviews auto-derive the intent server-side: pick it up.
+              qc.invalidateQueries({ queryKey: intentQueries.detail(prId).queryKey });
             }}
           />
         )}

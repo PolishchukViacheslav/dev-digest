@@ -39,6 +39,8 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
       req.params.id,
       targets,
       req.log,
+      // Request id = correlation id shared by the intent and review LLM calls.
+      req.id,
     );
     return { pr_id: req.params.id, runs, reviews };
   });

@@ -1,7 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import type { Container } from '../../platform/container.js';
 import type { Provider, Review, RunTrace, UnifiedDiff } from '@devdigest/shared';
-import { reviewPullRequest, countBlockers } from '@devdigest/reviewer-core';
+import {
+  reviewPullRequest,
+  countBlockers,
+  renderIntentSection,
+  estimateTokens,
+  type PromptIntent,
+} from '@devdigest/reviewer-core';
 import { RunLogger } from '../../platform/run-logger.js';
+import { createPromptLogger } from '../../platform/prompt-log.js';
 import * as schema from '../../db/schema.js';
 import type { AgentRow } from '../../db/rows.js';
 import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './repository.js';
@@ -58,6 +66,7 @@ export class ReviewRunExecutor {
     repo: typeof schema.repos.$inferSelect,
     jobs: { agent: AgentRow; runId: string }[],
     logger?: Logger,
+    correlationId: string = randomUUID(),
   ): Promise<void> {
     // ONE logger fanned out over every queued run: shared pre-work (diff +
     // intent) is streamed into each target agent's Live Log and persisted into
@@ -66,7 +75,7 @@ export class ReviewRunExecutor {
       this.container.runBus,
       jobs.map((j) => j.runId),
       logger,
-      { prId: pull.id },
+      { prId: pull.id, correlationId },
     );
 
     // Pre-work failure (e.g. diff load) fails EVERY queued run. The error was
@@ -104,6 +113,31 @@ export class ReviewRunExecutor {
     }
     runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);
 
+    // PR intent — derived ONCE per execution (shared pre-work, fanned out to
+    // every run's Live Log), reused from the store while the head SHA is
+    // unchanged. Best-effort: a failure never fails the review, it only runs
+    // without the intent section / scope gate.
+    let promptIntent: PromptIntent | undefined;
+    try {
+      const { intent } = await this.container.intent.resolveForReview(
+        { workspaceId, prId: pull.id, headSha: pull.headSha, diff },
+        { correlationId, log: runLog, ...(logger ? { logger } : {}) },
+      );
+      promptIntent = {
+        summary: intent.intent,
+        inScope: intent.in_scope,
+        outOfScope: intent.out_of_scope,
+        confidence: intent.confidence,
+        missingContext: intent.missing_context,
+      };
+      const section = renderIntentSection(promptIntent);
+      runLog.info(
+        `Intent injected into review prompt (## PR intent & scope, ${section.length} chars ≈ ${estimateTokens(section)} tokens) + scope policy`,
+      );
+    } catch (err) {
+      runLog.info(`Intent unavailable — reviewing without intent scope (${(err as Error).message})`);
+    }
+
     for (const { agent, runId } of jobs) {
       const agentStart = Date.now();
       logger?.info(
@@ -111,7 +145,11 @@ export class ReviewRunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog);
+        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog, {
+          correlationId,
+          ...(promptIntent ? { promptIntent } : {}),
+          ...(logger ? { logger } : {}),
+        });
         logger?.info(
           {
             runId,
@@ -143,6 +181,7 @@ export class ReviewRunExecutor {
     agent: AgentRow,
     runId: string,
     parentLog: RunLogger,
+    ctx: { correlationId: string; promptIntent?: PromptIntent; logger?: Logger },
   ): Promise<RunOutcome> {
     const start = Date.now();
     // Narrow the fanned-out pre-work logger to THIS run; the shared diff/intent
@@ -215,6 +254,15 @@ export class ReviewRunExecutor {
         ...(pull.body ? { prDescription: pull.body } : {}),
         task,
         ...(skillBlocks.length ? { skills: skillBlocks } : {}),
+        // PR intent (derived once in executeRuns) → "## PR intent & scope" +
+        // scope policy + scope gate. Omitted → prompt identical to no-intent.
+        ...(ctx.promptIntent ? { intent: ctx.promptIntent } : {}),
+        correlationId: ctx.correlationId,
+        logger: createPromptLogger(
+          ctx.logger,
+          { correlationId: ctx.correlationId, prId: pull.id, runId, agent: agent.name },
+          this.container.config.promptLogVerbose,
+        ),
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
         onEvent: (e) => runLog.event(e.kind, e.msg, e.data),
         checkCancelled: () => {

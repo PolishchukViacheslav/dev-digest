@@ -10,6 +10,7 @@ import type {
   BlameLine,
   GitCommit,
 } from '@devdigest/shared';
+import { MAX_CHECKOUT_FILE_BYTES } from '../../platform/contained-read.js';
 import { parseUnifiedDiff } from './diff-parser.js';
 
 /**
@@ -274,6 +275,26 @@ export class SimpleGitClient implements GitClient {
     }
     return readFile(target, 'utf8');
   }
+
+  /**
+   * File content at a commit (`git show <ref>:<path>`), read from the object
+   * store — no working-tree access, so a committed symlink can't escape the
+   * clone. `ref` must be a hex commit sha and `path` a plain repo-relative path
+   * (both reach a git argv). Throws when the blob is missing.
+   */
+  async readFileAt(repo: RepoRef, ref: string, path: string): Promise<string> {
+    if (!/^[0-9a-f]{7,40}$/i.test(ref)) throw new Error('readFileAt: ref must be a commit sha');
+    if (!isPlainRelativePath(path)) throw new Error('readFileAt: unsafe path');
+    const content = await this.git(repo).show([`${ref}:${path}`]);
+    return content.length > MAX_CHECKOUT_FILE_BYTES ? content.slice(0, MAX_CHECKOUT_FILE_BYTES) : content;
+  }
+}
+
+/** Relative, forward-slash path with no `.`/`..` segments, NUL, or leading `/` / `-`. */
+function isPlainRelativePath(path: string): boolean {
+  if (!path || path.startsWith('/') || path.startsWith('-')) return false;
+  if (path.includes('\\') || path.includes('\0')) return false;
+  return path.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..');
 }
 
 function parseBlamePorcelain(raw: string): BlameLine[] {

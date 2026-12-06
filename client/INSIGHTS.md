@@ -37,6 +37,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-29 — `next build` (and the e2e hermetic runner, which starts `next dev -p 3100` in `client/`) share `client/.next` with a running `next dev :3000`, so building there corrupts the dev server's output → verify production builds in an isolated copy: `rsync -a --exclude node_modules --exclude .next client/ <scratch>/copy/ && ln -s $PWD/client/node_modules <scratch>/copy/node_modules && (cd <scratch>/copy && next build)` (passes in ~2 min; scripts/e2e.sh:148)
 - 2026-11-29 — a CDP browser smoke can't treat `<nextjs-portal>` as the error overlay: Next 15 dev mounts it on every page for the dev-tools indicator. A real runtime error shows `[data-nextjs-dialog]` inside the portal's shadowRoot, and logged issues show as "N Issue(s)" in its `[data-nextjs-toast]` text → check those two, plus `Runtime.exceptionThrown` and `console.error` (verified over CDP on localhost:3000/agents)
 - 2026-11-29 — Biome 2.6.7, measured on the Skills port: `aria-label` on a `<pre>` is an ERROR (`useAriaPropsSupportedByRole`, fails `pnpm lint`), unlike the a11y warnings above → label a code block with `<figure>` + `<figcaption className="dd-sr-only">`. HTML5 drag handlers (`onDragStart/onDragOver/onDrop/onDragEnd`) on an `<li draggable>` are not flagged, so drag-to-reorder rows need no role workaround (client/src/app/skills/[id]/_components/SkillEditor/_components/VersionsTab/LineDiff.tsx:20, client/src/app/agents/[id]/_components/AgentEditor/_components/SkillsTab/SkillsTab.tsx:127)
+- 2026-11-29 — `pnpm test` (vitest) does not typecheck, but `pnpm typecheck` (tsc, `noUncheckedIndexedAccess: true`) includes `*.test.ts`: `groups[0].files` in a test passed vitest and failed tsc in the first Smart Diff commit → index arrays in tests with `?.` (or assert first) and run `pnpm typecheck` before handing off, not only `pnpm test` (client/src/app/repos/[repoId]/pulls/[number]/_components/DiffTab/helpers.test.ts:43)
 
 ## Recurring Errors & Fixes
 <!-- Exact error → root cause → fix -->
@@ -44,6 +45,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-22 — React warns "Updating a style property during rerender (borderColor) when a conflicting property is set (borderLeftColor)" whenever a `FindingCard`'s `focused` flips on re-render (e.g. in tests that filter the list): the existing card style mixes the `borderColor` shorthand with `borderLeftColor`. The warning comes from older code, not from the new test → if you touch FindingCard, split it into `borderTopColor`/`borderRightColor`/`borderBottomColor` (client/src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/styles.ts:10)
 - 2026-11-29 — supersedes the 2026-11-22 `borderColor`/`borderLeftColor` entry: FindingCard now sets per-side longhands (`borderTopColor`/`borderRightColor`/`borderBottomColor` + `borderLeftColor`), the warning is gone from `pnpm test`, and the stripe no longer turns grey after focus moves → keep border colours as longhands when editing the card (client/src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/styles.ts:7)
 - 2026-11-29 — bare `tsc --noEmit` fails on a fresh clone and in CI with TS6053 ("File '.next/types/routes.d.ts' not found"): `next-env.d.ts` references Next's generated route types, which only `next dev`/`next build` create, so it passes locally only while a dev server has run → keep `typecheck` as `next typegen && tsc --noEmit` (client/package.json:10, client/next-env.d.ts:3)
+- 2026-11-30 — `useEffectEvent` doesn't exist in the React that Next 15.5 bundles for the app router, although `node_modules/react` is 19.3.1: a named import made the PR page 500 in SSR, and `React.useEffectEvent` in RunStatus threw into the error boundary the moment a review started (RunStatus mounts only while a run is live). vitest and tsc both use node_modules React, so tests and typecheck passed → don't use `useEffectEvent` in app code; use a latest-callback ref updated in an effect, and smoke-test run flows in the live app (client/src/app/repos/[repoId]/pulls/[number]/_components/RunStatus/RunStatus.tsx:29)
 
 ## Session Notes
 <!-- One line per session that added entries: date — task — entries -->
@@ -57,6 +59,8 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-29 — frontend plan phase C (accessibility + navigation) — 5 entries
 - 2026-11-29 — client tooling (Biome, typegen typecheck, shared value imports) and verification — 3 entries
 - 2026-11-29 — Skills UI port (/skills list + import, Skill Editor, Agent Editor Skills tab) — 2 entries
+- 2026-11-29 — Smart Diff P2 (server grouping, line marks, single toggle) — 1 entry
+- 2026-11-30 — L03 Smart Diff + Intent card, live demo recording — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
