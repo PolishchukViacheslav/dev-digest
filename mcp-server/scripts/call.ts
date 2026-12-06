@@ -27,7 +27,15 @@ if (!tool) {
   }
   process.stdout.write(`instructions: ${client.getInstructions()}\n`);
 } else {
-  const res = await client.callTool({ name: tool, arguments: rawArgs ? JSON.parse(rawArgs) : {} });
+  const res = await client.callTool(
+    { name: tool, arguments: rawArgs ? JSON.parse(rawArgs) : {} },
+    {
+      timeout: 120_000,
+      resetTimeoutOnProgress: true,
+      maxTotalTimeout: 900_000,
+      onprogress: (p) => process.stderr.write(`progress: ${p.message ?? p.progress}\n`),
+    },
+  );
   process.stdout.write(JSON.stringify(res.isError ? res : (res.structuredContent ?? res.content), null, 2) + '\n');
 }
 await client.close();

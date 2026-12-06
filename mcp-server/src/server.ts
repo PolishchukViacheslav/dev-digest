@@ -6,7 +6,9 @@ import { McpServer } from '@modelcontextprotocol/server';
 import type { DevDigestApi } from './api/client.js';
 import type { Config } from './config.js';
 import { registerGetConventions } from './tools/get-conventions.js';
+import { registerGetFindings } from './tools/get-findings.js';
 import { registerListAgents } from './tools/list-agents.js';
+import { registerRunAgentOnPr } from './tools/run-agent-on-pr.js';
 
 /**
  * With Tool Search on, the model sees only tool names plus these instructions
@@ -22,12 +24,14 @@ export interface ServerDeps {
   config: Pick<Config, 'runTimeoutMs' | 'pollIntervalMs'>;
 }
 
-export function createServer({ api }: ServerDeps): McpServer {
+export function createServer({ api, config }: ServerDeps): McpServer {
   const server = new McpServer(
     { name: 'devdigest', version: '0.1.0' },
     { instructions: SERVER_INSTRUCTIONS },
   );
   registerListAgents(server, api);
+  registerRunAgentOnPr(server, api, config);
+  registerGetFindings(server, api);
   registerGetConventions(server, api);
   return server;
 }

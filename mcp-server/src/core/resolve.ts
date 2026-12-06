@@ -32,8 +32,11 @@ export function matchRepo(repos: ApiRepo[], input: string): ApiRepo {
   );
 }
 
-/** Matches an agent by id, by exact name (case-insensitive), or by a unique name fragment. */
-export function matchAgent(agents: ApiAgent[], input: string): ApiAgent {
+/**
+ * Matches an agent by id, by exact name (case-insensitive), or by a unique name
+ * fragment. A disabled agent is refused for new runs; its past reviews stay readable.
+ */
+export function matchAgent(agents: ApiAgent[], input: string, opts: { allowDisabled?: boolean } = {}): ApiAgent {
   const needle = input.trim().toLowerCase();
   const byId = agents.find((a) => a.id === input.trim());
   const exact = agents.filter((a) => a.name.toLowerCase() === needle);
@@ -44,7 +47,7 @@ export function matchAgent(agents: ApiAgent[], input: string): ApiAgent {
     const why = partial.length > 1 ? 'matches several agents' : 'is not a DevDigest agent';
     throw new ToolInputError(`Agent "${input}" ${why}. Available agents: ${names}. Call list_agents for ids.`);
   }
-  if (!hit.enabled) {
+  if (!hit.enabled && !opts.allowDisabled) {
     throw new ToolInputError(`Agent "${hit.name}" is disabled in DevDigest. Enable it on the Agents page or pick another: ${names}.`);
   }
   return hit;

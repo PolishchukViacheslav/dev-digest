@@ -31,10 +31,10 @@ export function toToolError(tool: string, err: unknown): CallToolResult {
 }
 
 /** Wraps a handler so every failure becomes a tool error instead of a protocol error. */
-export function guarded<A>(tool: string, fn: (args: A) => Promise<CallToolResult>) {
-  return async (args: A): Promise<CallToolResult> => {
+export function guarded<A, C>(tool: string, fn: (args: A, ctx: C) => Promise<CallToolResult>) {
+  return async (args: A, ctx: C): Promise<CallToolResult> => {
     try {
-      return await fn(args);
+      return await fn(args, ctx);
     } catch (err) {
       return toToolError(tool, err);
     }
