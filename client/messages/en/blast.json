@@ -30,5 +30,12 @@
     "index_partial": "only part of the repo was indexed",
     "repo_too_large": "repo is too large to index",
     "no_data": "no index yet, or PR files not loaded"
+  },
+  "crons": "Cron jobs",
+  "rowToggle": "Callers of {symbol}",
+  "resync": {
+    "button": "Resync",
+    "started": "Resync started. Reload in a moment to see the updated map.",
+    "error": "Could not start the resync: {message}"
   }
 }

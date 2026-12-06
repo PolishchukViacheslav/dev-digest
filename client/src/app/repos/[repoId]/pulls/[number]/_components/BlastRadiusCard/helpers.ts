@@ -12,7 +12,9 @@ export function callerHref(
 }
 
 /** Changed symbols nobody calls (not present in `downstream`), in input order, without duplicates. */
-export function symbolsWithoutCallers(data: Pick<BlastRadiusResponse, "changed_symbols" | "downstream">): string[] {
+export function symbolsWithoutCallers(
+  data: Pick<BlastRadiusResponse, "changed_symbols" | "downstream">,
+): string[] {
   const called = new Set(data.downstream.map((d) => d.symbol));
   return [...new Set(data.changed_symbols.map((c) => c.name))].filter((name) => !called.has(name));
 }

@@ -1,9 +1,13 @@
 "use client";
 
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Badge, Button, Card, MonoLink, SectionLabel, Skeleton } from "@devdigest/ui";
+import { Badge, Button, Card, Icon, MonoLink, SectionLabel, Skeleton } from "@devdigest/ui";
 import type { BlastDownstreamEntry } from "@devdigest/shared";
 import { useGetBlastRadius } from "@/lib/hooks/useGetBlastRadius";
+import { useResyncRepoIntel } from "@/lib/hooks/repo-intel";
+import { useToast } from "@/lib/toast";
+import { DEFAULT_OPEN_ROWS } from "./constants";
 import { callerHref, symbolsWithoutCallers } from "./helpers";
 import { DEGRADED_TONE, s } from "./styles";
 
@@ -15,9 +19,13 @@ interface BlastRadiusCardProps {
   repoFullName: string | null;
 }
 
-export function BlastRadiusCard({ prId, repoFullName }: BlastRadiusCardProps) {
+export function BlastRadiusCard({ prId, repoId, repoFullName }: BlastRadiusCardProps) {
   const t = useTranslations("blast");
+  const toast = useToast();
   const { data, isLoading, isError, refetch } = useGetBlastRadius(prId);
+  const resync = useResyncRepoIntel(repoId);
+  // Rows the user toggled; every other row follows the default (first DEFAULT_OPEN_ROWS open).
+  const [override, setOverride] = useState<Record<string, boolean>>({});
 
   if (isLoading) {
     return (
@@ -58,9 +66,26 @@ export function BlastRadiusCard({ prId, repoFullName }: BlastRadiusCardProps) {
         icon="GitBranch"
         right={
           data.degraded && data.reason ? (
-            <Badge color={DEGRADED_TONE.color} bg={DEGRADED_TONE.bg}>
-              {t("degraded.badge", { reason: t(`reason.${data.reason}`) })}
-            </Badge>
+            <div style={s.degraded}>
+              <Badge color={DEGRADED_TONE.color} bg={DEGRADED_TONE.bg}>
+                {t("degraded.badge", { reason: t(`reason.${data.reason}`) })}
+              </Badge>
+              <Button
+                size="sm"
+                loading={resync.isPending}
+                disabled={resync.isPending}
+                onClick={() =>
+                  resync.mutate(undefined, {
+                    onError: (e) => toast.error(t("resync.error", { message: e.message })),
+                  })
+                }
+              >
+                {t("resync.button")}
+              </Button>
+              <span aria-live="polite" style={s.resyncNote}>
+                {resync.isSuccess ? t("resync.started") : ""}
+              </span>
+            </div>
           ) : undefined
         }
       >
@@ -83,8 +108,15 @@ export function BlastRadiusCard({ prId, repoFullName }: BlastRadiusCardProps) {
         ) : (
           <>
             <ul style={s.list}>
-              {data.downstream.map((entry) => (
-                <SymbolRow key={entry.symbol} entry={entry} repoFullName={repoFullName} sha={data.indexed_sha} />
+              {data.downstream.map((entry, index) => (
+                <SymbolRow
+                  key={entry.symbol}
+                  entry={entry}
+                  repoFullName={repoFullName}
+                  sha={data.indexed_sha}
+                  open={override[entry.symbol] ?? index < DEFAULT_OPEN_ROWS}
+                  onToggle={(next) => setOverride((o) => ({ ...o, [entry.symbol]: next }))}
+                />
               ))}
             </ul>
             {uncalled.length > 0 && <p style={s.muted}>{t("noCallers", { symbols: uncalled.join(", ") })}</p>}
@@ -99,15 +131,28 @@ function SymbolRow({
   entry,
   repoFullName,
   sha,
+  open,
+  onToggle,
 }: {
   entry: BlastDownstreamEntry;
   repoFullName: string | null;
   sha: string | null;
+  open: boolean;
+  onToggle: (next: boolean) => void;
 }) {
   const t = useTranslations("blast");
+  const bodyId = useId();
   return (
     <li style={s.row}>
-      <div style={s.rowHeader}>
+      <button
+        type="button"
+        style={s.toggle}
+        aria-expanded={open}
+        aria-controls={bodyId}
+        aria-label={t("rowToggle", { symbol: entry.symbol })}
+        onClick={() => onToggle(!open)}
+      >
+        <Icon.ChevronDown aria-hidden="true" size={14} style={s.chevron(open)} />
         <span className="mono" style={s.symbol}>
           {entry.symbol}
         </span>
@@ -115,35 +160,54 @@ function SymbolRow({
           {entry.file}
         </span>
         <span style={s.count}>{t("callerCount", { count: entry.callers.length })}</span>
-      </div>
-      <ul style={s.callers}>
-        {entry.callers.map((caller) => {
-          const href = callerHref(repoFullName, sha, caller);
-          const location = `${caller.file}:${caller.line}`;
-          return (
-            <li key={`${caller.file}:${caller.line}:${caller.name}`} style={s.caller}>
-              {href ? (
-                <MonoLink href={href}>{location}</MonoLink>
-              ) : (
-                <span className="mono" style={s.plainLocation}>
-                  {location}
-                </span>
-              )}
-              <span className="mono" style={s.callerName}>
-                {caller.name}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      {entry.endpoints_affected.length > 0 && (
-        <div style={s.chips}>
-          <span style={s.chipsLabel}>{t("endpoints")}</span>
-          {entry.endpoints_affected.map((endpoint) => (
-            <Badge key={endpoint} mono>
-              {endpoint}
-            </Badge>
-          ))}
+        {entry.endpoints_affected.length > 0 && (
+          <span style={s.countPlain}>
+            {entry.endpoints_affected.length} {t("stat.endpoints")}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div id={bodyId} style={s.rowBody}>
+          <ul style={s.callers}>
+            {entry.callers.map((caller) => {
+              const href = callerHref(repoFullName, sha, caller);
+              const location = `${caller.file}:${caller.line}`;
+              return (
+                <li key={`${caller.file}:${caller.line}:${caller.name}`} style={s.caller}>
+                  {href ? (
+                    <MonoLink href={href}>{location}</MonoLink>
+                  ) : (
+                    <span className="mono" style={s.plainLocation}>
+                      {location}
+                    </span>
+                  )}
+                  <span className="mono" style={s.callerName}>
+                    {caller.name}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {entry.endpoints_affected.length > 0 && (
+            <div style={s.chips}>
+              <span style={s.chipsLabel}>{t("endpoints")}</span>
+              {entry.endpoints_affected.map((endpoint) => (
+                <Badge key={endpoint} mono>
+                  {endpoint}
+                </Badge>
+              ))}
+            </div>
+          )}
+          {entry.crons_affected.length > 0 && (
+            <div style={s.chips}>
+              <span style={s.chipsLabel}>{t("crons")}</span>
+              {entry.crons_affected.map((cron) => (
+                <Badge key={cron} mono>
+                  {cron}
+                </Badge>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </li>

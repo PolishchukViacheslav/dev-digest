@@ -45,10 +45,14 @@ const blast = (over: Partial<BlastRadiusResponse> = {}): BlastRadiusResponse => 
 });
 
 function stubBlast(respond: () => Response) {
-  vi.stubGlobal("fetch", vi.fn(async () => respond()));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => respond()),
+  );
 }
 
-const renderCard = () => renderWithProviders(<BlastRadiusCard prId="pr-1" repoId="repo-1" repoFullName="o/r" />);
+const renderCard = () =>
+  renderWithProviders(<BlastRadiusCard prId="pr-1" repoId="repo-1" repoFullName="o/r" />);
 
 describe("BlastRadiusCard", () => {
   it("shows the summary, symbols in server order, caller links to the indexed commit and endpoint chips", async () => {
@@ -78,20 +82,30 @@ describe("BlastRadiusCard", () => {
     stubBlast(() => jsonResponse(blast({ degraded: true, reason: "index_partial", indexed_sha: null })));
     renderCard();
 
-    expect(await screen.findByText(/Index incomplete · only part of the repo was indexed/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Index incomplete · only part of the repo was indexed/),
+    ).toBeInTheDocument();
     expect(screen.getByText("No callers found for: isValidRepoRef")).toBeInTheDocument();
     expect(screen.getByText("server/src/modules/repos/service.ts:92")).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("explains an empty map for symbols without callers and for a PR without symbols", async () => {
-    stubBlast(() => jsonResponse(blast({ downstream: [], counts: { symbols: 3, callers: 0, endpoints: 0, crons: 0 } })));
+    stubBlast(() =>
+      jsonResponse(blast({ downstream: [], counts: { symbols: 3, callers: 0, endpoints: 0, crons: 0 } })),
+    );
     const first = renderCard();
     expect(await screen.findByText("3 changed symbol(s), no downstream callers found.")).toBeInTheDocument();
     first.unmount();
 
     stubBlast(() =>
-      jsonResponse(blast({ changed_symbols: [], downstream: [], counts: { symbols: 0, callers: 0, endpoints: 0, crons: 0 } })),
+      jsonResponse(
+        blast({
+          changed_symbols: [],
+          downstream: [],
+          counts: { symbols: 0, callers: 0, endpoints: 0, crons: 0 },
+        }),
+      ),
     );
     renderCard();
     expect(await screen.findByText("No changed symbols were found in this PR.")).toBeInTheDocument();
@@ -109,5 +123,65 @@ describe("BlastRadiusCard", () => {
     fail = false;
     await user.click(within(alert).getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("parseRepoUrl")).toBeInTheDocument();
+  });
+
+  it("opens the first three rows, collapses the rest until clicked, and lists crons under their own label", async () => {
+    const user = userEvent.setup();
+    const entry = (symbol: string, over: Partial<BlastRadiusResponse["downstream"][number]> = {}) => ({
+      symbol,
+      file: "src/h.ts",
+      rank: 1,
+      callers: [{ name: `use${symbol}`, file: `src/${symbol}.ts`, line: 1, rank: 1 }],
+      endpoints_affected: [],
+      crons_affected: [],
+      ...over,
+    });
+    const downstream = [
+      entry("s1", { endpoints_affected: ["GET /a"], crons_affected: ["nightly sync"] }),
+      entry("s2"),
+      entry("s3"),
+      entry("s4"),
+    ];
+    stubBlast(() =>
+      jsonResponse(blast({ downstream, counts: { symbols: 4, callers: 4, endpoints: 1, crons: 1 } })),
+    );
+    renderCard();
+
+    const toggle4 = await screen.findByRole("button", { name: "Callers of s4" });
+    expect(screen.getByRole("button", { name: "Callers of s1" })).toHaveAttribute("aria-expanded", "true");
+    expect(toggle4).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("uses4")).not.toBeInTheDocument();
+
+    await user.click(toggle4);
+    expect(toggle4).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("uses4")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Callers of s2" }));
+    expect(screen.queryByText("uses2")).not.toBeInTheDocument();
+
+    const cronsLabel = screen.getByText("Cron jobs");
+    expect(within(cronsLabel.parentElement as HTMLElement).getByText("nightly sync")).toBeInTheDocument();
+    const endpointsLabel = screen.getByText("Endpoints");
+    expect(
+      within(endpointsLabel.parentElement as HTMLElement).queryByText("nightly sync"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("resyncs a degraded index once and shows the started note", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith("/resync") && init?.method === "POST")
+        return jsonResponse({ status: "queued" }, 202);
+      return jsonResponse(blast({ degraded: true, reason: "no_data", indexed_sha: null }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderCard();
+
+    await user.click(await screen.findByRole("button", { name: "Resync" }));
+    expect(await screen.findByText(/Resync started/)).toBeInTheDocument();
+    const posts = fetchMock.mock.calls.filter(
+      ([url, init]) => String(url).endsWith("/repos/repo-1/resync") && init?.method === "POST",
+    );
+    expect(posts).toHaveLength(1);
   });
 });
