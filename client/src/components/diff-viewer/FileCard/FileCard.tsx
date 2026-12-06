@@ -16,7 +16,7 @@ import {
   type CommentThread,
   type DiffCommentApi,
 } from "../comments";
-import { s, chevronFor } from "../styles";
+import { s, chevronFor, focusedCard } from "../styles";
 import { CodeLine } from "../CodeLine/CodeLine";
 import type { DiffFindingsApi, LineMarker } from "../findings";
 import { OutdatedComments } from "../OutdatedComments";
@@ -46,17 +46,42 @@ export function FileCard({
   file,
   commenting,
   findings: findingsApi,
+  focused = false,
+  focusLine = null,
 }: {
   file: PrFile;
   commenting?: DiffCommentApi;
   findings?: DiffFindingsApi;
+  /** A deep link points at this file: start open, scroll to it, take keyboard focus. */
+  focused?: boolean;
+  /** New-side line to scroll to and highlight; null scrolls to the card. */
+  focusLine?: number | null;
 }) {
   const t = useTranslations("shell");
   const [open, setOpen] = React.useState(
-    (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
+    focused || (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
   );
+  const [reveal, setReveal] = React.useState(0);
+  const cardRef = React.useRef<HTMLDivElement>(null);
+  const headerRef = React.useRef<HTMLButtonElement>(null);
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
   const bodyId = React.useId();
+
+  // A new target opens the card (also when the user had collapsed it) ...
+  React.useEffect(() => {
+    if (!focused) return;
+    setOpen(true);
+    setReveal((n) => n + 1);
+  }, [focused, focusLine]);
+  // ... and once the body is rendered, scrolls to the line (or the card) and focuses the header.
+  // Collapsing afterwards does not re-run this: it is keyed on `reveal`, not on `open`.
+  React.useEffect(() => {
+    if (reveal === 0) return;
+    const row = focusLine != null ? cardRef.current?.querySelector(`[data-new-line="${focusLine}"]`) : null;
+    (row ?? cardRef.current)?.scrollIntoView({ block: "center" });
+    headerRef.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new target re-reveals
+  }, [reveal]);
 
   // Group this file's comments into threads, then split into ones we can anchor
   // to a rendered line vs. "outdated" (GitHub dropped the line / it's not here).
@@ -102,8 +127,9 @@ export function FileCard({
     : 0;
 
   return (
-    <div style={s.fileCard}>
+    <div ref={cardRef} style={focused ? { ...s.fileCard, ...focusedCard } : s.fileCard}>
       <button
+        ref={headerRef}
         type="button"
         aria-expanded={open}
         aria-controls={bodyId}
@@ -161,6 +187,7 @@ export function FileCard({
                     threads={threadsForLine(ln, matched)}
                     commenting={commenting}
                     marker={newLine != null ? markerByLine.get(newLine) : undefined}
+                    highlighted={focused && focusLine != null && newLine === focusLine}
                   />
                   {lineFindings?.map((f) => (
                     <div key={f.id} style={{ padding: "8px 12px 8px 48px" }}>

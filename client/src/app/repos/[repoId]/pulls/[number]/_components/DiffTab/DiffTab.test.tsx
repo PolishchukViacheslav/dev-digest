@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PrFile, PrReviewComment, ReviewRecord, SmartDiff } from "@devdigest/shared";
@@ -144,5 +144,58 @@ describe("DiffTab — one toggle for comments and findings", () => {
     await user.click(await screen.findByRole("button", { name: "Show comments (1)" }));
     expect(screen.getByText("GitHub comment body")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hide comments (1)" })).toBeInTheDocument();
+  });
+});
+
+describe("DiffTab — deep link focus", () => {
+  // 250 added lines: over the auto-expand limit, so the card starts collapsed.
+  const bigDoc: PrFile = {
+    path: "docs/big.md",
+    additions: 250,
+    deletions: 0,
+    patch: `@@ -0,0 +1,250 @@\n${Array.from({ length: 250 }, (_, i) => `+doc line ${i + 1}`).join("\n")}`,
+  };
+  const files = [file("src/a.ts", "const a = 1;"), bigDoc];
+  const api = () =>
+    mockApi({ smartDiff: () => jsonResponse(smartDiff([["core", ["src/a.ts"]], ["docs", ["docs/big.md"]]])) });
+
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  it("a focus target opens its collapsed docs group and a card over 200 lines, then scrolls it into view (smart order)", async () => {
+    api();
+    renderWithProviders(<DiffTab prId={PR} filesCount={2} files={files} focus={{ file: "docs/big.md", line: 120 }} />);
+
+    expect(await screen.findByText("doc line 120")).toBeInTheDocument();
+    expect(groupHeader("Docs")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: /docs\/big\.md/ })).toHaveAttribute("aria-expanded", "true");
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+  });
+
+  it("a focus target opens its collapsed docs group and a card over 200 lines, then scrolls it into view (original order)", async () => {
+    api();
+    const user = userEvent.setup();
+    const { rerender } = renderWithProviders(<DiffTab prId={PR} filesCount={2} files={files} />);
+    await user.click(await screen.findByRole("button", { name: "Original order" }));
+    expect(screen.getByRole("button", { name: /docs\/big\.md/ })).toHaveAttribute("aria-expanded", "false");
+
+    rerender(<DiffTab prId={PR} filesCount={2} files={files} focus={{ file: "docs/big.md", line: 7 }} />);
+
+    expect(await screen.findByText("doc line 7")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /docs\/big\.md/ })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("the focus line is scrolled into view, highlighted, and the card header gets keyboard focus", async () => {
+    api();
+    renderWithProviders(<DiffTab prId={PR} filesCount={2} files={files} focus={{ file: "src/a.ts", line: 2 }} />);
+
+    const line = (await screen.findByText("const a = 1;")).closest("[data-new-line]");
+    expect(line).toHaveAttribute("data-new-line", "2");
+    expect(line).toHaveAttribute("aria-current", "location");
+    await waitFor(() => expect(screen.getByRole("button", { name: /src\/a\.ts/ })).toHaveFocus());
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    // The context line is not highlighted, and a file that is not in the diff is a no-op.
+    expect(screen.getByText("src/a.ts context").closest("[data-new-line]")).not.toHaveAttribute("aria-current");
   });
 });
