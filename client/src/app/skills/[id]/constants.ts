@@ -6,6 +6,7 @@ export const SKILL_TABS = [
   { key: "preview", icon: "Eye" },
   { key: "versions", icon: "History" },
   { key: "stats", icon: "BarChart" },
+  { key: "context", icon: "FileText" },
 ] as const satisfies readonly { key: string; icon: IconName }[];
 
 export type SkillTab = (typeof SKILL_TABS)[number]["key"];
