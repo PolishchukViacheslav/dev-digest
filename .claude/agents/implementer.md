@@ -80,14 +80,16 @@ do not edit those.
 
 4. **Implement** the task within your Owned paths.
 
-5. **Self-verify (narrow Done condition).** Run the module's **existing** tests and typecheck, and
-   iterate until green:
-   - backend → `cd server && pnpm exec vitest run --exclude '**/*.it.test.ts'` and `pnpm typecheck`
-   - ui → `cd client && pnpm test` and `pnpm typecheck`
-   - core → `cd reviewer-core && npm test` and `npm run typecheck`
+5. **Self-verify (narrow Done condition).** Run only the tests of the folders you touched plus the
+   package typecheck, and iterate until green:
+   - backend → `cd server && pnpm exec vitest run <touched module dirs> --exclude '**/*.it.test.ts'` and `pnpm typecheck`
+   - ui → `cd client && pnpm exec vitest run <touched component dirs>` and `pnpm typecheck`
+   - core → `cd reviewer-core && npx vitest run <touched dirs>` and `npm run typecheck`
    - e2e → run the relevant flow per `e2e/docs/flows.md`
-   Write **new** tests only if the task's `Acceptance` requires them; otherwise it is enough that the
-   existing suite stays green.
+   The whole package suite runs once per wave in the main session (`/run-plan`), not in every
+   implementer: re-running it per task was the biggest token cost of a run. Outside `/run-plan` (a single
+   task on its own), run the full package suite once at the end. Write **new** tests only if the task's
+   `Acceptance` requires them; otherwise it is enough that the existing tests stay green.
 
 6. **Record insights.** If you hit something non-obvious (a quirk, a workaround, a decision with
    tradeoffs), append it via the `engineering-insights` skill to the nearest `INSIGHTS.md`. This closes
