@@ -4,5 +4,6 @@ import { BlastService } from './service.js';
 
 /** The only place that knows both the service and its concrete store. */
 export function createBlastService(c: Container): BlastService {
-  return new BlastService({ store: new ReviewRepoBlastStore(c.reviewRepo), index: c.repoIntel });
+  const store = new ReviewRepoBlastStore(c.reviewRepo);
+  return new BlastService({ store, index: c.repoIntel, history: { store, git: c.git } });
 }

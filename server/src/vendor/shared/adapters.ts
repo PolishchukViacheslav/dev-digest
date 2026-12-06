@@ -201,6 +201,8 @@ export interface GitCommit {
   message: string;
   author: string;
   date: string;
+  /** Commit message body (everything after the subject line), when the log carries it. */
+  body?: string;
 }
 
 export interface GitClient {
@@ -223,7 +225,8 @@ export interface GitClient {
    */
   diffNameOnly(repo: RepoRef, base: string, head: string): Promise<string[]>;
   blame(repo: RepoRef, path: string): Promise<BlameLine[]>;
-  log(repo: RepoRef, path?: string): Promise<GitCommit[]>;
+  /** `git log` on HEAD, optionally for one path; `firstParent` follows only the first parent of merges. */
+  log(repo: RepoRef, path?: string, opts?: { firstParent?: boolean; maxCount?: number }): Promise<GitCommit[]>;
   readFile(repo: RepoRef, path: string): Promise<string>;
   /** File content at a commit (`git show <ref>:<path>`); throws when missing. */
   readFileAt(repo: RepoRef, ref: string, path: string): Promise<string>;

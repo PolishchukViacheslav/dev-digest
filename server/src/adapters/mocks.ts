@@ -257,6 +257,8 @@ export interface MockGitOptions {
   syncedHead?: string;
   /** `readFileAt` content keyed by `<ref>:<path>` (falls back to `files[path]`). */
   filesAt?: Record<string, string>;
+  /** `log(repo, path)` result keyed by path (falls back to the single default commit). */
+  commits?: Record<string, GitCommit[]>;
 }
 
 export class MockGitClient implements GitClient {
@@ -295,7 +297,13 @@ export class MockGitClient implements GitClient {
   async blame(): Promise<BlameLine[]> {
     return [{ line: 1, sha: 'a1b2c3d4', author: 'marisa.koch', date: '2026-06-01', summary: 'init' }];
   }
-  async log(): Promise<GitCommit[]> {
+  async log(
+    _repo?: RepoRef,
+    path?: string,
+    opts?: { firstParent?: boolean; maxCount?: number },
+  ): Promise<GitCommit[]> {
+    const byPath = path !== undefined ? this.opts.commits?.[path] : undefined;
+    if (byPath) return opts?.maxCount !== undefined ? byPath.slice(0, opts.maxCount) : byPath;
     return [{ sha: 'a1b2c3d4', message: 'init', author: 'marisa.koch', date: '2026-06-01' }];
   }
   async readFile(_repo: RepoRef, path: string): Promise<string> {
