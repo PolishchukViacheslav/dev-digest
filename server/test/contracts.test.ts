@@ -4,6 +4,7 @@ import {
   Finding,
   Intent,
   BlastRadius,
+  BlastRadiusResponse,
   Risks,
   PrHistory,
   SmartDiff,
@@ -64,6 +65,34 @@ describe('AI contracts parse fixtures', () => {
       evidence: [{ component: 'untrusted_input', file: 'src/api/public/webhooks.ts', line: 61 }],
     });
     expect(f.trifecta_components).toContain('exfil_path');
+  });
+
+  it('BlastRadiusResponse', () => {
+    const payload = {
+      changed_symbols: [{ name: 'parseRepoUrl', file: 'server/src/modules/repos/helpers.ts', kind: 'function' }],
+      downstream: [
+        {
+          symbol: 'parseRepoUrl',
+          file: 'server/src/modules/repos/helpers.ts',
+          rank: 0.42,
+          callers: [{ name: 'createRepo', file: 'server/src/modules/repos/service.ts', line: 31, rank: 0.42 }],
+          endpoints_affected: ['POST /repos'],
+          crons_affected: [],
+        },
+      ],
+      summary: '1 changed symbols · 1 callers · 1 endpoints · 0 crons',
+      counts: { symbols: 1, callers: 1, endpoints: 1, crons: 0 },
+      degraded: false,
+      reason: null,
+      indexed_sha: '92268dc',
+    };
+    expect(() => BlastRadiusResponse.parse(payload)).not.toThrow();
+    // Every response is also a valid BlastRadius (P2.2).
+    expect(() => BlastRadius.parse(payload)).not.toThrow();
+    expect(() =>
+      BlastRadiusResponse.parse({ ...payload, degraded: true, reason: 'index_partial', indexed_sha: null }),
+    ).not.toThrow();
+    expect(() => BlastRadiusResponse.parse({ ...payload, reason: 'weird' })).toThrow();
   });
 
   it('Intent / BlastRadius / Risks / PrHistory', () => {

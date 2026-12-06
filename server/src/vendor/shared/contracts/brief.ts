@@ -43,6 +43,50 @@ export const BlastRadius = z.object({
 });
 export type BlastRadius = z.infer<typeof BlastRadius>;
 
+// ---- Blast radius HTTP response (GET /pulls/:id/blast) ----
+// Extends BlastRadius, so every response also parses as BlastRadius. The
+// repo-intel facade (server-internal BlastResult) is mapped into this shape by
+// the blast module; numbers and summary are computed, never generated.
+export const BlastDegradedReason = z.enum([
+  'flag_off',
+  'index_failed',
+  'index_partial',
+  'repo_too_large',
+  'no_data',
+]);
+export type BlastDegradedReason = z.infer<typeof BlastDegradedReason>;
+
+export const RankedBlastCaller = BlastCaller.extend({ rank: z.number() });
+export type RankedBlastCaller = z.infer<typeof RankedBlastCaller>;
+
+export const BlastDownstreamEntry = DownstreamImpact.extend({
+  /** File that declares the changed symbol. */
+  file: z.string(),
+  /** Highest caller rank — the sort key, most important first. */
+  rank: z.number(),
+  callers: z.array(RankedBlastCaller),
+});
+export type BlastDownstreamEntry = z.infer<typeof BlastDownstreamEntry>;
+
+export const BlastCounts = z.object({
+  symbols: z.number().int(),
+  callers: z.number().int(),
+  endpoints: z.number().int(),
+  crons: z.number().int(),
+});
+export type BlastCounts = z.infer<typeof BlastCounts>;
+
+export const BlastRadiusResponse = BlastRadius.extend({
+  downstream: z.array(BlastDownstreamEntry),
+  counts: BlastCounts,
+  /** True when the index is missing, failed or partial; `reason` says which. */
+  degraded: z.boolean(),
+  reason: BlastDegradedReason.nullable(),
+  /** Commit the index was built at: caller line numbers refer to it (null without an index). */
+  indexed_sha: z.string().nullable(),
+});
+export type BlastRadiusResponse = z.infer<typeof BlastRadiusResponse>;
+
 // ---- Risks ----
 export const RiskSeverity = z.enum(['high', 'medium', 'low']);
 export type RiskSeverity = z.infer<typeof RiskSeverity>;
