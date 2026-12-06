@@ -5,6 +5,7 @@
 import { useTranslations } from "next-intl";
 import { Icon, Badge, CircularScore } from "@devdigest/ui";
 import type { Verdict } from "@devdigest/shared";
+import { formatCost, formatTokens } from "@/lib/format";
 import { VERDICT_META } from "./constants";
 import { s } from "./styles";
 
@@ -15,6 +16,9 @@ export function VerdictBanner({
   findingsCount,
   blockers,
   agentName,
+  costUsd,
+  tokensIn,
+  tokensOut,
 }: {
   verdict: Verdict;
   summary: string | null;
@@ -22,10 +26,16 @@ export function VerdictBanner({
   findingsCount: number;
   blockers: number;
   agentName?: string | null;
+  /** Run cost and tokens; each part is shown only when known. */
+  costUsd?: number | null;
+  tokensIn?: number | null;
+  tokensOut?: number | null;
 }) {
   const t = useTranslations("prReview");
   const m = VERDICT_META[verdict] ?? VERDICT_META.comment;
   const VIcon = Icon[m.icon];
+  const showCost = costUsd != null;
+  const showTokens = tokensIn != null && tokensOut != null;
   return (
     <div style={s.wrap}>
       <div style={s.iconBox(m.bg, m.c)}>
@@ -46,10 +56,21 @@ export function VerdictBanner({
         </div>
         {summary && <p style={s.summary}>{summary}</p>}
       </div>
-      {score != null && (
+      {(score != null || showCost || showTokens) && (
         <div style={s.scoreCol}>
-          <CircularScore score={score} size={52} stroke={5} />
-          <span style={s.scoreLabel}>{t("verdict.prScore")}</span>
+          {score != null && (
+            <>
+              <CircularScore score={score} size={52} stroke={5} />
+              <span style={s.scoreLabel}>{t("verdict.prScore")}</span>
+            </>
+          )}
+          {(showCost || showTokens) && (
+            <span style={s.usage}>
+              {showCost && formatCost(costUsd)}
+              {showCost && showTokens ? " " : ""}
+              {showTokens && formatTokens(tokensIn, tokensOut)}
+            </span>
+          )}
         </div>
       )}
     </div>

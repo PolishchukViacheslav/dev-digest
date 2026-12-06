@@ -1,15 +1,61 @@
 {
+  "title": "PR Brief",
   "block": {
     "intent": "Intent",
     "blast": "Blast radius",
-    "risks": "Risks",
+    "risks": "Risk areas",
     "history": "PR history"
   },
   "noRisks": "No notable risks flagged.",
   "noHistory": "No prior PRs overlap these files.",
   "overlap": "{count} overlap",
   "unavailable": "Brief not available yet.",
-  "unavailableHint": "Run a review or open the PR to compute it.",
+  "unavailableHint": "Generate the brief to compute it.",
+  "generate": "Generate brief",
+  "generateAria": "Generate the PR brief",
+  "generating": "Generating the brief…",
+  "refresh": "Refresh",
+  "refreshAria": "Refresh the PR brief from the latest commit",
+  "empty": {
+    "title": "No brief yet",
+    "body": "Generate a summary, risk areas and a reading order for this PR."
+  },
+  "loadError": "Could not load the brief.",
+  "retry": "Retry",
+  "generateError": "Could not generate the brief: {message}",
+  "configErrorLink": "Open model settings",
+  "stale": "This brief was made for {from}; the PR is now at {to}. Refresh to update it.",
+  "meta": "{model} · {when}",
+  "missing": {
+    "intent": "No intent was available when this brief was generated.",
+    "blast": "No blast radius was available when this brief was generated."
+  },
+  "count": {
+    "risks": "{count} risk areas",
+    "focus": "{count} places to read first"
+  },
+  "note": {
+    "title": "Not every input was used",
+    "item": "{kind}: {status}",
+    "itemDetail": "{kind}: {status} — {detail}"
+  },
+  "input": {
+    "kind": {
+      "intent": "Intent",
+      "blast": "Blast radius",
+      "diff_stats": "Diff",
+      "pr_description": "PR description",
+      "linked_issue": "Linked issue",
+      "specs": "Project documents"
+    },
+    "status": {
+      "used": "used",
+      "truncated": "truncated",
+      "stale": "stale",
+      "degraded": "degraded",
+      "missing": "missing"
+    }
+  },
   "why": {
     "title": "git-why",
     "blame": "blame",
