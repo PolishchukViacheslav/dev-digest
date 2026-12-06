@@ -31,6 +31,7 @@ export interface ReviewDto {
   findings: ReviewDtoFinding[];
 }
 
+/** Map a stored finding row to its API shape; `evidence` is never persisted, so it is always null. */
 export function findingRowToDto(row: FindingRow): ReviewDtoFinding {
   return {
     id: row.id,
@@ -52,6 +53,7 @@ export function findingRowToDto(row: FindingRow): ReviewDtoFinding {
   };
 }
 
+/** Map a stored review and its findings to the API shape the PR page reads. */
 export function reviewToDto(
   review: ReviewRow,
   findings: FindingRow[],
