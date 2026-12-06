@@ -5,15 +5,8 @@
  */
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { ApiError } from '../api/client.js';
+import { ToolInputError } from '../core/errors.js';
 import { log } from '../log.js';
-
-/** A caller mistake the agent can fix (unknown repo, agent, PR…). The message carries the hint. */
-export class ToolInputError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ToolInputError';
-  }
-}
 
 export function ok<T extends Record<string, unknown>>(data: T): CallToolResult {
   return {

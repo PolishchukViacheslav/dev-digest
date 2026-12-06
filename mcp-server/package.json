@@ -2,7 +2,7 @@
   "name": "@devdigest/mcp-server",
   "version": "0.1.0",
   "private": true,
-  "description": "devdigest-mcp — local stdio MCP server over the DevDigest API",
+  "description": "devdigest-mcp \u2014 local stdio MCP server over the DevDigest API",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -13,7 +13,9 @@
   "scripts": {
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "call": "tsx scripts/call.ts",
+    "inspect": "npx -y @modelcontextprotocol/inspector@2.18.0 tsx src/index.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
