@@ -26,19 +26,78 @@ export const Conformance = z.object({
 export type Conformance = z.infer<typeof Conformance>;
 
 // ---- Onboarding ----
+/** The five tour sections, in display order. */
+export const OnboardingSectionKind = z.enum([
+  'architecture',
+  'critical_paths',
+  'run_locally',
+  'reading_path',
+  'first_tasks',
+]);
+export type OnboardingSectionKind = z.infer<typeof OnboardingSectionKind>;
+
+/** The fixed English title of each section kind (the UI translates its own copy). */
+export const ONBOARDING_SECTION_TITLES = {
+  architecture: 'Architecture overview',
+  critical_paths: 'Critical paths',
+  run_locally: 'How to run locally',
+  reading_path: 'Guided reading path',
+  first_tasks: 'First tasks',
+} as const satisfies Record<OnboardingSectionKind, string>;
+
+/** A file the reader should open, with the "why" line. */
 export const OnboardingLink = z.object({
   label: z.string(),
-  path: z.string(),
+  /** Validated repo-relative file path. */
+  path: z.string().min(1),
+  /** The "why" line; null when there is none. */
+  note: z.string().max(160).nullable(),
 });
 export type OnboardingLink = z.infer<typeof OnboardingLink>;
 
-export const OnboardingSection = z.object({
-  kind: z.string(),
-  title: z.string(),
-  body: z.string(), // markdown
-  diagram: z.string().nullish(), // mermaid
-  links: z.array(OnboardingLink),
+/** One copyable command of the run-locally section. */
+export const OnboardingRunStep = z.object({
+  /** One line, in an allowed form. */
+  command: z.string().min(1),
+  /** '.' or a repo-relative package directory. */
+  cwd: z.string().min(1),
+  /** Shown, never copied; null when there is none. */
+  note: z.string().max(120).nullable(),
 });
+export type OnboardingRunStep = z.infer<typeof OnboardingRunStep>;
+
+/** A first task for a new contributor, anchored on 1..5 repo files. */
+export const OnboardingTask = z.object({
+  title: z.string().min(1).max(120),
+  detail: z.string().max(400),
+  /** Validated repo-relative file paths. */
+  files: z.array(z.string().min(1)).min(1).max(5),
+});
+export type OnboardingTask = z.infer<typeof OnboardingTask>;
+
+export const OnboardingSection = z
+  .object({
+    kind: OnboardingSectionKind,
+    /** The fixed English title of `kind` (see ONBOARDING_SECTION_TITLES). */
+    title: z.string(),
+    body: z.string(), // markdown; architecture only, else ""
+    diagram: z.string().max(4000).nullable(), // mermaid; architecture only
+    /** critical_paths and reading_path rows in display order; else []. */
+    links: z.array(OnboardingLink),
+    /** run_locally only, else []. */
+    steps: z.array(OnboardingRunStep),
+    /** first_tasks only, else []. */
+    tasks: z.array(OnboardingTask),
+  })
+  .superRefine((section, ctx) => {
+    if (section.title !== ONBOARDING_SECTION_TITLES[section.kind]) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['title'],
+        message: `title must be "${ONBOARDING_SECTION_TITLES[section.kind]}" for kind ${section.kind}`,
+      });
+    }
+  });
 export type OnboardingSection = z.infer<typeof OnboardingSection>;
 
 export const Onboarding = z.object({
@@ -256,6 +315,78 @@ export type ConventionSkillInput = z.infer<typeof ConventionSkillInput>;
 // custom baseURL) — used by the CI runner for cheap models (DeepSeek/GLM/MiniMax).
 export const Provider = z.enum(['openai', 'anthropic', 'openrouter']);
 export type Provider = z.infer<typeof Provider>;
+
+// ---- Onboarding tour (stored + served) ----
+// Declared after `Provider` (Agents block) on purpose: it is used at module load.
+
+/** Why a tour is a skeleton (deterministic facts only), by precedence. */
+export const OnboardingSkeletonReason = z.enum([
+  'clone_missing',
+  'index_missing',
+  'index_incomplete',
+  'model_not_configured',
+  'model_failed',
+  'model_invalid_output',
+  'input_over_budget',
+]);
+export type OnboardingSkeletonReason = z.infer<typeof OnboardingSkeletonReason>;
+
+export const OnboardingTourMode = z.enum(['model', 'skeleton']);
+export type OnboardingTourMode = z.infer<typeof OnboardingTourMode>;
+
+/** The stored tour: the five sections plus the facts needed to judge it. */
+export const OnboardingTour = Onboarding.extend({
+  /** Index commit the tour was built from; null when there was no index. */
+  indexed_sha: z.string().nullable(),
+  files_indexed: z.number().int().min(0),
+  /** ISO timestamp. */
+  generated_at: z.string(),
+  mode: OnboardingTourMode,
+  /** Non-null iff mode is 'skeleton'. */
+  skeleton_reason: OnboardingSkeletonReason.nullable(),
+  /** Null iff mode is 'skeleton'. */
+  provider: Provider.nullable(),
+  /** Null iff mode is 'skeleton'. */
+  model: z.string().nullable(),
+}).superRefine((tour, ctx) => {
+  const skeleton = tour.mode === 'skeleton';
+  if (skeleton !== (tour.skeleton_reason !== null)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['skeleton_reason'],
+      message: 'skeleton_reason must be set iff mode is skeleton',
+    });
+  }
+  if (skeleton !== (tour.provider === null)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['provider'],
+      message: 'provider must be null iff mode is skeleton',
+    });
+  }
+  if (skeleton !== (tour.model === null)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['model'],
+      message: 'model must be null iff mode is skeleton',
+    });
+  }
+});
+export type OnboardingTour = z.infer<typeof OnboardingTour>;
+
+/** GET/POST /repos/:id/onboarding body. */
+export const OnboardingTourState = z.object({
+  repo_id: z.string(),
+  /** Latest indexed SHA of the repo; null → never indexed. */
+  current_indexed_sha: z.string().nullable(),
+  /** current_indexed_sha non-empty and tour.indexed_sha !== current_indexed_sha. */
+  stale: z.boolean(),
+  /** null → never generated (empty state). */
+  tour: OnboardingTour.nullable(),
+  /** POST only: this attempt fell back to a skeleton and the stored model tour was kept; else null. */
+  not_replaced_reason: OnboardingSkeletonReason.nullable(),
+});
+export type OnboardingTourState = z.infer<typeof OnboardingTourState>;
 
 // Review execution strategy (matches @devdigest/reviewer-core's ReviewStrategy):
 //  - single-pass: send the WHOLE diff in ONE model call (default)
