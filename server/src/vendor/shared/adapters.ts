@@ -142,6 +142,7 @@ export interface CommitFilesPayload {
 
 export interface GitHubClient {
   listPullRequests(repo: RepoRef): Promise<PrMeta[]>;
+  /** Throws an error with `code: 'not_found'` (the server's NotFoundError) when the PR does not exist. */
   getPullRequest(repo: RepoRef, n: number): Promise<PrDetail>;
   postReview(repo: RepoRef, n: number, review: GitHubReviewPayload): Promise<{ id: string }>;
   /** List inline review comments on a PR (for the "Files changed" tab). */

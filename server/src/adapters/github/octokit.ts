@@ -13,6 +13,7 @@ import type {
   IssueMeta,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
+import { NotFoundError } from '../../platform/errors.js';
 
 const TIMEOUT = 30_000;
 
@@ -68,6 +69,18 @@ export class OctokitGitHubClient implements GitHubClient {
   }
 
   async getPullRequest(repo: RepoRef, n: number): Promise<PrDetail> {
+    try {
+      return await this.fetchPullRequest(repo, n);
+    } catch (err) {
+      // Port contract: a missing PR is a NotFoundError, not Octokit's RequestError shape.
+      if ((err as { status?: number }).status === 404) {
+        throw new NotFoundError(`PR #${n} does not exist in ${repo.owner}/${repo.name}`);
+      }
+      throw err;
+    }
+  }
+
+  private async fetchPullRequest(repo: RepoRef, n: number): Promise<PrDetail> {
     return withRetry(() =>
       withTimeout(
         (async () => {

@@ -2,9 +2,13 @@ import { and, eq } from 'drizzle-orm';
 import type { PrMeta } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
-import type { PullLookupStore, PullRepo } from './ports.js';
+import type { PullLookupStore, PullRepo, StoredPull } from './ports.js';
 
 type PullRow = typeof t.pullRequests.$inferSelect;
+
+function toStoredPull(row: PullRow): StoredPull {
+  return { pr: toPrMeta(row), lastReviewedSha: row.lastReviewedSha, updatedAt: row.updatedAt };
+}
 
 function toPrMeta(row: PullRow): PrMeta {
   return {
@@ -35,7 +39,7 @@ export class DrizzlePullLookupStore implements PullLookupStore {
     return repo ?? null;
   }
 
-  async findByNumber(workspaceId: string, repoId: string, number: number): Promise<PrMeta | null> {
+  async findByNumber(workspaceId: string, repoId: string, number: number): Promise<StoredPull | null> {
     const [row] = await this.db
       .select()
       .from(t.pullRequests)
@@ -46,10 +50,10 @@ export class DrizzlePullLookupStore implements PullLookupStore {
           eq(t.pullRequests.number, number),
         ),
       );
-    return row ? toPrMeta(row) : null;
+    return row ? toStoredPull(row) : null;
   }
 
-  async upsert(workspaceId: string, repoId: string, pr: PrMeta): Promise<PrMeta> {
+  async upsert(workspaceId: string, repoId: string, pr: PrMeta): Promise<StoredPull> {
     const [row] = await this.db
       .insert(t.pullRequests)
       .values({
@@ -78,6 +82,6 @@ export class DrizzlePullLookupStore implements PullLookupStore {
         },
       })
       .returning();
-    return toPrMeta(row!);
+    return toStoredPull(row!);
   }
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GitHubClient, PrDetail, PrMeta } from '@devdigest/shared';
 import { PullLookupService } from '../src/modules/pulls/service.js';
-import type { PullLookupStore } from '../src/modules/pulls/ports.js';
+import type { PullLookupStore, StoredPull } from '../src/modules/pulls/ports.js';
+import { NotFoundError } from '../src/platform/errors.js';
 
 const REPO = { id: 'repo-1', owner: 'acme', name: 'api', fullName: 'acme/api' };
 
@@ -19,15 +20,17 @@ const meta = (n: number): PrMeta => ({
   status: 'closed',
 });
 
-function fakeStore(stored: PrMeta[] = []): PullLookupStore & { upserted: PrMeta[] } {
+const asStored = (pr: PrMeta, lastReviewedSha: string | null = null): StoredPull => ({ pr, lastReviewedSha, updatedAt: null });
+
+function fakeStore(stored: StoredPull[] = []): PullLookupStore & { upserted: PrMeta[] } {
   const upserted: PrMeta[] = [];
   return {
     upserted,
     findRepo: async (ws, id) => (ws === 'ws' && id === REPO.id ? REPO : null),
-    findByNumber: async (_ws, _repo, n) => stored.find((p) => p.number === n) ?? null,
+    findByNumber: async (_ws, _repo, n) => stored.find((p) => p.pr.number === n) ?? null,
     upsert: async (_ws, _repo, pr) => {
       upserted.push(pr);
-      return { ...pr, id: 'new-id' };
+      return asStored({ ...pr, id: 'new-id' });
     },
   };
 }
@@ -39,7 +42,7 @@ function fakeGitHub(getPullRequest: GitHubClient['getPullRequest']) {
 describe('PullLookupService.getByNumber', () => {
   it('returns a stored PR without calling GitHub', async () => {
     const gh = vi.fn();
-    const svc = new PullLookupService({ store: fakeStore([meta(3)]), github: fakeGitHub(gh) });
+    const svc = new PullLookupService({ store: fakeStore([asStored(meta(3))]), github: fakeGitHub(gh) });
     await expect(svc.getByNumber('ws', REPO.id, 3)).resolves.toMatchObject({ id: 'pr-3', number: 3 });
     expect(gh).not.toHaveBeenCalled();
   });
@@ -57,7 +60,7 @@ describe('PullLookupService.getByNumber', () => {
 
   it('answers 404 with the repo name when GitHub has no such PR', async () => {
     const gh = vi.fn(async () => {
-      throw Object.assign(new Error('Not Found'), { status: 404 });
+      throw new NotFoundError('PR #999 does not exist in acme/api');
     });
     const svc = new PullLookupService({ store: fakeStore(), github: fakeGitHub(gh) });
     await expect(svc.getByNumber('ws', REPO.id, 999)).rejects.toMatchObject({
@@ -74,6 +77,18 @@ describe('PullLookupService.getByNumber', () => {
       },
     });
     await expect(svc.getByNumber('ws', REPO.id, 3)).rejects.toMatchObject({ statusCode: 503, code: 'github_unavailable' });
+  });
+
+  it('reports the same review status as the PR list', async () => {
+    const open = { ...meta(5), status: 'open' as PrMeta['status'], head_sha: 'h1' };
+    const svc = new PullLookupService({
+      store: fakeStore([asStored(open), asStored({ ...open, number: 6 }, 'h1'), asStored(meta(7))]),
+      github: fakeGitHub(vi.fn()),
+      now: () => Date.parse('2026-12-06T00:00:00Z'),
+    });
+    await expect(svc.getByNumber('ws', REPO.id, 5)).resolves.toMatchObject({ status: 'needs_review' });
+    await expect(svc.getByNumber('ws', REPO.id, 6)).resolves.toMatchObject({ status: 'reviewed' });
+    await expect(svc.getByNumber('ws', REPO.id, 7)).resolves.toMatchObject({ status: 'closed' });
   });
 
   it('keeps tenancy: a repo of another workspace is not found', async () => {

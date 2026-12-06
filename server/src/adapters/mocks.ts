@@ -35,6 +35,7 @@ import type {
   WebFetchResult,
 } from '@devdigest/shared';
 import { parseUnifiedDiff } from './git/diff-parser.js';
+import { NotFoundError } from '../platform/errors.js';
 
 /**
  * Deterministic MOCK adapters for tests/dev — NO real network. Each mirrors the
@@ -127,6 +128,8 @@ export interface MockGitHubOptions {
   login?: string;
   /** Existing inline review comments returned by listReviewComments. */
   comments?: PrReviewComment[];
+  /** PR numbers getPullRequest reports as missing (NotFoundError, as the real adapter does). */
+  missingPulls?: number[];
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -159,6 +162,7 @@ export class MockGitHubClient implements GitHubClient {
   }
 
   async getPullRequest(_repo: RepoRef, n: number): Promise<PrDetail> {
+    if (this.opts.missingPulls?.includes(n)) throw new NotFoundError(`PR #${n} does not exist`);
     const base: PrDetail = {
       number: n,
       title: 'Add rate limiting to public API endpoints',
