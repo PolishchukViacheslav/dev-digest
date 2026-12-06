@@ -22,14 +22,11 @@
  * while still guaranteeing every consumer can fall back without throwing.
  */
 
+import type { BlastDegradedReason } from '@devdigest/shared';
+
 export type IndexStatus = 'full' | 'partial' | 'degraded' | 'failed';
 
-export type DegradedReason =
-  | 'flag_off'
-  | 'index_failed'
-  | 'index_partial'
-  | 'repo_too_large'
-  | 'no_data';
+export type DegradedReason = BlastDegradedReason;
 
 export interface IndexResult {
   status: IndexStatus;

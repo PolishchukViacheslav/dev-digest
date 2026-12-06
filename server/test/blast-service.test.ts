@@ -56,6 +56,10 @@ describe('BlastService', () => {
     const b = setup({ result: { changedSymbols: [], callers: [], impactedEndpoints: [], degraded: true, reason: 'no_data' } });
     await b.service.getForPull('ws', 'pr', b.log);
     expect(b.log.info.mock.calls[0]![0]).toMatchObject({ source: 'fallback', reason: 'no_data', indexed_sha: null });
+
+    const c = setup({ result: { ...full, degraded: true, reason: 'index_partial' } });
+    await c.service.getForPull('ws', 'pr', c.log);
+    expect(c.log.info.mock.calls[0]![0]).toMatchObject({ source: 'index', reason: 'index_partial', indexed_sha: 'abc123' });
   });
 });
 

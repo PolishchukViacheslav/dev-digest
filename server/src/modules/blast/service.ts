@@ -29,7 +29,8 @@ export class BlastService {
         prId,
         repoId: pull.repoId,
         files: pull.files.length,
-        source: response.degraded ? 'fallback' : 'index',
+        // index_partial is still served from the index; only other degraded reasons are ripgrep.
+        source: response.degraded && response.reason !== 'index_partial' ? 'fallback' : 'index',
         reason: response.reason,
         indexed_sha: response.indexed_sha,
         ...response.counts,
