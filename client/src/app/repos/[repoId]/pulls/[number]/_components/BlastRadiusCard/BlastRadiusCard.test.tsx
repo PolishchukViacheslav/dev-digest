@@ -59,13 +59,13 @@ describe("BlastRadiusCard", () => {
     stubBlast(() => jsonResponse(blast()));
     renderCard();
 
-    expect(await screen.findByText("parseRepoUrl")).toBeInTheDocument();
+    expect(await screen.findByText("parseRepoUrl()")).toBeInTheDocument();
     expect(screen.getByText("symbols")).toBeInTheDocument();
     expect(screen.getByText("callers")).toBeInTheDocument();
     expect(screen.getByText("endpoints")).toBeInTheDocument();
 
-    const names = screen.getAllByText(/^(parseRepoUrl|toRepoDto)$/).map((el) => el.textContent);
-    expect(names).toEqual(["parseRepoUrl", "toRepoDto"]);
+    const names = screen.getAllByText(/^(parseRepoUrl|toRepoDto)\(\)$/).map((el) => el.textContent);
+    expect(names).toEqual(["parseRepoUrl()", "toRepoDto()"]);
 
     const link = screen.getByRole("link", { name: "server/src/modules/repos/service.ts:92" });
     expect(link).toHaveAttribute(
@@ -95,7 +95,7 @@ describe("BlastRadiusCard", () => {
       jsonResponse(blast({ downstream: [], counts: { symbols: 3, callers: 0, endpoints: 0, crons: 0 } })),
     );
     const first = renderCard();
-    expect(await screen.findByText("3 changed symbol(s), no downstream callers found.")).toBeInTheDocument();
+    expect(await screen.findByText("3 changed symbols, no downstream callers found.")).toBeInTheDocument();
     first.unmount();
 
     stubBlast(() =>
@@ -122,7 +122,7 @@ describe("BlastRadiusCard", () => {
 
     fail = false;
     await user.click(within(alert).getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("parseRepoUrl")).toBeInTheDocument();
+    expect(await screen.findByText("parseRepoUrl()")).toBeInTheDocument();
   });
 
   it("opens the first three rows, collapses the rest until clicked, and lists crons under their own label", async () => {
@@ -159,12 +159,11 @@ describe("BlastRadiusCard", () => {
     await user.click(screen.getByRole("button", { name: "Callers of s2" }));
     expect(screen.queryByText("uses2")).not.toBeInTheDocument();
 
-    const cronsLabel = screen.getByText("Cron jobs");
-    expect(within(cronsLabel.parentElement as HTMLElement).getByText("nightly sync")).toBeInTheDocument();
-    const endpointsLabel = screen.getByText("Endpoints");
-    expect(
-      within(endpointsLabel.parentElement as HTMLElement).queryByText("nightly sync"),
-    ).not.toBeInTheDocument();
+    const crons = screen.getByRole("group", { name: "Cron jobs" });
+    expect(within(crons).getByText("nightly sync")).toBeInTheDocument();
+    const endpoints = screen.getByRole("group", { name: "Endpoints" });
+    expect(within(endpoints).getByText("GET /a")).toBeInTheDocument();
+    expect(within(endpoints).queryByText("nightly sync")).not.toBeInTheDocument();
   });
 
   it("resyncs a degraded index once and shows the started note", async () => {

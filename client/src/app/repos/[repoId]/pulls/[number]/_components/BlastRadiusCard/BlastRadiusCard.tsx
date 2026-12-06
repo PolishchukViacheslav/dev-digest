@@ -8,8 +8,8 @@ import { useGetBlastRadius } from "@/lib/hooks/useGetBlastRadius";
 import { useResyncRepoIntel } from "@/lib/hooks/repo-intel";
 import { useToast } from "@/lib/toast";
 import { DEFAULT_OPEN_ROWS } from "./constants";
-import { callerHref, symbolsWithoutCallers } from "./helpers";
-import { DEGRADED_TONE, s } from "./styles";
+import { callableSymbolKeys, callerHref, symbolKey, symbolsWithoutCallers } from "./helpers";
+import { CRON_TONE, DEGRADED_TONE, ENDPOINT_TONE, s } from "./styles";
 
 interface BlastRadiusCardProps {
   prId: string;
@@ -53,11 +53,12 @@ export function BlastRadiusCard({ prId, repoId, repoFullName }: BlastRadiusCardP
   }
 
   const uncalled = symbolsWithoutCallers(data);
+  const callable = callableSymbolKeys(data);
   const stats = [
-    { key: "symbols", value: data.counts.symbols },
-    { key: "callers", value: data.counts.callers },
-    { key: "endpoints", value: data.counts.endpoints },
-    { key: "crons", value: data.counts.crons },
+    { key: "symbols", icon: Icon.Code, value: data.counts.symbols },
+    { key: "callers", icon: Icon.CornerDownRight, value: data.counts.callers },
+    { key: "endpoints", icon: Icon.Globe, value: data.counts.endpoints },
+    { key: "crons", icon: Icon.Clock, value: data.counts.crons },
   ] as const;
 
   return (
@@ -95,6 +96,7 @@ export function BlastRadiusCard({ prId, repoId, repoFullName }: BlastRadiusCardP
         <dl style={s.stats}>
           {stats.map((stat) => (
             <div key={stat.key} style={s.stat}>
+              <stat.icon aria-hidden="true" size={15} style={s.statIcon} />
               <dd style={s.statValue}>{stat.value}</dd>
               <dt style={s.statLabel}>{t(`stat.${stat.key}`)}</dt>
             </div>
@@ -112,6 +114,7 @@ export function BlastRadiusCard({ prId, repoId, repoFullName }: BlastRadiusCardP
                 <SymbolRow
                   key={entry.symbol}
                   entry={entry}
+                  callable={callable.has(symbolKey(entry))}
                   repoFullName={repoFullName}
                   sha={data.indexed_sha}
                   open={override[entry.symbol] ?? index < DEFAULT_OPEN_ROWS}
@@ -129,12 +132,15 @@ export function BlastRadiusCard({ prId, repoId, repoFullName }: BlastRadiusCardP
 
 function SymbolRow({
   entry,
+  callable,
   repoFullName,
   sha,
   open,
   onToggle,
 }: {
   entry: BlastDownstreamEntry;
+  /** Function-like symbols render as `name()`. */
+  callable: boolean;
   repoFullName: string | null;
   sha: string | null;
   open: boolean;
@@ -153,8 +159,10 @@ function SymbolRow({
         onClick={() => onToggle(!open)}
       >
         <Icon.ChevronDown aria-hidden="true" size={14} style={s.chevron(open)} />
+        <Icon.Code aria-hidden="true" size={14} style={s.symbolIcon} />
         <span className="mono" style={s.symbol}>
           {entry.symbol}
+          {callable ? "()" : ""}
         </span>
         <span className="mono" style={s.declFile}>
           {entry.file}
@@ -162,7 +170,7 @@ function SymbolRow({
         <span style={s.count}>{t("callerCount", { count: entry.callers.length })}</span>
         {entry.endpoints_affected.length > 0 && (
           <span style={s.countPlain}>
-            {entry.endpoints_affected.length} {t("stat.endpoints")}
+            {t("endpointCount", { count: entry.endpoints_affected.length })}
           </span>
         )}
       </button>
@@ -174,6 +182,7 @@ function SymbolRow({
               const location = `${caller.file}:${caller.line}`;
               return (
                 <li key={`${caller.file}:${caller.line}:${caller.name}`} style={s.caller}>
+                  <Icon.CornerDownRight aria-hidden="true" size={14} style={s.callerMarker} />
                   {href ? (
                     <MonoLink href={href}>{location}</MonoLink>
                   ) : (
@@ -189,20 +198,18 @@ function SymbolRow({
             })}
           </ul>
           {entry.endpoints_affected.length > 0 && (
-            <div style={s.chips}>
-              <span style={s.chipsLabel}>{t("endpoints")}</span>
+            <div role="group" aria-label={t("endpoints")} style={s.chips}>
               {entry.endpoints_affected.map((endpoint) => (
-                <Badge key={endpoint} mono>
+                <Badge key={endpoint} mono icon="Globe" color={ENDPOINT_TONE.color} bg={ENDPOINT_TONE.bg}>
                   {endpoint}
                 </Badge>
               ))}
             </div>
           )}
           {entry.crons_affected.length > 0 && (
-            <div style={s.chips}>
-              <span style={s.chipsLabel}>{t("crons")}</span>
+            <div role="group" aria-label={t("crons")} style={s.chips}>
               {entry.crons_affected.map((cron) => (
-                <Badge key={cron} mono>
+                <Badge key={cron} mono icon="Clock" color={CRON_TONE.color} bg={CRON_TONE.bg}>
                   {cron}
                 </Badge>
               ))}

@@ -18,3 +18,15 @@ export function symbolsWithoutCallers(
   const called = new Set(data.downstream.map((d) => d.symbol));
   return [...new Set(data.changed_symbols.map((c) => c.name))].filter((name) => !called.has(name));
 }
+
+const CALLABLE_KINDS = new Set(["function", "method"]);
+
+/** Identity of a symbol across `changed_symbols` and `downstream` (name + declaring file). */
+export function symbolKey(s: { symbol: string; file: string } | { name: string; file: string }): string {
+  return `${"symbol" in s ? s.symbol : s.name}\u0000${s.file}`;
+}
+
+/** Keys of changed symbols whose kind is function-like (rendered as `name()`). */
+export function callableSymbolKeys(data: Pick<BlastRadiusResponse, "changed_symbols">): Set<string> {
+  return new Set(data.changed_symbols.filter((c) => CALLABLE_KINDS.has(c.kind)).map(symbolKey));
+}
