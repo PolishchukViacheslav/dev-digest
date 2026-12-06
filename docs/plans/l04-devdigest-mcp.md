@@ -1,6 +1,6 @@
 # L04 — devdigest-mcp (lab) + Blast Radius (homework)
 
-Status: in progress · Branch: `L04-msp-hybrid-patterns`
+Status: done (lab + homework P1–P3 without the stretch items) · Branch: `L04-msp-hybrid-patterns`
 
 DevDigest gets a second entry point besides the browser: a local MCP server that Claude Code (or any MCP
 client) starts over stdio. The server is a thin adapter over the Fastify API; it holds no review logic.

@@ -46,6 +46,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-29 — supersedes the 2026-11-22 `borderColor`/`borderLeftColor` entry: FindingCard now sets per-side longhands (`borderTopColor`/`borderRightColor`/`borderBottomColor` + `borderLeftColor`), the warning is gone from `pnpm test`, and the stripe no longer turns grey after focus moves → keep border colours as longhands when editing the card (client/src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/styles.ts:7)
 - 2026-11-29 — bare `tsc --noEmit` fails on a fresh clone and in CI with TS6053 ("File '.next/types/routes.d.ts' not found"): `next-env.d.ts` references Next's generated route types, which only `next dev`/`next build` create, so it passes locally only while a dev server has run → keep `typecheck` as `next typegen && tsc --noEmit` (client/package.json:10, client/next-env.d.ts:3)
 - 2026-11-30 — `useEffectEvent` doesn't exist in the React that Next 15.5 bundles for the app router, although `node_modules/react` is 19.3.1: a named import made the PR page 500 in SSR, and `React.useEffectEvent` in RunStatus threw into the error boundary the moment a review started (RunStatus mounts only while a run is live). vitest and tsc both use node_modules React, so tests and typecheck passed → don't use `useEffectEvent` in app code; use a latest-callback ref updated in an effect, and smoke-test run flows in the live app (client/src/app/repos/[repoId]/pulls/[number]/_components/RunStatus/RunStatus.tsx:29)
+- 2026-12-06 — after edits under `src/vendor/shared` and `pnpm typecheck` runs (`next typegen`) while `next dev :3000` was up, every PR page answered 500 "Module not found: Can't resolve './contracts/findings.js'" from `vendor/shared/index.ts` although the file exists; touching the shared files did not help. Killing the client is costly: `scripts/dev.sh` runs it in the foreground and its EXIT trap kills the API too → `touch client/next.config.mjs` makes Next restart its server in place; the page answered 200 on the next request (scripts/dev.sh:98, client/next.config.mjs:1)
 
 ## Session Notes
 <!-- One line per session that added entries: date — task — entries -->
@@ -61,6 +62,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-29 — Skills UI port (/skills list + import, Skill Editor, Agent Editor Skills tab) — 2 entries
 - 2026-11-29 — Smart Diff P2 (server grouping, line marks, single toggle) — 1 entry
 - 2026-11-30 — L03 Smart Diff + Intent card, live demo recording — 1 entry
+- 2026-12-06 — L04 Blast radius block on the PR Overview tab — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->

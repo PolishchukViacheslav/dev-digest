@@ -25,6 +25,8 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-29 — with `server/node_modules` symlinked into a worktree (entry above), dependency-cruiser resolves npm imports to `../../../../server/node_modules/…`, so baseline entries for npm edges stop matching and `--ignore-known` reports legacy edges (drizzle-orm in pulls/routes.ts) as new errors. The onion PostToolUse hook also did not block a new R2 violation written under `.claude/worktrees/`, probably because its root resolves to the main checkout via `$CLAUDE_PROJECT_DIR` → trust depcruise baseline results only in the main checkout or with a real install (.claude/hooks/onion-arch-check.sh:10)
 - 2026-11-29 — measured: one headless pr-self-review run on a 3-file diff (Sonnet orchestrator and 4 reviewers, Opus verifier) took 80–144 s and $0.43–0.75; dependency-cruiser alone < 1 s → use these numbers for the pre-commit vs pre-push decision (move the LLM part to pre-push if the team median passes ~2 min) (.claude/skills/pr-self-review/scripts/hook.sh:84)
 - 2026-11-30 — zsh traps when scripting git in Bash calls (the shell here is zsh): a loop variable named `path` is tied to `$PATH` and breaks every later command (`command not found: curl`); `git show $U:server/x.ts` is parsed as a `:s` history modifier on `$U` (write `"${U}:server/x.ts"`); `set -- $IDS` does not word-split an unquoted variable → use other names (`key`, `fname`), brace the variable before `:`, and do multi-step HTTP checks in a `python3 -I -` heredoc
+- 2026-12-06 — `claude -p "/context" --mcp-config <file> --strict-mcp-config` prints the full context table headless, and `claude -p "/context" --resume <session_id>` shows what a finished session ended up loading (e.g. the one MCP schema Tool Search pulled in). `ENABLE_TOOL_SEARCH=false` also loads Claude Code's own deferred built-ins (System tools 15.2k → 41k), so compare the MCP rows, not the totals → script MCP token audits instead of asking for an interactive /context (mcp-server/scripts/token-audit.sh:19)
+- 2026-12-06 — the v2 MCP client (`@modelcontextprotocol/client` 2.4.0) aborts `callTool` after 60 s by default (SdkError REQUEST_TIMEOUT), while a review through `run_agent_on_pr` takes 44–110 s → a long tool sends `notifications/progress` when the request carries `ctx.mcpReq._meta?.progressToken` (via `ctx.mcpReq.notify`), and callers pass `{ timeout, resetTimeoutOnProgress: true }` (mcp-server/src/tools/run-agent-on-pr.ts:50, mcp-server/scripts/call.ts:33)
 
 ## Recurring Errors & Fixes
 <!-- Exact error → root cause → fix -->
@@ -35,6 +37,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-29 — pr-self-review skill (gate, hook, agents) — 5 entries
 - 2026-11-30 — L03 (Smart Diff + Intent Layer) verification and demo — 1 entry
 - 2026-11-30 — L02 homework (conventions extractor, API contract reviewer skills) — 2 entries
+- 2026-12-06 — L04 devdigest-mcp lab + Blast Radius homework — 2 entries
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
