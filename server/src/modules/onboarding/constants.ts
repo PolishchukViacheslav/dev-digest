@@ -73,3 +73,22 @@ export const LOCKFILES = [
 
 /** Env example files are checked by presence only (never read). */
 export const ENV_EXAMPLE_NAMES = ['.env.example', '.env.sample', '.env.template'] as const;
+
+// --- Model input budget and call (T4) ---------------------------------------
+/** First-attempt input budget in estimated tokens (⌈chars / 4⌉ over every request message). */
+export const ONBOARDING_BUDGET_TOKENS = 6_000;
+/** Reasoning models spend output tokens before the JSON: keep generous headroom (server INSIGHTS 2026-11-30). */
+export const ONBOARDING_MAX_OUTPUT_TOKENS = 4_500;
+export const ONBOARDING_SCHEMA_NAME = 'OnboardingAnswer';
+
+// --- Payload caps applied after the model answered ------------------------------
+export const MAX_BODY_CHARS = 3_000;
+export const MAX_DIAGRAM_CHARS = 4_000;
+export const MAX_WHY_CHARS = 160;
+export const MAX_NOTE_CHARS = 120;
+export const MAX_TASK_TITLE_CHARS = 120;
+export const MAX_TASK_DETAIL_CHARS = 400;
+export const MAX_TASKS = 5;
+export const MAX_TASK_FILES = 5;
+export const MAX_RUN_STEPS = 10;
+export const MAX_CRITICAL_ROWS = 9;
