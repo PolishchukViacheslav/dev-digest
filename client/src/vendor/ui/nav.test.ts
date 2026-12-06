@@ -9,4 +9,13 @@ describe("NAV", () => {
     expect(item?.icon).toBe("FileText");
     expect(resolveHref(item?.href ?? "", "r1")).toBe("/repos/r1/context");
   });
+
+  it("Onboarding Tour sits between Pull Requests and Project Context at /repos/:repoId/tour", () => {
+    const keys = NAV.find((g) => g.section === "WORKSPACE")?.items.map((i) => i.key) ?? [];
+    expect(keys.indexOf("onboarding-tour")).toBe(keys.indexOf("pulls") + 1);
+    expect(keys.indexOf("context")).toBe(keys.indexOf("onboarding-tour") + 1);
+    const item = NAV.flatMap((g) => g.items).find((i) => i.key === "onboarding-tour");
+    expect(item?.label).toBe("Onboarding Tour");
+    expect(resolveHref(item?.href ?? "", "r1")).toBe("/repos/r1/tour");
+  });
 });
