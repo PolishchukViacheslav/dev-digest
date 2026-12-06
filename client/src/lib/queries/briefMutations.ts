@@ -16,7 +16,8 @@ export const briefMutations = {
       retry: false,
       onSuccess: (data, prId, _result, context) => {
         context.client.setQueryData(briefQueries.detail(prId).queryKey, data);
-        // Generating also (re)derives the intent and reads the blast radius for the new commit.
+        // The server reads the stored intent and does not re-derive it; refresh the intent and blast
+        // views anyway so they follow a head-SHA refresh that generating may trigger.
         context.client.invalidateQueries({ queryKey: intentQueries.all() });
         context.client.invalidateQueries({ queryKey: blastQueries.all() });
       },

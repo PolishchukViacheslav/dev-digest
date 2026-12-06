@@ -1,4 +1,5 @@
-import { MAX_RANGES_PER_FILE } from '../constants.js';
+/** Changed new-side line ranges kept per file: the first N in diff order (prompt and focus validation share it). */
+export const MAX_RANGES_PER_FILE = 15;
 
 /** Inclusive new-side line range. */
 export interface LineRange {

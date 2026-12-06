@@ -4,7 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { SectionLabel, Button, Icon } from "@devdigest/ui";
 import { DiffViewer, type DiffCommentApi } from "@/components/diff-viewer";
-import type { DiffFocus } from "@/components/diff-viewer/DiffViewer/DiffViewer";
+import type { DiffFocus } from "@/components/diff-viewer/types";
 import type { DiffFindingsApi } from "@/components/diff-viewer/findings";
 import {
   usePrComments,
@@ -52,6 +52,18 @@ export function DiffTab({ prId, filesCount, files, canComment, focus = null }: D
   const showAnnotations = annotationsOverride ?? hasFindings;
   const groups = React.useMemo(() => groupFilesBySmartDiff(files, smartDiff), [files, smartDiff]);
   const focusRole = focus ? groups.find((g) => g.files.some((f) => f.path === focus.file))?.role : undefined;
+  // A new focus target overrides a manual collapse of its group; collapsing it afterwards still works.
+  const focusFile = focus?.file;
+  const focusLine = focus?.line;
+  React.useEffect(() => {
+    if (!focusRole) return;
+    setGroupOpen((g) => {
+      if (!(focusRole in g)) return g;
+      const { [focusRole]: _manual, ...rest } = g;
+      return rest;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new target resets the manual state
+  }, [focusFile, focusLine]);
   const reviewed = (reviews?.length ?? 0) > 0;
   const additions = files.reduce((n, f) => n + (f.additions ?? 0), 0);
   const deletions = files.reduce((n, f) => n + (f.deletions ?? 0), 0);

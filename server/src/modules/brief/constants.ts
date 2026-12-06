@@ -5,8 +5,8 @@
 
 /** First-attempt model input budget, in estimated tokens (⌈chars ÷ 4⌉ over every message). */
 export const BUDGET_TOKENS = 8000;
-/** Changed new-side line ranges kept per file: the first N in diff order. */
-export const MAX_RANGES_PER_FILE = 15;
+/** Defined in the domain (domain/ranges.ts); re-exported here for callers of the limits module. */
+export { MAX_RANGES_PER_FILE } from './domain/ranges.js';
 /** Known PR files (the refresh stores at most this many). */
 export const MAX_FILES = 100;
 /** Same convention as the intent module's PR body cap. */

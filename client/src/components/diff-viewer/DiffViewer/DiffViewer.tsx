@@ -10,9 +10,7 @@ import type { DiffCommentApi } from "../comments";
 import { s } from "../styles";
 import { FileCard } from "../FileCard/FileCard";
 import type { DiffFindingsApi } from "../findings";
-
-/** A deep-link target: a file and, optionally, a new-side line in it. */
-export type DiffFocus = { file: string; line: number | null };
+import type { DiffFocus } from "../types";
 
 export function DiffViewer({
   files,

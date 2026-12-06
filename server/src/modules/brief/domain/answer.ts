@@ -8,8 +8,6 @@ export const SUMMARY_MAX_CHARS = 600;
 export const TITLE_MAX_CHARS = 120;
 export const EXPLANATION_MAX_CHARS = 600;
 export const REASON_MAX_CHARS = 200;
-/** New-side ranges kept per file: the prompt shows them and focus validation uses the same set. */
-export const MAX_RANGES_PER_FILE = 15;
 
 /** Structured output schema of the brief call (schemaName `PrBriefAnswer`). Lenient on counts and lengths. */
 export const BriefAnswer = z.object({

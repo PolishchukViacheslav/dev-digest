@@ -1,20 +1,14 @@
 import type { BlastRadiusResponse, ReviewFocusItem, Risk } from '@devdigest/shared';
 import type { BriefAnswer } from './answer.js';
+import { MAX_RANGES_PER_FILE, type LineRange } from './ranges.js';
 import {
   EXPLANATION_MAX_CHARS,
   MAX_FOCUS,
-  MAX_RANGES_PER_FILE,
   MAX_RISKS,
   REASON_MAX_CHARS,
   SUMMARY_MAX_CHARS,
   TITLE_MAX_CHARS,
 } from './answer.js';
-
-/** New-side line range of one hunk, inclusive. */
-export interface LineRange {
-  start: number;
-  end: number;
-}
 
 export interface ValidatePrFile {
   path: string;

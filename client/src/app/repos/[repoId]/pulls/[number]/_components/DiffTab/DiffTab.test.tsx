@@ -186,6 +186,24 @@ describe("DiffTab — deep link focus", () => {
     expect(screen.getByRole("button", { name: /docs\/big\.md/ })).toHaveAttribute("aria-expanded", "true");
   });
 
+  it("a focus target re-opens a group the user collapsed manually, and the user can collapse it again", async () => {
+    api();
+    const user = userEvent.setup();
+    const { rerender } = renderWithProviders(<DiffTab prId={PR} filesCount={2} files={files} />);
+    await user.click(await screen.findByRole("button", { name: /^Core\b/ }));
+    expect(groupHeader("Core")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: /src\/a\.ts/ })).not.toBeInTheDocument();
+
+    rerender(<DiffTab prId={PR} filesCount={2} files={files} focus={{ file: "src/a.ts", line: 2 }} />);
+
+    expect(await screen.findByText("const a = 1;")).toBeInTheDocument();
+    expect(groupHeader("Core")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: /src\/a\.ts/ })).toHaveAttribute("aria-expanded", "true");
+
+    await user.click(groupHeader("Core"));
+    expect(groupHeader("Core")).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("the focus line is scrolled into view, highlighted, and the card header gets keyboard focus", async () => {
     api();
     renderWithProviders(<DiffTab prId={PR} filesCount={2} files={files} focus={{ file: "src/a.ts", line: 2 }} />);
