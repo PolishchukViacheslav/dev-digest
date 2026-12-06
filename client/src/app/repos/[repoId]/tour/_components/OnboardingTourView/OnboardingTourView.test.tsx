@@ -104,7 +104,7 @@ describe("OnboardingTourView", () => {
       clone_missing: "the repository clone is missing",
       index_missing: "Index incomplete",
       index_incomplete: "Index incomplete",
-      model_not_configured: "no API key for openrouter",
+      model_not_configured: "no API key for the currently configured provider \\(openrouter\\)",
       input_over_budget: "facts exceed the input budget",
       model_failed: "the model request failed",
       model_invalid_output: "the model returned an invalid answer",

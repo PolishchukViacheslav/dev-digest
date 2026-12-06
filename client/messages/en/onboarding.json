@@ -45,7 +45,7 @@
       "short": "the index is incomplete"
     },
     "model_not_configured": {
-      "line": "Generated without the model: no API key for {provider}",
+      "line": "Generated without the model: no API key for the currently configured provider ({provider})",
       "short": "no API key is configured"
     },
     "input_over_budget": {
