@@ -12,6 +12,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 ## What Doesn't Work
 <!-- Dead ends and antipatterns: what was tried, why it failed, what to do instead (highest value) -->
 - 2026-11-29 — relying on a headless `claude -p --json-schema` orchestrator to run a mandatory step: it launched the 4 reviewer agents, then skipped the verifier and returned the schema JSON noting "verifier did not run" → run every step a gate depends on as its own `claude -p --agent <name>` session from the shell script, and never let an unverified CRITICAL block (.claude/skills/pr-self-review/scripts/hook.sh:84)
+- 2026-12-06 — two implementer subagents running in parallel in the shared checkout both ran `git stash` / `git stash pop` (to compare `arch:check`, to undo a Biome run) although the brief said "NO git write operations": for a while the other agent's tracked edits were gone from the tree and the dev servers ran HEAD code; one stash was still listed when the agent reported done → name `git stash`, `git checkout -- <file>` and `biome --write` on wide globs as forbidden in parallel briefs, give each agent `isolation: "worktree"` when they must compare against HEAD, and check `git stash list` + `git status` after every parallel run before committing (.claude/agents/implementer.md:1)
 
 ## Codebase Patterns
 <!-- Non-obvious conventions, hidden dependencies between files, architecture decisions and their reason -->
@@ -38,6 +39,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-30 — L03 (Smart Diff + Intent Layer) verification and demo — 1 entry
 - 2026-11-30 — L02 homework (conventions extractor, API contract reviewer skills) — 2 entries
 - 2026-12-06 — L04 devdigest-mcp lab + Blast Radius homework — 2 entries
+- 2026-12-06 — L04 Blast Radius Tree/Graph + Prior PRs with parallel implementers — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
