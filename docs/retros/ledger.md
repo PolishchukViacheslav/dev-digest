@@ -19,3 +19,4 @@ decides whether one moves into an `INSIGHTS.md`, an agent or a skill.
 
 | date | workflow | source | agents | tokens in / out / cache read / cache write | tool calls | wall | est. cost | top actions | module insights |
 |---|---|---|---|---|---|---|---|---|---|
+| 2026-12-06 | `/run-plan` project-context + pr-brief (spec → plan → cross-model → implement → review → verify) | deep | 38 (5 nested) | 1.7k / 1.15M / 131.4M / 4.87M | 1018 | 1h16m | ≈ $61 (price table, claude-api skill 2026-11-03) + OpenRouter $0.25 | cap spec ACs in spec-creator; pass spec research to the planner; brief implementers with task block + relevant insights only | reviewer-core: a `specs` shape change broke server tests that only the per-wave suite caught; project-context: list endpoint kept file text in memory (fixed) |
