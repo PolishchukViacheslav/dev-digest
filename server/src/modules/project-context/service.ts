@@ -1,9 +1,23 @@
-import { MAX_LISTED_PROJECT_DOCS, type ProjectDocContent, type ProjectDocList } from '@devdigest/shared';
+import {
+  MAX_LISTED_PROJECT_DOCS,
+  type DocAttachments,
+  type InheritedDoc,
+  type ProjectDocContent,
+  type ProjectDocList,
+} from '@devdigest/shared';
 import { NotFoundError, ValidationError } from '../../platform/errors.js';
 import { estimateTokens } from '../../platform/prompt.js';
 import { EXCLUDED_DOC_DIRS } from './constants.js';
-import { buildDocList, countUsedBy, docTypeOf, matchesDocPattern } from './domain.js';
-import type { CloneDocReader, CloneReadStatus, ProjectContextRepo, RepoLookup, UsageReader } from './ports.js';
+import { buildDocList, countUsedBy, docTypeOf, inheritedDocs, matchesDocPattern } from './domain.js';
+import type {
+  AttachmentStore,
+  AttachPathValidator,
+  CloneDocReader,
+  CloneReadStatus,
+  ProjectContextRepo,
+  RepoLookup,
+  UsageReader,
+} from './ports.js';
 
 export interface ProjectContextDeps {
   repos: RepoLookup;
@@ -83,5 +97,81 @@ export class ProjectContextService {
     const repo = await this.deps.repos.findRepo(workspaceId, repoId);
     if (!repo) throw new NotFoundError('Repository not found');
     return repo;
+  }
+}
+
+export interface AttachmentDeps {
+  attachments: AttachmentStore;
+  validator: AttachPathValidator;
+}
+
+/**
+ * Reads and replaces the document lists attached to agents and skills. A save
+ * is all-or-nothing: the selected repo is tenant-checked and every path must pass
+ * the document rules and the strict clone reader, else nothing is stored.
+ * The repo id is used for validation only and is never persisted.
+ */
+export class AttachmentService {
+  constructor(private readonly deps: AttachmentDeps) {}
+
+  async getAgentAttachments(workspaceId: string, agentId: string): Promise<DocAttachments> {
+    const paths = await this.deps.attachments.getAgentPaths(workspaceId, agentId);
+    if (!paths) throw new NotFoundError('Agent not found');
+    return { paths };
+  }
+
+  async setAgentAttachments(
+    workspaceId: string,
+    agentId: string,
+    repoId: string,
+    paths: readonly string[],
+  ): Promise<DocAttachments> {
+    if ((await this.deps.attachments.getAgentPaths(workspaceId, agentId)) === undefined) {
+      throw new NotFoundError('Agent not found');
+    }
+    await this.assertAttachable(workspaceId, repoId, paths);
+    if (!(await this.deps.attachments.setAgentPaths(workspaceId, agentId, paths))) {
+      throw new NotFoundError('Agent not found');
+    }
+    return { paths: [...paths] };
+  }
+
+  async getSkillAttachments(workspaceId: string, skillId: string): Promise<DocAttachments> {
+    const paths = await this.deps.attachments.getSkillPaths(workspaceId, skillId);
+    if (!paths) throw new NotFoundError('Skill not found');
+    return { paths };
+  }
+
+  async setSkillAttachments(
+    workspaceId: string,
+    skillId: string,
+    repoId: string,
+    paths: readonly string[],
+  ): Promise<DocAttachments> {
+    if ((await this.deps.attachments.getSkillPaths(workspaceId, skillId)) === undefined) {
+      throw new NotFoundError('Skill not found');
+    }
+    await this.assertAttachable(workspaceId, repoId, paths);
+    if (!(await this.deps.attachments.setSkillPaths(workspaceId, skillId, paths))) {
+      throw new NotFoundError('Skill not found');
+    }
+    return { paths: [...paths] };
+  }
+
+  /** Documents an agent gets through its enabled skills, not already attached directly. */
+  async getInherited(workspaceId: string, agentId: string): Promise<InheritedDoc[]> {
+    const ctx = await this.deps.attachments.agentContext(workspaceId, agentId);
+    if (!ctx) throw new NotFoundError('Agent not found');
+    return inheritedDocs(ctx.paths, ctx.skills);
+  }
+
+  private async assertAttachable(workspaceId: string, repoId: string, paths: readonly string[]): Promise<void> {
+    const problems = await this.deps.validator.validatePaths(workspaceId, repoId, paths);
+    if (problems.length > 0) {
+      throw new ValidationError(
+        `Cannot attach: ${problems.map((p) => p.path).join(', ')}`,
+        { paths: problems },
+      );
+    }
   }
 }

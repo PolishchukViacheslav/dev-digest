@@ -30,6 +30,8 @@ export const agents = pgTable('agents', {
   // REPO_INTEL_ENABLED flag is the second gate (facade degrades when off).
   repoIntel: boolean('repo_intel').notNull().default(true),
   enabled: boolean('enabled').notNull().default(true),
+  // Repo-relative project documents attached to this agent (ordered). Not part of the versioned config.
+  attachedDocPaths: jsonb('attached_doc_paths').$type<string[]>().notNull().default([]),
   version: integer('version').notNull().default(1),
   createdBy: uuid('created_by').references(() => users.id),
   createdAt: now(),

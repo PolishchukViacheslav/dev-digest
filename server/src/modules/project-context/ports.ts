@@ -57,3 +57,32 @@ export interface UsageReader {
     links: readonly { agentId: string; skillId: string }[];
   }>;
 }
+
+/** An agent's own attachments plus the skills linked to it, in `agent_skills.order`. */
+export interface AgentAttachmentContext {
+  paths: string[];
+  skills: { id: string; name: string; enabled: boolean; paths: string[] }[];
+}
+
+/**
+ * Persistence of attached document paths. Every lookup is scoped by workspace and
+ * answers `undefined` when the agent/skill is not there (or belongs to another workspace).
+ */
+export interface AttachmentStore {
+  getAgentPaths(workspaceId: string, agentId: string): Promise<string[] | undefined>;
+  /** Replaces the list; `false` when the agent was not found. */
+  setAgentPaths(workspaceId: string, agentId: string, paths: readonly string[]): Promise<boolean>;
+  getSkillPaths(workspaceId: string, skillId: string): Promise<string[] | undefined>;
+  setSkillPaths(workspaceId: string, skillId: string, paths: readonly string[]): Promise<boolean>;
+  agentContext(workspaceId: string, agentId: string): Promise<AgentAttachmentContext | undefined>;
+  usageSnapshot: UsageReader['snapshot'];
+}
+
+/** Attach-time path check; satisfied by `ProjectContextService.validatePaths`. */
+export interface AttachPathValidator {
+  validatePaths(
+    workspaceId: string,
+    repoId: string,
+    paths: readonly string[],
+  ): Promise<{ path: string; reason: string }[]>;
+}
