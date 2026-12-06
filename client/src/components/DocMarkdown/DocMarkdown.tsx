@@ -1,7 +1,8 @@
 /* DocMarkdown — renders a repository document, which is UNTRUSTED text (a contributor or a
    prompt-injected PR can write anything into a .md file). Raw HTML stays text (no rehype-raw), links
    keep only http(s)/mailto/relative targets (protocol-relative `//host` is refused too), and an image is
-   shown as inert text, alt and URL, so no `<img>` ever makes the browser fetch a URL from the document. */
+   shown as inert text, alt and URL, so no `<img>` ever makes the browser fetch a URL from the document.
+   The one copy, shared by the Project Context page and the document picker. */
 "use client";
 
 import ReactMarkdown from "react-markdown";

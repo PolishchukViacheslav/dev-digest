@@ -1,7 +1,6 @@
 /** Pure helpers for the project document picker. */
 import type { InheritedDoc, ProjectDoc, Repo } from "@devdigest/shared";
 import { ApiError } from "@/lib/api";
-import { safeUrlTransform } from "@/vendor/ui/primitives/Markdown";
 import type { SaveError } from "./types";
 
 /** The repo with the latest `last_polled_at` (never synced counts as oldest); the first one on a tie. */
@@ -79,12 +78,4 @@ export function toSaveError(error: unknown): SaveError | null {
     }
   }
   return { reasons };
-}
-
-/** Protocol-relative (`//host`, `/\\host`) targets would leave the app for another origin: refused on top of the kit's scheme allow-list. */
-const PROTOCOL_RELATIVE = /^[/\\]{2}/;
-
-/** Link and image targets inside a document: http(s), mailto and relative only. */
-export function docUrlTransform(url: string): string {
-  return PROTOCOL_RELATIVE.test(url.trim()) ? "" : safeUrlTransform(url);
 }

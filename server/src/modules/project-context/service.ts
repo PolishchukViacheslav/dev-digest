@@ -56,6 +56,7 @@ export class ProjectContextService {
       pattern,
       cloned: listing.cloned,
       total: listing.total,
+      walkTruncated: listing.walkTruncated ?? false,
       docs: listing.docs,
       usedBy: countUsedBy(snapshot),
     });

@@ -5,7 +5,7 @@ import { ErrorState, Skeleton } from "@devdigest/ui";
 import type { ProjectDoc } from "@devdigest/shared";
 import { ApiError } from "@/lib/api";
 import { useGetProjectDocContent } from "@/lib/hooks/useGetProjectDocContent";
-import { DocMarkdown } from "./DocMarkdown";
+import { DocMarkdown } from "@/components/DocMarkdown/DocMarkdown";
 import { s } from "./styles";
 
 /** The read-only preview pane for one selected document. `doc` is undefined when `?doc=` names a path the list does not hold. */

@@ -14,8 +14,10 @@ export interface CloneDocListing {
   cloned: boolean;
   /** Every matching file, including the ones beyond `limit`. */
   total: number;
-  /** The first `limit` matches in path order. */
-  docs: { path: string; status: ProjectDocStatus; content: string | null }[];
+  /** True when the directory walk hit its entry cap, so `total` is a lower bound. */
+  walkTruncated?: boolean;
+  /** The first `limit` matches in path order; the text is dropped, only its token estimate stays. */
+  docs: { path: string; status: ProjectDocStatus; tokens: number | null }[];
 }
 
 export interface CloneDocListOptions {
@@ -24,6 +26,8 @@ export interface CloneDocListOptions {
   /** Directory names pruned anywhere in the tree. */
   excludeDirs: readonly string[];
   limit: number;
+  /** Directory entries visited before the walk gives up; default is the module cap. */
+  maxEntries?: number;
 }
 
 /**

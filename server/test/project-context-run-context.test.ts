@@ -39,6 +39,23 @@ const agent = (paths: string[], skills: AgentAttachmentContext['skills'] = []): 
 });
 
 describe('RunContextService.resolveForRun', () => {
+  it('a throwing attachment store → no docs, empty specsRead and a reason line, never throws', async () => {
+    const svc = new RunContextService({
+      attachments: {
+        agentContext: async () => {
+          throw new Error('db down');
+        },
+      },
+      repos: { findRepo: async () => ({ id: 'r1', clonePath: '/clone' }) },
+      reader: { list: async () => ({ cloned: true, total: 0, docs: [] }), check: async () => 'ok', read: async () => ({ status: 'missing', content: null }) },
+      pattern: PATTERN,
+    });
+    const res = await svc.resolveForRun({ workspaceId: 'w', agentId: 'a', clonePath: '/clone' });
+    expect(res.docs).toEqual([]);
+    expect(res.specsRead).toEqual([]);
+    expect(res.logLine).toBe('project context: attachments could not be read — db down');
+  });
+
   it('no attachments → empty result and no log line', async () => {
     const svc = build({ agents: { a: agent([]) } });
     expect(await svc.resolveForRun({ workspaceId: 'w', agentId: 'a', clonePath: '/clone' })).toEqual({

@@ -56,7 +56,7 @@ describe('project-context domain', () => {
     const docs = Array.from({ length: 1_005 }, (_, i) => ({
       path: `docs/${String(1_004 - i).padStart(4, '0')}.md`,
       status: 'ok' as const,
-      content: 'abcdefgh',
+      tokens: 2,
     }));
     const list = buildDocList({ repoId: 'r1', pattern: 'p', cloned: true, docs, usedBy: new Map([['docs/0000.md', 3]]) });
     expect(list.docs).toHaveLength(1_000);
@@ -67,10 +67,12 @@ describe('project-context domain', () => {
     expect(list.total_tokens).toBe(2_000);
     const small = buildDocList({
       repoId: 'r1', pattern: 'p', cloned: true,
-      docs: [{ path: 'docs/big.md', status: 'too_large', content: null }],
+      docs: [{ path: 'docs/big.md', status: 'too_large', tokens: null }],
     });
     expect(small.docs[0]?.tokens).toBeNull();
     expect(small.truncated).toBe(false);
+    const walkCut = buildDocList({ repoId: 'r1', pattern: 'p', cloned: true, walkTruncated: true, docs: [] });
+    expect(walkCut.truncated).toBe(true);
   });
 
   it('countUsedBy counts distinct agents, enabled skills only', () => {

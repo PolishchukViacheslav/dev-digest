@@ -43,7 +43,7 @@ describe('FsCloneDocReader.list', () => {
     const res = await reader.list(root, { match: isMd, excludeDirs: EXCLUDE, limit: 100 });
     expect(res.cloned).toBe(true);
     expect(res.docs.map((d) => d.path)).toEqual(['README.md', 'docs/a.md', 'real/inner.md']);
-    expect(res.docs[0]).toEqual({ path: 'README.md', status: 'ok', content: 'R' });
+    expect(res.docs[0]).toEqual({ path: 'README.md', status: 'ok', tokens: 1 });
     expect(res.total).toBe(3);
 
     const custom = await reader.list(root, {
@@ -71,9 +71,26 @@ describe('FsCloneDocReader.list', () => {
     await put('bad.md', Buffer.from([0xff, 0xfe, 0x41]));
     const res = await reader.list(root, { match: isMd, excludeDirs: EXCLUDE, limit: 10 });
     expect(res.docs).toEqual([
-      { path: 'bad.md', status: 'unreadable', content: null },
-      { path: 'big.md', status: 'too_large', content: null },
+      { path: 'bad.md', status: 'unreadable', tokens: null },
+      { path: 'big.md', status: 'too_large', tokens: null },
     ]);
+  });
+
+  it('listing entries carry the token estimate (ceil chars/4) and never the text', async () => {
+    await put('docs/a.md', 'abcdefghi');
+    const res = await reader.list(root, { match: isMd, excludeDirs: EXCLUDE, limit: 10 });
+    expect(res.docs).toEqual([{ path: 'docs/a.md', status: 'ok', tokens: 3 }]);
+    expect(res.docs[0]).not.toHaveProperty('content');
+  });
+
+  it('stops walking at the entry cap and flags the listing as truncated', async () => {
+    for (let i = 0; i < 10; i++) await put(`docs/f${i}.md`, 'x');
+    const capped = await reader.list(root, { match: isMd, excludeDirs: EXCLUDE, limit: 100, maxEntries: 5 });
+    expect(capped.walkTruncated).toBe(true);
+    expect(capped.total).toBeLessThan(10);
+    const full = await reader.list(root, { match: isMd, excludeDirs: EXCLUDE, limit: 100 });
+    expect(full.walkTruncated).toBe(false);
+    expect(full.total).toBe(10);
   });
 });
 

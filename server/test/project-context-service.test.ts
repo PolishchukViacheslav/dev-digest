@@ -70,6 +70,14 @@ describe('ProjectContextService.listDocs', () => {
     expect(list.docs[999]?.path).toBe('docs/d0999.md');
   });
 
+  it('list results carry tokens and no document text', async () => {
+    await put('docs/a.md', 'abcdefgh');
+    const list = await make().listDocs(WS, REPO);
+    expect(list.docs[0]).toMatchObject({ path: 'docs/a.md', tokens: 2 });
+    expect(JSON.stringify(list)).not.toContain('abcdefgh');
+    expect(list.docs[0]).not.toHaveProperty('content');
+  });
+
   it('refresh re-reads the clone: a file added between two calls appears', async () => {
     await put('docs/a.md', '# a');
     const svc = make();

@@ -27,7 +27,13 @@ export class RunContextService implements ProjectContextFacade {
   constructor(private readonly deps: RunContextDeps) {}
 
   async resolveForRun(input: RunContextInput): Promise<RunContext> {
-    const { paths, dropped } = await this.pathsFor(input.workspaceId, [input.agentId]);
+    let resolved: { paths: string[]; dropped: number };
+    try {
+      resolved = await this.pathsFor(input.workspaceId, [input.agentId]);
+    } catch (err) {
+      return { ...EMPTY, logLine: unreadableLine(err) };
+    }
+    const { paths, dropped } = resolved;
     if (paths.length === 0) return EMPTY;
     const { injected, specsRead } = await this.readAndBudget(input.clonePath, paths);
     return {
@@ -93,6 +99,11 @@ export class RunContextService implements ProjectContextFacade {
       return { path, status: 'unreadable', content: null };
     }
   }
+}
+
+function unreadableLine(err: unknown): string {
+  const reason = (err instanceof Error ? err.message : String(err)).replace(/\s+/g, ' ').slice(0, 120);
+  return `project context: attachments could not be read — ${reason}`;
 }
 
 function capLine(dropped: number): string | null {

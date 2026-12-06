@@ -1,6 +1,8 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { MAX_CHECKOUT_FILE_BYTES } from '../../../platform/contained-read.js';
+import { estimateTokens } from '../../../platform/prompt.js';
+import { MAX_WALK_ENTRIES } from '../constants.js';
 import type {
   CloneDocListing,
   CloneDocListOptions,
@@ -49,9 +51,12 @@ async function readDoc(cloneRoot: string, rel: string): Promise<CloneReadResult>
 async function walk(
   root: string,
   opts: CloneDocListOptions,
-): Promise<string[]> {
+): Promise<{ found: string[]; truncated: boolean }> {
   const exclude = new Set(opts.excludeDirs);
+  const maxEntries = opts.maxEntries ?? MAX_WALK_ENTRIES;
   const found: string[] = [];
+  let visited = 0;
+  let truncated = false;
   const visit = async (abs: string, rel: string): Promise<void> => {
     let entries;
     try {
@@ -60,6 +65,11 @@ async function walk(
       return;
     }
     for (const entry of entries) {
+      if (truncated) return;
+      if (++visited > maxEntries) {
+        truncated = true;
+        return;
+      }
       if (entry.isSymbolicLink()) continue;
       const childRel = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
@@ -71,7 +81,7 @@ async function walk(
     }
   };
   await visit(root, '');
-  return found;
+  return { found, truncated };
 }
 
 export class FsCloneDocReader implements CloneDocReader {
@@ -84,7 +94,8 @@ export class FsCloneDocReader implements CloneDocReader {
       return { cloned: false, total: 0, docs: [] };
     }
     // Plain code-unit order, so the result does not depend on the locale.
-    const paths = (await walk(root, opts)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const walked = await walk(root, opts);
+    const paths = walked.found.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const docs: CloneDocListing['docs'] = [];
     for (const path of paths.slice(0, Math.max(0, opts.limit))) {
       const res = await readDoc(root, path);
@@ -93,10 +104,11 @@ export class FsCloneDocReader implements CloneDocReader {
       docs.push({
         path,
         status: res.status === 'ok' ? 'ok' : res.status === 'too_large' ? 'too_large' : 'unreadable',
-        content: res.content,
+        // The text is dropped here: a listing keeps only the estimate (⌈chars/4⌉).
+        tokens: res.status === 'ok' && res.content !== null ? estimateTokens(res.content) : null,
       });
     }
-    return { cloned: true, total: paths.length, docs };
+    return { cloned: true, total: paths.length, walkTruncated: walked.truncated, docs };
   }
 
   read(cloneRoot: string, rel: string): Promise<CloneReadResult> {

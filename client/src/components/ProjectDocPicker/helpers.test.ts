@@ -3,7 +3,6 @@ import type { ProjectDoc } from "@devdigest/shared";
 import { ApiError } from "@/lib/api";
 import {
   defaultRepoId,
-  docUrlTransform,
   filterAvailable,
   moveItem,
   toSaveError,
@@ -71,14 +70,5 @@ describe("project doc picker helpers", () => {
     expect(toSaveError(rejected)).toEqual({ reasons: [{ path: "docs/x.md", reason: "not a regular file" }] });
     expect(toSaveError(new ApiError("down", 0))).toEqual({ reasons: [] });
     expect(toSaveError(new Error("x"))).toEqual({ reasons: [] });
-  });
-
-  it("docUrlTransform refuses protocol-relative and script targets", () => {
-    expect(docUrlTransform("//evil.tld/x")).toBe("");
-    expect(docUrlTransform("/\\evil.tld")).toBe("");
-    expect(docUrlTransform("javascript:alert(1)")).toBe("");
-    expect(docUrlTransform("data:text/html,x")).toBe("");
-    expect(docUrlTransform("https://example.com/a")).toBe("https://example.com/a");
-    expect(docUrlTransform("./a.md")).toBe("./a.md");
   });
 });

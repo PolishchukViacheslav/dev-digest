@@ -24,3 +24,6 @@ export const DOC_TYPE_ROOTS = ['specs', 'docs', 'insights'] as const;
 /** Appended to a document cut by the token budget. Counted inside the budget. */
 export const TRUNCATION_MARKER =
   '\n\n[… document truncated by DevDigest: the project-context token budget was reached …]';
+
+/** Most directory entries one listing walk visits; past it the walk stops and the list is truncated. */
+export const MAX_WALK_ENTRIES = 20_000;

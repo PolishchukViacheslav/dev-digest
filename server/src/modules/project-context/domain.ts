@@ -63,7 +63,8 @@ export function docTypeOf(rel: string): ProjectDocType {
 export interface DocInput {
   path: string;
   status: ProjectDocStatus;
-  content: string | null;
+  /** Estimated tokens of the decoded text; `null` unless the document is readable. */
+  tokens: number | null;
 }
 
 /** First `MAX_LISTED_PROJECT_DOCS` documents in path order, with the full total. */
@@ -73,6 +74,8 @@ export function buildDocList(input: {
   cloned: boolean;
   /** Full number of matching files; defaults to docs.length. */
   total?: number;
+  /** The file walk stopped early, so the list is incomplete whatever the counts say. */
+  walkTruncated?: boolean;
   docs: readonly DocInput[];
   usedBy?: ReadonlyMap<string, number>;
 }): ProjectDocList {
@@ -82,7 +85,7 @@ export function buildDocList(input: {
   const docs = listed.map((d) => ({
     path: d.path,
     type: docTypeOf(d.path),
-    tokens: d.status === 'ok' && d.content !== null ? estimateTokens(d.content) : null,
+    tokens: d.status === 'ok' ? d.tokens : null,
     status: d.status,
     used_by: input.usedBy?.get(d.path) ?? 0,
   }));
@@ -92,7 +95,7 @@ export function buildDocList(input: {
     cloned: input.cloned,
     total_files: total,
     total_tokens: docs.reduce((sum, d) => sum + (d.tokens ?? 0), 0),
-    truncated: total > docs.length,
+    truncated: total > docs.length || input.walkTruncated === true,
     docs,
   };
 }

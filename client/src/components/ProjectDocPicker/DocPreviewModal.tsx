@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { ErrorState, Modal, Skeleton } from "@devdigest/ui";
 import { ApiError } from "@/lib/api";
 import { useGetProjectDocContent } from "@/lib/hooks/useGetProjectDocContent";
-import { DocMarkdown } from "./DocMarkdown";
+import { DocMarkdown } from "@/components/DocMarkdown/DocMarkdown";
 import { s } from "./styles";
 
 export function DocPreviewModal({
