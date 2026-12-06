@@ -1,5 +1,6 @@
 import React from "react";
 import { Icon } from "../icons";
+import { useFieldLabelId, useFieldProps } from "./fieldContext";
 
 type SelectOption = string | { value: string; label: string };
 const optValue = (o: SelectOption) => (typeof o === "string" ? o : o.value);
@@ -8,7 +9,8 @@ const optLabel = (o: SelectOption) => (typeof o === "string" ? o : o.label);
 /**
  * Searchable single-select — same options API as SelectInput, but with a filter
  * box + keyboard nav, for long lists (e.g. the 300+ OpenRouter models). Filters
- * by value and label; Enter selects, ↑/↓ move, Esc closes.
+ * by value and label; Enter selects, ↑/↓ move, Esc closes and returns focus to the trigger. Inside a
+ * FormField the trigger button gets the field's label and hint.
  */
 export function SearchableSelect({
   value,
@@ -17,6 +19,8 @@ export function SearchableSelect({
   placeholder = "Search…",
   mono = true,
   maxHeight = 280,
+  id,
+  "aria-label": ariaLabel,
 }: {
   value: string;
   onChange?: (v: string) => void;
@@ -24,12 +28,19 @@ export function SearchableSelect({
   placeholder?: string;
   mono?: boolean;
   maxHeight?: number;
+  id?: string;
+  "aria-label"?: string;
 }) {
+  const field = useFieldProps(id);
+  const labelId = useFieldLabelId();
+  const listId = React.useId();
+  const valueId = React.useId();
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [hi, setHi] = React.useState(0);
   const ref = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
     const h = (e: MouseEvent) => {
@@ -59,6 +70,7 @@ export function SearchableSelect({
   const pick = (o: SelectOption) => {
     onChange?.(optValue(o));
     setOpen(false);
+    triggerRef.current?.focus();
   };
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") {
@@ -72,27 +84,42 @@ export function SearchableSelect({
       const o = filtered[hi];
       if (o) pick(o);
     } else if (e.key === "Escape") {
+      // preventDefault also tells an enclosing Modal that the key is used.
       e.preventDefault();
       setOpen(false);
+      triggerRef.current?.focus();
     }
   };
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
-      <div
+      <button
+        {...field}
+        ref={triggerRef}
+        type="button"
+        aria-label={ariaLabel}
+        // Name = the field label + the current value ("Model gpt-4.1"), not the label alone.
+        aria-labelledby={labelId && !ariaLabel ? `${labelId} ${valueId}` : undefined}
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
         onClick={() => setOpen((o) => !o)}
         style={{
           display: "flex",
           alignItems: "center",
           gap: 10,
+          width: "100%",
           padding: "10px 12px",
           borderRadius: 7,
           border: "1px solid var(--border-strong)",
           background: "var(--bg-elevated)",
+          color: "inherit",
+          font: "inherit",
+          textAlign: "left",
           cursor: "pointer",
         }}
       >
         <span
+          id={valueId}
           className={mono ? "mono" : undefined}
           style={{
             flex: 1,
@@ -105,10 +132,11 @@ export function SearchableSelect({
         >
           {currentLabel}
         </span>
-        <Icon.ChevronsUpDown size={14} style={{ color: "var(--text-muted)" }} />
-      </div>
+        <Icon.ChevronsUpDown aria-hidden="true" size={14} style={{ color: "var(--text-muted)" }} />
+      </button>
       {open && (
         <div
+          id={listId}
           style={{
             position: "absolute",
             top: "calc(100% + 6px)",
@@ -142,6 +170,7 @@ export function SearchableSelect({
               }}
               onKeyDown={onKey}
               placeholder={placeholder}
+              aria-label={placeholder}
               className={mono ? "mono" : undefined}
               style={{
                 flex: 1,

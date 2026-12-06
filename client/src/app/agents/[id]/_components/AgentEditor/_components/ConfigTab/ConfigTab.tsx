@@ -24,26 +24,23 @@ export function ConfigTab({ agent }: { agent: Agent }) {
   const [ciFailOn, setCiFailOn] = React.useState<CiFailOn>(agent.ci_fail_on);
   const [repoIntel, setRepoIntel] = React.useState(agent.repo_intel);
   const [enabled, setEnabled] = React.useState(agent.enabled);
+  const enabledId = React.useId();
+  // The form starts from `agent` and is not re-synced: the parent remounts it with
+  // `key={agent.id}` when another agent is opened.
 
-  // Reset local form when switching agents.
-  React.useEffect(() => {
-    setName(agent.name);
-    setDescription(agent.description);
-    setProvider(agent.provider);
-    setModel(agent.model);
-    setSystemPrompt(agent.system_prompt);
-    setStrategy(agent.strategy);
-    setCiFailOn(agent.ci_fail_on);
-    setRepoIntel(agent.repo_intel);
-    setEnabled(agent.enabled);
-  }, [agent.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A model id belongs to one provider: switching provider clears it until the user
+  // picks one of the new provider's models (Save stays disabled meanwhile).
+  const changeProvider = (next: Provider) => {
+    setProvider(next);
+    if (next !== provider) setModel("");
+  };
 
   const { data: models } = useProviderModels(provider);
   // Show the price (USD per 1M in/out tokens) in the label when the provider
   // exposes it (OpenRouter) so a cheap model is easy to pick; value stays the id.
   const modelOptions = toModelOptions(models);
   const hasModel = modelOptions.some((o) => (typeof o === "string" ? o : o.value) === model);
-  if (!hasModel) modelOptions.unshift(model);
+  if (model && !hasModel) modelOptions.unshift(model);
   // Empty list after load = provider key missing/invalid (listModels failed) —
   // guide the user instead of showing a silent one-item dropdown.
   const noModels = models !== undefined && models.length === 0;
@@ -79,10 +76,10 @@ export function ConfigTab({ agent }: { agent: Agent }) {
     <div style={s.wrap}>
       <div style={s.header}>
         <h2 style={s.h2}>{t("config.title")}</h2>
-        <label style={s.enabledLabel}>
-          {t("config.enabled")}
-          <Toggle on={enabled} onChange={setEnabled} size={16} />
-        </label>
+        <div style={s.enabledLabel}>
+          <label htmlFor={enabledId}>{t("config.enabled")}</label>
+          <Toggle id={enabledId} on={enabled} onChange={setEnabled} size={16} />
+        </div>
       </div>
       <FormField label={t("config.name")} required>
         <TextInput value={name} onChange={setName} />
@@ -93,7 +90,7 @@ export function ConfigTab({ agent }: { agent: Agent }) {
       <FormField label={t("config.provider")}>
         <SelectInput
           value={provider}
-          onChange={(v) => setProvider(v as Provider)}
+          onChange={(v) => changeProvider(v as Provider)}
           options={[...PROVIDER_OPTIONS]}
         />
       </FormField>
@@ -123,9 +120,7 @@ export function ConfigTab({ agent }: { agent: Agent }) {
         />
       </FormField>
       <FormField label={t("config.repoIntel")} hint={t("config.repoIntelHint")}>
-        <label style={s.enabledLabel}>
-          <Toggle on={repoIntel} onChange={setRepoIntel} size={16} />
-        </label>
+        <Toggle on={repoIntel} onChange={setRepoIntel} size={16} />
       </FormField>
       <FormField label={t("config.systemPrompt")} hint={t("config.systemPromptHint")}>
         <Textarea value={systemPrompt} onChange={setSystemPrompt} rows={8} mono />
@@ -134,7 +129,7 @@ export function ConfigTab({ agent }: { agent: Agent }) {
         <SelectInput value={OUTPUT_SCHEMA_VALUE} options={[OUTPUT_SCHEMA_VALUE]} />
       </FormField>
       <div style={s.actions}>
-        <Button kind="primary" icon="Check" onClick={save} disabled={update.isPending}>
+        <Button kind="primary" icon="Check" onClick={save} disabled={update.isPending || !model}>
           {update.isPending ? t("config.saving") : t("config.save")}
         </Button>
         {update.isSuccess && (

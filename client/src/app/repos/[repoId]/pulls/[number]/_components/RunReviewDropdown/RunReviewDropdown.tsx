@@ -3,7 +3,6 @@
    and hands the resulting runIds up so the parent can stream SSE live status. */
 "use client";
 
-import React from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Button, Dropdown, type DropdownItemDef } from "@devdigest/ui";
@@ -38,14 +37,17 @@ export function RunReviewDropdown({
   const all = agents ?? [];
   const hasEnabled = all.some((a) => a.enabled);
 
-  const kick = async (opts: { all?: boolean; agentId?: string }) => {
+  // `mutate` (not `mutateAsync`): a failure is reported by the global mutation error
+  // toast, and there is no rejected promise left unhandled by the menu item's onClick.
+  const kick = (opts: { all?: boolean; agentId?: string }) => {
     onRunStart?.();
-    try {
-      const res = await run.mutateAsync({ prId, ...opts });
-      onRunsStarted?.(res.runs.map((r) => r.run_id));
-    } finally {
-      onRunSettled?.();
-    }
+    run.mutate(
+      { prId, ...opts },
+      {
+        onSuccess: (res) => onRunsStarted?.(res.runs.map((r) => r.run_id)),
+        onSettled: () => onRunSettled?.(),
+      },
+    );
   };
 
   // List EVERY agent (not just enabled) so they're always visible; a specific
@@ -86,16 +88,20 @@ export function RunReviewDropdown({
       width={DROPDOWN_WIDTH}
       align="right"
       items={items}
-      trigger={
-        <span
+      trigger={(props) => (
+        <Button
+          {...props}
+          kind={kind}
+          size={size}
+          iconRight="ChevronDown"
+          icon="Sparkles"
+          loading={run.isPending}
           title={warnMerged ? t("runReview.mergedTooltip") : undefined}
           style={warnMerged ? { opacity: 0.6 } : undefined}
         >
-          <Button kind={kind} size={size} iconRight="ChevronDown" icon="Sparkles" loading={run.isPending}>
-            {run.isPending ? t("runReview.running") : t("runReview.runReview")}
-          </Button>
-        </span>
-      }
+          {run.isPending ? t("runReview.running") : t("runReview.runReview")}
+        </Button>
+      )}
     />
   );
 }

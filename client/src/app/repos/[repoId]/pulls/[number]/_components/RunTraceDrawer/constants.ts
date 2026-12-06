@@ -6,6 +6,10 @@ export const DRAWER_WIDTH = 720;
 /** Live-log stream viewport height (px). */
 export const LOG_HEIGHT = 420;
 
+/** How long the "Copied" confirmation stays on the copy buttons (ms). */
+export const RAW_COPIED_MS = 1500;
+export const PROMPT_COPIED_MS = 1200;
+
 /** Tab keys (Trace / Live log). */
 export const TABS = ["trace", "log"] as const;
 export type TraceTab = (typeof TABS)[number];

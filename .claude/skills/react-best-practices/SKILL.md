@@ -21,11 +21,9 @@ Each rule is tagged with a severity for use by consuming agents:
 
 - Components must be pure — same inputs = same outputs, no side effects during render
 - Business logic in hooks/helpers, NOT in component bodies
-- Container components fetch data; presentational components receive props and render UI
 - Helper functions extracted OUTSIDE the component body
-- Max 200 lines per component — split if larger
-- Max 5-7 props — more suggests the component does too much
-- One component per file (small colocated internal helpers are fine)
+- When and how to split a component, file and folder layout, where data access lives: see the
+  `react-frontend-architecture` skill (split for a concrete reason; size and prop count are only signals)
 
 ### Composition Patterns
 
@@ -107,17 +105,23 @@ New arrays, objects, and functions created inline in JSX props break `React.memo
 
 ## Data Fetching (HIGH)
 
-- ALL data fetching in custom hooks, never in component bodies
-- Use the project's `useApiQuery`/`useApiMutation` core hooks
-- Handle loading, error, and empty states in the container component
-- Use try-catch in async functions within hooks
+- ALL data fetching in hooks, never in component bodies
+- How queries, mutations, keys and hooks are organized (queryOptions/mutationOptions factories, thin
+  hooks): see the `react-frontend-architecture` skill
+- Handle loading, error, and empty states with early returns in the component that calls the hook
 
-## Tailwind CSS (MEDIUM)
+## Styling (MEDIUM)
 
-- Use utility classes for all styling — no inline `style={}` objects
-- Use responsive prefixes (`sm:`, `md:`, `lg:`) for responsive design
-- Extract repeated class combinations into reusable components (Button, Card, Badge)
-- Prefer the project's `components/ui/` over recreating common elements
+- Follow the project's styling convention; don't introduce a second one. In this repo's `client/`:
+  `CSSProperties` objects in the component's `styles.ts`, using CSS variables (`var(--border)`) for design
+  tokens. Tailwind 4 is installed only for the design-system token layer; app code doesn't use utility classes
+- Keep static styles out of JSX: `style={s.row}`, not `style={{ display: "flex", gap: 12 }}`. Inline objects
+  are only for values computed at render (`style={{ ...s.bar, width: `${pct}%` }}`)
+- Never hard-code raw colours: reference the token variable
+- Extract repeated style combinations into reusable components, and prefer the project's UI kit
+  (`@devdigest/ui`) over recreating common elements
+- In a repo whose convention is Tailwind utilities, use utilities and responsive prefixes (`sm:`, `md:`, `lg:`)
+  instead of inline style objects
 
 ## Error Boundaries (HIGH)
 
@@ -166,10 +170,5 @@ New arrays, objects, and functions created inline in JSX props break `React.memo
 
 ## Code Organization (MEDIUM)
 
-### Feature-Based Structure
-- Colocate component + hook + helpers + tests per feature
-- Shared utilities go in `utils/` or `components/ui/`
-
-### File Quality
-- Order: imports, constants, helpers, component, exports
-- Reuse existing types and constants over creating new ones
+Folder structure, file placement, naming, constants, types and import boundaries are covered by the
+`react-frontend-architecture` skill. Reuse existing types and constants over creating new ones.

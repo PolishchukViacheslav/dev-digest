@@ -1,8 +1,10 @@
-/* PRRow — one clickable row in the PR list table. Ported from screen_dashboard.jsx. */
+/* PRRow — one row in the PR list table. Ported from screen_dashboard.jsx.
+   The PR title is a link stretched over the whole row (.dd-stretch): clicking anywhere on
+   the row opens the PR, middle-click / Cmd-click open it in a new tab, and keyboard users
+   get one Tab stop per row. The FINDINGS cell sits above the link with its own popover. */
 "use client";
 
-import React from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, CircularScore } from "@devdigest/ui";
 import type { PrMeta } from "@/lib/types";
@@ -14,22 +16,23 @@ import { PRFindings } from "../PRFindings";
 
 export function PRRow({ pr, repoId }: { pr: PrMeta; repoId: string }) {
   const t = useTranslations("prReview");
-  const router = useRouter();
-  const [h, setH] = React.useState(false);
-  const st = STATUS_META[pr.status] ?? STATUS_META.needs_review!;
+  // The fallback guards an unknown status from the API (responses are not validated at runtime yet).
+  const st = STATUS_META[pr.status] ?? STATUS_META.needs_review;
   const { size, lines } = sizeOf(pr);
   const reviewed = pr.score != null; // null score ⇒ PR has never been reviewed
   return (
-    <div
-      onMouseEnter={() => setH(true)}
-      onMouseLeave={() => setH(false)}
-      onClick={() => router.push(`/repos/${repoId}/pulls/${pr.number}`)}
-      style={s.row(h)}
-    >
+    <div className="dd-pr-row" style={s.row}>
       <div style={s.rowTitleCell}>
-        <Icon.GitPullRequest size={15} style={s.rowIcon(st.c)} />
+        <Icon.GitPullRequest aria-hidden="true" size={15} style={s.rowIcon(st.c)} />
         <div style={s.rowTitleWrap}>
-          <div style={s.rowTitle(h)}>{pr.title}</div>
+          {/* The title text is the link's only content: e2e clicks it by text. */}
+          <Link
+            href={`/repos/${repoId}/pulls/${pr.number}`}
+            className="dd-stretch dd-pr-row-title"
+            style={s.rowTitle}
+          >
+            {pr.title}
+          </Link>
           <span className="mono" style={s.rowNumber}>
             #{pr.number}
           </span>

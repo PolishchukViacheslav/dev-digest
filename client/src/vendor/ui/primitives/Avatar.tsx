@@ -1,4 +1,4 @@
-import React from "react";
+
 
 export function Avatar({ name, size = 22, color }: { name: string; size?: number; color?: string }) {
   const initials = name

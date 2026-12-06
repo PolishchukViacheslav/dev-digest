@@ -1,12 +1,11 @@
 "use client";
 
-import React from "react";
 import { useTranslations } from "next-intl";
 import { FormField, SearchableSelect, Icon } from "@devdigest/ui";
 import { useSettings, useUpdateSettings } from "../../../../../../../lib/hooks";
 import { useProviderModels } from "../../../../../../../lib/hooks/agents";
 import { toModelOptions } from "../../../../../../../lib/model-label";
-import { FEATURE_MODELS } from "../../../../../../../lib/feature-models";
+import { FEATURE_MODELS } from "@devdigest/shared";
 import type { FeatureModelChoice, FeatureModelId } from "../../../../../../../lib/types";
 import { SectionTitle } from "../SectionTitle";
 import { s } from "./styles";
@@ -27,6 +26,8 @@ export function SettingsModels() {
   const baseOptions = toModelOptions(models);
   const noModels = models !== undefined && models.length === 0;
 
+  // `chosen` already holds earlier picks whose PUT is still in flight: useUpdateSettings
+  // writes each change to the cache optimistically, so a quick second pick keeps the first.
   const setModel = (id: FeatureModelId, model: string) =>
     update.mutate({
       feature_models: { ...chosen, [id]: { provider: "openrouter", model } },

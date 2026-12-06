@@ -47,3 +47,14 @@ describe("AgentCard (smoke)", () => {
     expect(screen.getByText("No description")).toBeInTheDocument();
   });
 });
+
+describe("AgentCard — link and controls", () => {
+  it("links the agent name to its editor and names the enabled switch", () => {
+    renderWithIntl(<AgentCard ag={AGENT} href="/agents/ag1?tab=config" active onToggle={() => {}} />);
+    const link = screen.getByRole("link", { name: "Security Reviewer" });
+    expect(link).toHaveAttribute("href", "/agents/ag1?tab=config");
+    expect(link).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("switch", { name: "Security Reviewer enabled" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Delete agent" })).toBeInTheDocument();
+  });
+});

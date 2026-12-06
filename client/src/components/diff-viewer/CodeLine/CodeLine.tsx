@@ -1,10 +1,12 @@
 /* CodeLine — one rendered diff line: gutter number, +/- sign, text, plus the
-   hover "+" affordance, any anchored comment threads, and an inline composer. */
+   "+" add-comment button, any anchored comment threads, and an inline composer.
+   The "+" is always in the DOM (so Tab reaches it) and shows on row hover or focus
+   (.dd-hover-scope / .dd-hover-reveal in styles.css). */
 "use client";
 
 import React from "react";
 import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
-import { type Line } from "../helpers";
+import type { Line } from "../helpers";
 import { s, lineRowFor, lineSignFor } from "../styles";
 import { CommentThreadView } from "../CommentThreadView";
 import { InlineComposer } from "../InlineComposer";
@@ -20,8 +22,17 @@ export function CodeLine({
   threads: CommentThread[];
   commenting?: DiffCommentApi;
 }) {
-  const [hover, setHover] = React.useState(false);
   const [composing, setComposing] = React.useState(false);
+  const addRef = React.useRef<HTMLButtonElement>(null);
+  // Set when the composer closes, so focus goes back to the "+" that opened it.
+  const refocusAdd = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!composing && refocusAdd.current) {
+      refocusAdd.current = false;
+      addRef.current?.focus();
+    }
+  }, [composing]);
 
   if (ln.kind === "hunk") {
     return (
@@ -33,19 +44,16 @@ export function CodeLine({
 
   const sign = ln.kind === "add" ? "+" : ln.kind === "del" ? "−" : "";
   const target = commenting?.canComment ? commentTargetFor(ln) : null;
-  const showAdd = hover && !!target && !composing;
 
   return (
-    <div
-      style={cs.rowWrap}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-    >
+    <div className="dd-hover-scope" style={cs.rowWrap}>
       <div style={lineRowFor(ln.kind)}>
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
-          {showAdd && target && (
+          {target && !composing && (
             <button
+              ref={addRef}
               type="button"
+              className="dd-hover-reveal"
               title="Add a comment on this line"
               aria-label="Add a comment on this line"
               onClick={() => setComposing(true)}
@@ -76,7 +84,10 @@ export function CodeLine({
           path={path}
           line={target.line}
           side={target.side}
-          onClose={() => setComposing(false)}
+          onClose={() => {
+            refocusAdd.current = true;
+            setComposing(false);
+          }}
         />
       )}
     </div>

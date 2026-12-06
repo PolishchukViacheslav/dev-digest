@@ -1,4 +1,4 @@
-import React from "react";
+
 
 export function ConfidenceNum({ value }: { value: number }) {
   const pct = Math.round(value * 100);

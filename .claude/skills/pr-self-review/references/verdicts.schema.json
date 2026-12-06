@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdicts"],
+  "properties": {
+    "verdicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["index", "confirmed", "note"],
+        "properties": {
+          "index": { "type": "integer", "description": "The finding's index from the input list" },
+          "confirmed": { "type": "boolean" },
+          "note": { "type": "string", "description": "One sentence: why it is confirmed or refuted" }
+        }
+      }
+    }
+  }
+}

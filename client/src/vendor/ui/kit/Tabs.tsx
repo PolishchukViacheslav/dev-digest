@@ -1,6 +1,6 @@
-import React from "react";
+
 import { Icon } from "../icons";
-import { type TabDef } from "./types";
+import type { TabDef } from "./types";
 
 export function Tabs({
   tabs,
@@ -24,6 +24,7 @@ export function Tabs({
         return (
           <button
             key={k}
+            type="button"
             onClick={() => onChange(k)}
             style={{
               display: "flex",

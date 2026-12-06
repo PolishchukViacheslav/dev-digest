@@ -1,6 +1,5 @@
 "use client";
 
-import React from "react";
 import { SectionLabel } from "@devdigest/ui";
 import { s } from "./styles";
 

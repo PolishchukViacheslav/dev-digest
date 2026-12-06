@@ -19,16 +19,28 @@ export function TraceSection({
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = React.useState(defaultOpen);
+  const bodyId = React.useId();
   const I = Icon[icon];
   return (
     <div style={s.section}>
-      <div onClick={() => setOpen((o) => !o)} style={s.sectionHead}>
-        <I size={15} style={s.sectionIcon} />
+      {/* `right` holds only static badges, so the whole header can be one button. */}
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={() => setOpen((o) => !o)}
+        style={s.sectionHead}
+      >
+        <I aria-hidden="true" size={15} style={s.sectionIcon} />
         <span style={s.sectionTitle}>{title}</span>
         {right}
-        <Icon.ChevronDown size={15} style={s.chevron(open)} />
-      </div>
-      {open && <div style={s.sectionBody}>{children}</div>}
+        <Icon.ChevronDown aria-hidden="true" size={15} style={s.chevron(open)} />
+      </button>
+      {open && (
+        <div id={bodyId} style={s.sectionBody}>
+          {children}
+        </div>
+      )}
     </div>
   );
 }

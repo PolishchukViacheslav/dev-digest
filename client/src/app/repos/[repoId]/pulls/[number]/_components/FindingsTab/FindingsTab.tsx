@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useCallback } from "react";
+import { useTranslations } from "next-intl";
 import { Icon, Badge, Button, SectionLabel, EmptyState } from "@devdigest/ui";
 import { RunStatus } from "../RunStatus";
 import { RunHistory } from "../RunHistory/RunHistory";
 import { ReviewRunAccordion } from "../ReviewRunAccordion";
+import { runAnnouncement } from "./helpers";
 import { s } from "./styles";
 import type { FindingRecord, ReviewRecord, RunSummary, PrCommit } from "@devdigest/shared";
 import type { UseMutationResult } from "@tanstack/react-query";
@@ -41,8 +43,33 @@ export function FindingsTab({
   onDelete,
   onRunDone,
 }: FindingsTabProps) {
+  const t = useTranslations("prReview");
+
+  // Runs that were live while this tab was open. Once none is live, the status line below says
+  // how they ended. A new batch (after a quiet period) replaces the old one.
+  const [watchedRunIds, setWatchedRunIds] = React.useState<string[]>(liveRunIds);
+  const liveKey = liveRunIds.join(",");
+  const [prevLiveKey, setPrevLiveKey] = React.useState(liveKey);
+  if (liveKey !== prevLiveKey) {
+    setPrevLiveKey(liveKey);
+    if (liveRunIds.length > 0) {
+      setWatchedRunIds((cur) => (prevLiveKey === "" ? liveRunIds : Array.from(new Set([...cur, ...liveRunIds]))));
+    }
+  }
+  const announcement = runAnnouncement(liveRunIds, watchedRunIds, prRuns);
+  let announcementText = "";
+  if (announcement?.kind === "running") {
+    announcementText = t("runStatus.announce.running", { count: announcement.agents });
+  } else if (announcement?.kind === "finished") {
+    announcementText = t("runStatus.announce.finished", { count: announcement.findings });
+  } else if (announcement) {
+    announcementText = t(`runStatus.announce.${announcement.kind}`);
+  }
+
   const handleCancelAll = useCallback(() => {
-    liveRunIds.forEach((id) => cancelMutation.mutate(id));
+    liveRunIds.forEach((id) => {
+      cancelMutation.mutate(id);
+    });
   }, [liveRunIds, cancelMutation]);
 
   const handleOpenFirstTrace = useCallback(() => {
@@ -81,6 +108,12 @@ export function FindingsTab({
 
   return (
     <section>
+      {/* Screen readers hear when a review starts and how it ended, not every log line. Always
+          rendered, so a change of text is announced. */}
+      <p role="status" className="dd-sr-only">
+        {announcementText}
+      </p>
+
       {liveRunIds.length > 0 && (
         <div style={s.liveRunSection}>
           <SectionLabel

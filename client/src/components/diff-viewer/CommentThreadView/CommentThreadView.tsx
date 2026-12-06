@@ -20,6 +20,8 @@ export function CommentThreadView({
 }) {
   const t = useTranslations("shell");
   const [replying, setReplying] = React.useState(false);
+  // Set when the reply composer closes, so focus goes back to the Reply button.
+  const refocusReply = React.useRef(false);
   return (
     <div style={cs.thread}>
       {thread.comments.map((c) => (
@@ -33,11 +35,20 @@ export function CommentThreadView({
             line={thread.line!}
             side={thread.side}
             inReplyTo={thread.rootId}
-            onClose={() => setReplying(false)}
+            onClose={() => {
+              refocusReply.current = true;
+              setReplying(false);
+            }}
           />
         ) : (
           <div>
             <Button
+              ref={(el) => {
+                if (el && refocusReply.current) {
+                  refocusReply.current = false;
+                  el.focus();
+                }
+              }}
               kind="ghost"
               size="sm"
               icon="CornerDownRight"

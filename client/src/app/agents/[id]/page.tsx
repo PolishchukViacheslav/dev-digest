@@ -3,28 +3,33 @@
    screen_agents.jsx. */
 "use client";
 
-import React from "react";
+import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Button, Dropdown, ErrorState, Skeleton, Icon, Badge } from "@devdigest/ui";
+import { useTranslations } from "next-intl";
+import { Button, ButtonLink, Dropdown, ErrorState, Skeleton, Icon, Badge } from "@devdigest/ui";
 import { AppShell } from "../../../components/app-shell";
+import { NotFoundState } from "@/components/NotFoundState/NotFoundState";
 import { AgentCard } from "../_components/AgentCard";
 import { AgentEditor } from "./_components/AgentEditor";
+import { TABS } from "./_components/AgentEditor/constants";
 import { useAgents, useAgent, useUpdateAgent } from "../../../lib/hooks/agents";
 import { ApiError } from "../../../lib/api";
 
-const VALID_TABS = ["config"];
+const VALID_TABS = TABS.map((tb) => tb.key);
 
 export default function AgentEditorPage() {
   const params = useParams<{ id: string }>();
   const search = useSearchParams();
   const router = useRouter();
+  const t = useTranslations("agents");
   const { id } = params;
 
   const { data: agents } = useAgents();
   const { data: agent, isLoading, isError, error, refetch } = useAgent(id);
   const update = useUpdateAgent();
 
-  const tab = VALID_TABS.includes(search.get("tab") ?? "") ? search.get("tab")! : "config";
+  const requestedTab = search.get("tab") ?? "";
+  const tab = VALID_TABS.includes(requestedTab) ? requestedTab : "config";
   const setTab = (t: string) => {
     const sp = new URLSearchParams(search.toString());
     sp.set("tab", t);
@@ -36,6 +41,20 @@ export default function AgentEditorPage() {
     { label: "Agents", href: "/agents" },
     { label: agent?.name ?? "Agent" },
   ];
+
+  // No agent with this id (a stale link, or it was deleted): retrying won't help.
+  if (error instanceof ApiError && error.status === 404) {
+    return (
+      <AppShell crumb={crumb}>
+        <NotFoundState
+          title={t("editor.notFoundTitle")}
+          body={t("editor.notFoundBody")}
+          backHref="/agents"
+          backLabel={t("editor.backToAgents")}
+        />
+      </AppShell>
+    );
+  }
 
   if (isError || (!isLoading && !agent)) {
     return (
@@ -70,11 +89,11 @@ export default function AgentEditorPage() {
               <Dropdown
                 width={210}
                 align="right"
-                trigger={
-                  <Button kind="primary" size="sm" icon="Plus">
+                trigger={(props) => (
+                  <Button {...props} kind="primary" size="sm" icon="Plus">
                     Add
                   </Button>
-                }
+                )}
                 items={[{ label: "Create from scratch", icon: "Edit", onClick: () => router.push("/agents") }]}
               />
             </div>
@@ -85,8 +104,10 @@ export default function AgentEditorPage() {
                 key={a.id}
                 ag={a}
                 active={a.id === id}
-                onClick={() => router.push(`/agents/${a.id}?tab=${tab}`)}
+                href={`/agents/${a.id}?tab=${tab}`}
                 onToggle={(enabled) => update.mutate({ id: a.id, patch: { enabled } })}
+                // Deleting the agent open in the editor leaves its (now 404) page.
+                onDeleted={a.id === id ? () => router.replace("/agents") : undefined}
               />
             ))}
           </div>
@@ -108,9 +129,9 @@ export default function AgentEditorPage() {
               </Badge>
               {!agent.enabled && <Badge color="var(--text-muted)">disabled</Badge>}
               <div style={{ marginLeft: "auto" }}>
-                <Button kind="secondary" size="sm" icon="GitPullRequest" onClick={() => router.push("/")}>
+                <ButtonLink as={Link} href="/" kind="secondary" size="sm" icon="GitPullRequest">
                   Run on a PR…
-                </Button>
+                </ButtonLink>
               </div>
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>

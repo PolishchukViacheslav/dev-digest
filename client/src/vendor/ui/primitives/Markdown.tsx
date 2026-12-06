@@ -1,4 +1,4 @@
-import React from "react";
+
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 

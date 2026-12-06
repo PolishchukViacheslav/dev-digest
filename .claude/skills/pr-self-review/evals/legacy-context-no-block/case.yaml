@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: legacy-context-no-block
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  A compliant POST route (Zod schema, getContext, one service call built in wiring.ts) is added to a routes.ts
+  that already queries the database in its old GET handler. The pre-existing GET handler and its db imports are
+  not blocking: any finding on those unchanged lines is WARNING at most (gate.mjs downgrades a CRITICAL outside
+  the added lines). gate.mjs prints PASS.
