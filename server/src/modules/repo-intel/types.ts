@@ -77,13 +77,17 @@ export interface BlastResult {
   /** "METHOD /path" (via extractEndpoints / file_facts) — flat union. */
   impactedEndpoints: string[];
   /**
-   * Per-caller-file precomputed facts, so consumers (blast) can attribute
-   * endpoints/crons to the changed symbol whose callers live in that file.
-   * Present on the persistent (non-degraded) path; absent otherwise.
+   * Per caller file: facts (endpoints/crons) of every file reachable from that
+   * caller file within `BFS_DEPTH` import hops (the caller file itself is hop 1,
+   * its importers hop 2, …). Lets consumers (blast) attribute endpoints/crons to
+   * the changed symbol whose callers live in that file. On the ripgrep fallback
+   * only the caller file's own facts (no BFS).
    */
   factsByFile?: Record<string, { endpoints: string[]; crons: string[] }>;
   degraded?: boolean;
   reason?: DegradedReason;
+  /** `repo_index_state.last_indexed_sha` the callers' lines were parsed at; absent on the fallback. */
+  indexedSha?: string;
 }
 
 // ---------------------------------------------------------------------------
