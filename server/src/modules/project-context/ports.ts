@@ -37,3 +37,23 @@ export interface CloneDocReader {
   /** Same verdict as `read` without handing the text back (attach-time validation). */
   check(cloneRoot: string, rel: string): Promise<CloneReadStatus>;
 }
+
+/** The repo facts this module needs; the store scopes the lookup by workspace. */
+export interface ProjectContextRepo {
+  id: string;
+  /** Absolute path of the clone, `null` while the repo has never been cloned. */
+  clonePath: string | null;
+}
+
+export interface RepoLookup {
+  findRepo(workspaceId: string, repoId: string): Promise<ProjectContextRepo | undefined>;
+}
+
+/** Who attaches what, for the `used_by` counts. Structurally the domain's `UsageSnapshot`. */
+export interface UsageReader {
+  snapshot(workspaceId: string): Promise<{
+    agents: readonly { id: string; paths: readonly string[] }[];
+    skills: readonly { id: string; enabled: boolean; paths: readonly string[] }[];
+    links: readonly { agentId: string; skillId: string }[];
+  }>;
+}
