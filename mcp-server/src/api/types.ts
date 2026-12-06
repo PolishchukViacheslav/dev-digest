@@ -102,7 +102,7 @@ export interface ApiBlastRadius {
     symbol: string;
     file: string;
     rank: number;
-    callers: { name: string; file: string; line: number; rank: number }[];
+    callers: { name: string; file: string; line: number; rank: number; endpoints: string[]; crons: string[] }[];
     endpoints_affected: string[];
     crons_affected: string[];
   }[];

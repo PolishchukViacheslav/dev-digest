@@ -17,8 +17,8 @@ const BLAST: ApiBlastRadius = {
       file: 'server/src/modules/repos/helpers.ts',
       rank: 0.4,
       callers: [
-        { name: 'runCloneJob', file: 'server/src/modules/repos/service.ts', line: 56, rank: 0.4 },
-        { name: 'refresh', file: 'server/src/modules/repos/service.ts', line: 122, rank: 0.4 },
+        { name: 'runCloneJob', file: 'server/src/modules/repos/service.ts', line: 56, rank: 0.4, endpoints: ['GET /repos'], crons: [] },
+        { name: 'refresh', file: 'server/src/modules/repos/service.ts', line: 122, rank: 0.4, endpoints: ['GET /repos'], crons: [] },
       ],
       endpoints_affected: ['GET /repos', 'POST /repos'],
       crons_affected: [],

@@ -75,7 +75,7 @@ describe('AI contracts parse fixtures', () => {
           symbol: 'parseRepoUrl',
           file: 'server/src/modules/repos/helpers.ts',
           rank: 0.42,
-          callers: [{ name: 'createRepo', file: 'server/src/modules/repos/service.ts', line: 31, rank: 0.42 }],
+          callers: [{ name: 'createRepo', file: 'server/src/modules/repos/service.ts', line: 31, rank: 0.42, endpoints: ['POST /repos'], crons: [] }],
           endpoints_affected: ['POST /repos'],
           crons_affected: [],
         },

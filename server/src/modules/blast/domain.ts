@@ -45,7 +45,15 @@ export function buildBlastRadius(result: BlastResult): BlastRadiusResponse {
     if (seen.has(key)) continue;
     seen.add(key);
     const arr = groups.get(c.viaSymbol);
-    const caller: RankedBlastCaller = { name: c.symbol, file: c.file, line: c.line, rank: c.rank };
+    const facts = result.factsByFile?.[c.file];
+    const caller: RankedBlastCaller = {
+      name: c.symbol,
+      file: c.file,
+      line: c.line,
+      rank: c.rank,
+      endpoints: sortedUnique(new Set(facts?.endpoints ?? [])),
+      crons: sortedUnique(new Set(facts?.crons ?? [])),
+    };
     if (arr) arr.push(caller);
     else groups.set(c.viaSymbol, [caller]);
   }

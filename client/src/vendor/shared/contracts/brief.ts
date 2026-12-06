@@ -56,7 +56,12 @@ export const BlastDegradedReason = z.enum([
 ]);
 export type BlastDegradedReason = z.infer<typeof BlastDegradedReason>;
 
-export const RankedBlastCaller = BlastCaller.extend({ rank: z.number() });
+export const RankedBlastCaller = BlastCaller.extend({
+  rank: z.number(),
+  /** Endpoints / crons reached from this caller's file (within BFS_DEPTH hops) — the graph's edges. */
+  endpoints: z.array(z.string()),
+  crons: z.array(z.string()),
+});
 export type RankedBlastCaller = z.infer<typeof RankedBlastCaller>;
 
 export const BlastDownstreamEntry = DownstreamImpact.extend({
@@ -120,6 +125,24 @@ export const PrHistory = z.object({
   history: z.array(PrHistoryItem),
 });
 export type PrHistory = z.infer<typeof PrHistory>;
+
+// ---- Prior PRs touching the changed files (GET /pulls/:id/history) ----
+// Extends PrHistory, so every response also parses as PrHistory. Built from the
+// repo clone's first-parent history (merge / squash subjects), no model.
+export const PriorPr = PrHistoryItem.extend({
+  /** Commit that merged the PR into the default branch. */
+  sha: z.string(),
+  /** PR page on GitHub, or null when the repo it was opened in is unknown. */
+  url: z.string().nullable(),
+});
+export type PriorPr = z.infer<typeof PriorPr>;
+
+export const PriorPrsResponse = PrHistory.extend({
+  history: z.array(PriorPr),
+  /** True when the repo clone is missing, so no history could be read. */
+  degraded: z.boolean(),
+});
+export type PriorPrsResponse = z.infer<typeof PriorPrsResponse>;
 
 // ---- Smart Diff ----
 /** File role in the reviewer-ordered diff; members are listed in display order. */

@@ -29,8 +29,22 @@ describe('buildBlastRadius', () => {
     expect(r.downstream.map((d) => d.symbol)).toEqual(['a', 'b']);
     expect(r.downstream[0]!.file).toBe('src/h.ts');
     expect(r.downstream[0]!.callers).toEqual([
-      { name: 'fx', file: 'x.ts', line: 10, rank: 2 },
-      { name: 'fz', file: 'z.ts', line: 3, rank: 1 },
+      { name: 'fx', file: 'x.ts', line: 10, rank: 2, endpoints: [], crons: [] },
+      { name: 'fz', file: 'z.ts', line: 3, rank: 1, endpoints: [], crons: [] },
+    ]);
+  });
+
+  it("attaches each caller file's own endpoints and crons (graph edges)", () => {
+    const r = buildBlastRadius(
+      result({
+        changedSymbols: [sym('a')],
+        callers: [caller('a', 'x.ts', 10, 2, 'fx'), caller('a', 'z.ts', 3, 1, 'fz')],
+        factsByFile: { 'x.ts': { endpoints: ['POST /b', 'GET /a', 'GET /a'], crons: ['*/5 * * * *'] } },
+      }),
+    );
+    expect(r.downstream[0]!.callers.map((c) => [c.name, c.endpoints, c.crons])).toEqual([
+      ['fx', ['GET /a', 'POST /b'], ['*/5 * * * *']],
+      ['fz', [], []],
     ]);
   });
 
