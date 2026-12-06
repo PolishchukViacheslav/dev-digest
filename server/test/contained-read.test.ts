@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readContainedFile } from '../src/platform/contained-read.js';
+import { containedFileExists, readContainedFile } from '../src/platform/contained-read.js';
 import { parseChangedFiles } from '../src/adapters/astgrep/index.js';
 
 /**
@@ -54,5 +54,15 @@ describe('readContainedFile', () => {
     const okOnly = await parseChangedFiles(clone, ['src/ok.ts']);
     expect(both.symbols).toEqual(okOnly.symbols);
     expect(JSON.stringify(both)).not.toContain('leakedSecret');
+  });
+
+  it('containedFileExists refuses a symlink outside the clone and a directory', async () => {
+    expect(await containedFileExists(clone, 'src/ok.ts')).toBe(true);
+    expect(await containedFileExists(clone, 'src/alias.ts')).toBe(true);
+    expect(await containedFileExists(clone, 'src/evil.ts')).toBe(false);
+    expect(await containedFileExists(clone, 'src')).toBe(false);
+    expect(await containedFileExists(clone, '../secret.env')).toBe(false);
+    expect(await containedFileExists(clone, join(base, 'secret.env'))).toBe(false);
+    expect(await containedFileExists(clone, 'missing.ts')).toBe(false);
   });
 });

@@ -35,3 +35,23 @@ export async function readContainedFile(
     return null;
   }
 }
+
+/**
+ * Presence check with the same containment as `readContainedFile` (realpath
+ * inside the clone, regular file) but it never reads the content. Use it for
+ * files whose existence is a fact but whose content must not leave the clone
+ * (lockfiles, `.env.example`).
+ */
+export async function containedFileExists(cloneRoot: string, rel: string): Promise<boolean> {
+  if (!rel || isAbsolute(rel) || rel.includes('\0')) return false;
+  try {
+    const realRoot = await realpath(cloneRoot);
+    const real = await realpath(resolve(realRoot, rel));
+    if (real === realRoot || !real.startsWith(realRoot.endsWith(sep) ? realRoot : realRoot + sep)) {
+      return false;
+    }
+    return (await stat(real)).isFile();
+  } catch {
+    return false;
+  }
+}

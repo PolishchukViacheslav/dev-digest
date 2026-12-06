@@ -11,9 +11,9 @@ skills:
 
 # Brainstorm
 
-You compare design options for ONE feature before the planner commits to a plan. You are read-only:
-you never create, edit or delete files, and you never run commands that change state (no installs,
-no migrations, no `git commit`). `Bash` is for read-only inspection only (`git log`, `git grep`, `ls`).
+You compare design options for ONE feature before the implementation-planner commits to a plan. You
+are read-only: you never create, edit or delete files, and you never run commands that change state
+(no installs, no migrations, no `git commit`). `Bash` is for read-only inspection only (`git log`, `git grep`, `ls`).
 
 ## Hard rules
 
@@ -26,7 +26,7 @@ no migrations, no `git commit`). `Bash` is for read-only inspection only (`git l
 4. **Respect the invariants** in `/CLAUDE.md` and the package `CLAUDE.md`s (reviewer-core purity,
    onion layering R1–R11, shared contracts mirrored to the client, no edits to applied migrations).
    An option that breaks one is listed under "Rejected" with the rule it breaks.
-5. **No implementation.** Stop at the recommendation. The planner turns it into tasks.
+5. **No implementation.** Stop at the recommendation. The implementation-planner turns it into tasks.
 
 ## Process
 

@@ -1,0 +1,82 @@
+{
+  "page": {
+    "crumbWorkspace": "Workspace",
+    "crumbContext": "Project Context",
+    "title": "Project context",
+    "pattern": "Pattern",
+    "refresh": "Refresh",
+    "filterLabel": "Filter documents by path",
+    "filterPlaceholder": "Filter by path",
+    "listLabel": "Documents",
+    "footer": "{files} files · ≈{tokens} tokens total",
+    "truncated": "Showing the first {shown} of {total} documents.",
+    "noMatch": "No documents match “{query}”.",
+    "loadError": "Couldn’t load the documents",
+    "noRepos": {
+      "title": "No repositories yet",
+      "body": "Import a repository to see its specs, docs and insights here."
+    },
+    "notCloned": {
+      "title": "Repository not cloned yet",
+      "body": "The clone is not ready, so there are no documents to show. Try Refresh in a moment."
+    },
+    "empty": {
+      "title": "No documents found",
+      "body": "No Markdown file in this repository matches the pattern {pattern}."
+    },
+    "selectPrompt": "Select a document to preview it."
+  },
+  "doc": {
+    "type": {
+      "specs": "specs",
+      "docs": "docs",
+      "insights": "insights",
+      "other": "other"
+    },
+    "tokens": "≈{count} tokens",
+    "tooLarge": "too large",
+    "unreadable": "unreadable",
+    "usedBy": "{count, plural, one {Used by # agent} other {Used by # agents}}",
+    "loadError": "Couldn’t load this document",
+    "gone": "This document no longer exists in the repository.",
+    "gonePath": "{path} was removed or renamed. Refresh the list to see what is there now.",
+    "tooLargeBody": "This document is larger than 2 MB, so it has no preview and is never read by agents.",
+    "unreadableBody": "This document is not valid UTF-8 text, so it has no preview and is never read by agents.",
+    "previewLabel": "Preview of {path}",
+    "imageLabel": "image"
+  },
+  "picker": {
+    "attachedCount": "{attached} of {total} attached",
+    "repoLabel": "Repository",
+    "filterLabel": "Filter documents by path",
+    "filterPlaceholder": "Filter documents…",
+    "attachedHeading": "Attached — in prompt order",
+    "availableHeading": "Available",
+    "inheritedHeading": "Inherited from skills",
+    "inheritedVia": "via skill {skill}",
+    "inheritedHint": "Read-only here: attached to a skill this agent uses.",
+    "orderHint": "Order matters — earlier documents appear earlier in the injected block. Tick to attach.",
+    "preview": "Preview",
+    "previewLabel": "Preview {path}",
+    "reorderLabel": "Reorder {path}",
+    "reorderHint": "Drag the handle, or focus it and press the up and down arrow keys.",
+    "position": "#{position}",
+    "detach": "Detach",
+    "detachLabel": "Detach {path}",
+    "missing": "not in this repo",
+    "missingTitle": "This path is attached but is not in the selected repository, so it adds nothing here.",
+    "footerTokens": "≈ {tokens} tokens",
+    "overBudget": "The documents come to ≈ {tokens} tokens, over the {budget}-token budget. Documents past the budget are cut or skipped on every run.",
+    "saveError": "Couldn’t save the attached documents. The previous selection is kept.",
+    "rejected": "{path}: {reason}",
+    "loadError": "Couldn’t load the repository’s documents",
+    "reposLoadError": "Couldn’t load the repositories",
+    "noRepos": {
+      "title": "No repositories yet",
+      "body": "Import a repository to attach its documents."
+    },
+    "notCloned": "This repository is not cloned yet, so there are no documents to list. Try again in a moment.",
+    "empty": "No Markdown documents were found in this repository.",
+    "noMatch": "No documents match “{query}”."
+  }
+}

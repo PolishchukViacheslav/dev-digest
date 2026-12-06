@@ -49,6 +49,7 @@ import {
   INDEX_JOB_KIND,
   INDEXER_VERSION,
   MAX_CALLERS_PER_SYMBOL,
+  MAX_INDEXED_FILES,
   REFRESH_JOB_KIND,
   RESYNC_JOB_KIND,
   SUPPORTED_EXT,
@@ -661,7 +662,14 @@ export class RepoIntelService implements RepoIntel {
       else adj.set(e.fromFile, [e.toFile]);
     }
 
-    const roots = ranked.slice(0, CRITICAL_PATH_ROOTS).map((r) => r.path);
+    // Postgres collation is not byte order and `getRankedPaths` has no tie-break:
+    // sort in JS (rank desc, then path byte order) so the chains are deterministic.
+    const byRankThenPath = (a: string, b: string): number =>
+      (rankOf.get(b) ?? 0) - (rankOf.get(a) ?? 0) || (a < b ? -1 : a > b ? 1 : 0);
+    const roots = ranked
+      .map((r) => r.path)
+      .sort(byRankThenPath)
+      .slice(0, CRITICAL_PATH_ROOTS);
     const paths: string[][] = [];
     const seenPaths = new Set<string>();
     for (const root of roots) {
@@ -669,9 +677,7 @@ export class RepoIntelService implements RepoIntel {
       const inChain = new Set(chain);
       let cur = root;
       for (let depth = 0; depth < BFS_DEPTH; depth += 1) {
-        const next = (adj.get(cur) ?? [])
-          .filter((t) => !inChain.has(t))
-          .sort((a, b) => (rankOf.get(b) ?? 0) - (rankOf.get(a) ?? 0))[0];
+        const next = (adj.get(cur) ?? []).filter((t) => !inChain.has(t)).sort(byRankThenPath)[0];
         if (!next) break;
         chain.push(next);
         inChain.add(next);
@@ -684,6 +690,21 @@ export class RepoIntelService implements RepoIntel {
       paths.push(chain);
     }
     return paths;
+  }
+
+  /** Every indexed file with its rank (the `file_rank` path set); order is the caller's job. */
+  async getRankedFiles(repoId: string): Promise<Array<{ path: string; rank: number }>> {
+    if (!this.container.config.repoIntelEnabled) return [];
+    return this.repo.getRankedPaths(repoId, MAX_INDEXED_FILES);
+  }
+
+  /** Endpoints / crons per file, repo-wide (files with neither are dropped). */
+  async getRepoFileFacts(
+    repoId: string,
+  ): Promise<Array<{ file: string; endpoints: string[]; crons: string[] }>> {
+    if (!this.container.config.repoIntelEnabled) return [];
+    const rows = await this.repo.getAllFileFacts(repoId);
+    return rows.map((r) => ({ file: r.filePath, endpoints: r.endpoints, crons: r.crons }));
   }
 }
 

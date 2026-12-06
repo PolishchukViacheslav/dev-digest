@@ -20,6 +20,8 @@ Reusable AI skills that provide specialized knowledge and workflows. Canonical l
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | Shared | Mermaid diagrams in markdown (flowcharts, sequence, ERD, …) |
 | [engineering-insights](engineering-insights/SKILL.md) | Workflow | Capture substantial session findings into the module INSIGHTS.md (ours) |
 | [pr-self-review](pr-self-review/SKILL.md) | Workflow | Pre-PR gate: runs the architecture skills on changed client/server files; one verified CRITICAL blocks the commit (ours) |
+| [run-plan](run-plan/SKILL.md) | Workflow | Manual `/run-plan <plan>`: runs an Approved plan in implementer waves, per-wave checks, architecture review with fix loop, plan-verifier matrix (ours) |
+| [workflow-retro](workflow-retro/SKILL.md) | Workflow | Manual `/workflow-retro [deep]`: tokens, tool calls, timing and parallelism per agent of a finished run, proposals, one row in `docs/retros/ledger.md` (ours) |
 
 ## What Are Skills?
 

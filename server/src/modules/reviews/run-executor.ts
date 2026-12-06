@@ -232,6 +232,16 @@ export class ReviewRunExecutor {
         .map((l) => `### Skill: ${l.skill.name} (${l.skill.type})\n${l.skill.body.trim()}`);
       if (skillBlocks.length) runLog.info(`skills: ${skillBlocks.length} enabled skill(s) attached`);
 
+      // Project documents attached to the agent (directly or through enabled
+      // skills): read off the clone, cut to the token budget. Never fails the run.
+      const projectCtx = await this.container.projectContext.resolveForRun({
+        workspaceId,
+        agentId: agent.id,
+        clonePath: repo.clonePath,
+      });
+      if (projectCtx.logLine) runLog.info(projectCtx.logLine);
+      if (projectCtx.capLogLine) runLog.info(projectCtx.capLogLine);
+
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
@@ -254,6 +264,7 @@ export class ReviewRunExecutor {
         ...(pull.body ? { prDescription: pull.body } : {}),
         task,
         ...(skillBlocks.length ? { skills: skillBlocks } : {}),
+        ...(projectCtx.docs.length > 0 ? { specs: projectCtx.docs } : {}),
         // PR intent (derived once in executeRuns) → "## PR intent & scope" +
         // scope policy + scope gate. Omitted → prompt identical to no-intent.
         ...(ctx.promptIntent ? { intent: ctx.promptIntent } : {}),
@@ -338,7 +349,7 @@ export class ReviewRunExecutor {
         })),
         raw_output: outcome.raw,
         memory_pulled: [],
-        specs_read: [],
+        specs_read: projectCtx.specsRead,
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),

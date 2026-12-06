@@ -7,7 +7,7 @@ import { Badge } from "@devdigest/ui";
 import type { RunTrace, FindingRecord } from "@devdigest/shared";
 import { PROMPT_COLORS } from "../../constants";
 import { formatCost, formatTokens } from "@/lib/format";
-import { formatSeconds } from "../../helpers";
+import { SPEC_STATUS_TONE, formatSeconds, toSpecReadView } from "../../helpers";
 import { s } from "../../styles";
 import { TraceSection } from "../TraceSection";
 import { ToolCallRow } from "../ToolCallRow";
@@ -40,11 +40,25 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
               {trace.specs_read.length === 0 ? (
                 <span style={s.specsNone}>{t("trace.config.none")}</span>
               ) : (
-                trace.specs_read.map((sp, i) => (
-                  <span key={i} className="mono" style={s.spec}>
-                    {sp}
-                  </span>
-                ))
+                trace.specs_read.map((entry, i) => {
+                  const sp = toSpecReadView(entry);
+                  const tone = sp.status ? SPEC_STATUS_TONE[sp.status] : null;
+                  return (
+                    <div key={`${sp.path}-${i}`} style={s.specRow}>
+                      <span className="mono" style={s.spec}>
+                        {sp.path}
+                      </span>
+                      {sp.tokens != null && (
+                        <span style={s.specTokens}>{t("trace.config.specTokens", { count: sp.tokens })}</span>
+                      )}
+                      {sp.status && tone && (
+                        <Badge color={tone.color} bg={tone.bg}>
+                          {t(`trace.config.specStatus.${sp.status}`)}
+                        </Badge>
+                      )}
+                    </div>
+                  );
+                })
               )}
             </div>
           </Row>

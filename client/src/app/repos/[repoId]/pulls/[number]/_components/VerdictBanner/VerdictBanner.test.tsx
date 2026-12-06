@@ -31,3 +31,25 @@ describe("VerdictBanner (smoke)", () => {
     expect(screen.getByText(/1 findings · 1 blockers/)).toBeInTheDocument();
   });
 });
+
+describe("VerdictBanner cost and tokens", () => {
+  it("cost and tokens are hidden when unknown", () => {
+    const props = {
+      verdict: "approve" as const,
+      summary: "Looks fine.",
+      score: 90,
+      findingsCount: 0,
+      blockers: 0,
+    };
+    const { rerender } = renderWithIntl(<VerdictBanner {...props} costUsd={null} tokensIn={null} tokensOut={null} />);
+    expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/→/)).not.toBeInTheDocument();
+
+    rerender(
+      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+        <VerdictBanner {...props} costUsd={0.014} tokensIn={8200} tokensOut={1300} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText(/^\$0\.014\d* 8\.2K→1\.3K$/)).toBeInTheDocument();
+  });
+});

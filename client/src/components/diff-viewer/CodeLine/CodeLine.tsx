@@ -10,7 +10,7 @@ import { Icon, SEV } from "@devdigest/ui";
 import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
 import type { Line } from "../helpers";
 import type { LineMarker } from "../findings";
-import { s, lineRowFor, lineSignFor, findingStripeFor } from "../styles";
+import { s, lineRowFor, lineSignFor, findingStripeFor, focusedLine } from "../styles";
 import { CommentThreadView } from "../CommentThreadView";
 import { InlineComposer } from "../InlineComposer";
 
@@ -20,6 +20,7 @@ export function CodeLine({
   threads,
   commenting,
   marker,
+  highlighted,
 }: {
   ln: Line;
   path: string;
@@ -27,6 +28,8 @@ export function CodeLine({
   commenting?: DiffCommentApi;
   /** Set only for a line a finding cites; without it the line renders as a plain diff line. */
   marker?: LineMarker;
+  /** The line a deep link points at (`?line=`): tinted and marked as the current location. */
+  highlighted?: boolean;
 }) {
   const [composing, setComposing] = React.useState(false);
   const addRef = React.useRef<HTMLButtonElement>(null);
@@ -54,7 +57,15 @@ export function CodeLine({
 
   return (
     <div className="dd-hover-scope" style={cs.rowWrap}>
-      <div style={marker ? { ...lineRowFor(ln.kind), ...findingStripeFor(marker.severity) } : lineRowFor(ln.kind)}>
+      <div
+        data-new-line={ln.kind !== "del" && ln.newNo != null ? ln.newNo : undefined}
+        aria-current={highlighted ? "location" : undefined}
+        style={{
+          ...lineRowFor(ln.kind),
+          ...(marker ? findingStripeFor(marker.severity) : null),
+          ...(highlighted ? focusedLine : null),
+        }}
+      >
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {target && !composing && (
             <button
