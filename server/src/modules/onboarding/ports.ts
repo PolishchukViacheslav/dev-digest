@@ -1,4 +1,4 @@
-import type { OnboardingTour } from '@devdigest/shared';
+import type { FeatureModelChoice, LLMProvider, OnboardingTour, Provider } from '@devdigest/shared';
 import type { RepoIntel } from '../repo-intel/types.js';
 
 /**
@@ -40,4 +40,21 @@ export interface OnboardingStore {
   getTour(repoId: string): Promise<OnboardingTour | null>;
   /** Upsert on repo_id; `generated_at` column = `tour.generated_at`. */
   saveTour(repoId: string, tour: OnboardingTour): Promise<void>;
+}
+
+/** Per-request context of a generation (correlation id and the request logger). */
+export interface OnboardingCallContext {
+  correlationId: string;
+  logger?: { info: (obj: unknown, msg?: string) => void };
+}
+
+export interface OnboardingServiceDeps {
+  store: OnboardingStore;
+  index: OnboardingIndex;
+  clone: OnboardingCloneReader;
+  resolveModel: (workspaceId: string) => Promise<FeatureModelChoice>;
+  /** Throws ConfigError when the provider has no key. */
+  getLlm: (provider: Provider) => Promise<LLMProvider>;
+  /** AppConfig.promptLogVerbose */
+  verbose: boolean;
 }

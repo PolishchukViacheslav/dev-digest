@@ -77,8 +77,6 @@ export const ENV_EXAMPLE_NAMES = ['.env.example', '.env.sample', '.env.template'
 // --- Model input budget and call (T4) ---------------------------------------
 /** First-attempt input budget in estimated tokens (⌈chars / 4⌉ over every request message). */
 export const ONBOARDING_BUDGET_TOKENS = 6_000;
-/** Reasoning models spend output tokens before the JSON: keep generous headroom (server INSIGHTS 2026-11-30). */
-export const ONBOARDING_MAX_OUTPUT_TOKENS = 4_500;
 export const ONBOARDING_SCHEMA_NAME = 'OnboardingAnswer';
 
 // --- Payload caps applied after the model answered ------------------------------
@@ -92,3 +90,16 @@ export const MAX_TASKS = 5;
 export const MAX_TASK_FILES = 5;
 export const MAX_RUN_STEPS = 10;
 export const MAX_CRITICAL_ROWS = 9;
+
+/**
+ * The one structured call of a generation. 8 000 output tokens: reasoning flash models spend
+ * output before the JSON (server INSIGHTS 2026-11-30). One re-ask at most; provider-side transport
+ * retries are not counted.
+ */
+export const ONBOARDING_CALL = {
+  temperature: 0,
+  maxTokens: 8_000,
+  timeoutMs: 90_000,
+  maxRetries: 1,
+  schemaName: ONBOARDING_SCHEMA_NAME,
+} as const;
