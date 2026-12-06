@@ -6,6 +6,13 @@
  * repos, agents, PRs, runs, reviews, conventions and the blast map, and it
  * can start a review run. It cannot edit agents, settings, repos or findings,
  * because no such route is on the list.
+ *
+ * Two allowed GETs write to DevDigest's DB as a side effect, both refreshing
+ * data mirrored from GitHub, never data a user authored:
+ *   GET /repos/:id/pulls/:number  imports the PR row when it is not stored yet
+ *   GET /pulls/:id                re-syncs the PR's files and commits
+ * The read tools that use them keep readOnlyHint: they change no state a user
+ * or reviewer sees as theirs, the same as opening the PR page in the UI.
  */
 import type { Config } from '../config.js';
 import { log } from '../log.js';

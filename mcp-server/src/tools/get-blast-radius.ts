@@ -31,6 +31,7 @@ export const GetBlastRadiusOutput = z.object({
   indexed_sha: z.string().nullable(),
   symbols: z.array(Symbol),
   no_callers: z.array(z.string()).describe('changed symbols nobody calls'),
+  hint: z.string().optional().describe('what to do when the index is incomplete'),
 });
 
 /**
@@ -44,7 +45,8 @@ export function registerGetBlastRadius(server: McpServer, api: DevDigestApi): vo
     {
       title: 'Get the blast radius of a PR',
       description:
-        'Get the blast radius of a pull request: which symbols the diff changes, who calls them (file:line) and which HTTP endpoints and crons depend on them. ' +
+        'Get the blast radius of a pull request — call it to see what else a PR can break before reviewing or merging it: ' +
+        'which symbols the diff changes, who calls them (file:line) and which HTTP endpoints and crons depend on them. ' +
         'Pass `repo` (owner/name) and `pr` (number). Read from the prebuilt repo index; no LLM involved.',
       inputSchema: GetBlastRadiusInput,
       outputSchema: GetBlastRadiusOutput,
@@ -56,7 +58,17 @@ export function registerGetBlastRadius(server: McpServer, api: DevDigestApi): vo
       // refreshes them from GitHub first (an older PR may have none stored yet).
       await api.getPull(pull.id);
       const blast = await api.getBlast(pull.id);
-      return ok({ pr: { repo: r.full_name, number: pull.number, title: pull.title }, ...shapeBlast(blast, r.full_name) });
+      return ok({
+        pr: { repo: r.full_name, number: pull.number, title: pull.title },
+        ...shapeBlast(blast, r.full_name),
+        ...(blast.degraded
+          ? {
+              hint:
+                `The repo index is incomplete (${blast.reason ?? 'unknown reason'}), so this map may miss callers. ` +
+                "Press Resync next to the badge in the PR's Blast radius block in DevDigest, then call this tool again once indexing finishes.",
+            }
+          : {}),
+      });
     }),
   );
 }

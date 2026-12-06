@@ -9,6 +9,7 @@ describe('isAllowedRoute', () => {
     expect(isAllowedRoute('GET', '/agents')).toBe(true);
     expect(isAllowedRoute('GET', '/repos/abc-1/pulls/3')).toBe(true);
     expect(isAllowedRoute('GET', '/pulls/abc-1/reviews')).toBe(true);
+    expect(isAllowedRoute('GET', '/pulls/abc-1/blast')).toBe(true);
     expect(isAllowedRoute('POST', '/pulls/abc-1/review')).toBe(true);
   });
 
@@ -18,6 +19,7 @@ describe('isAllowedRoute', () => {
     expect(isAllowedRoute('POST', '/repos/abc/resync')).toBe(false);
     expect(isAllowedRoute('GET', '/pulls/abc/../../settings')).toBe(false);
     expect(isAllowedRoute('POST', '/pulls/abc/reviews')).toBe(false);
+    expect(isAllowedRoute('POST', '/pulls/abc/blast')).toBe(false);
   });
 });
 

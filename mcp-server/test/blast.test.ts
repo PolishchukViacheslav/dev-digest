@@ -62,6 +62,7 @@ describe('get_blast_radius', () => {
     const res = await client.callTool({ name: 'get_blast_radius', arguments: { repo: 'PolishchukViacheslav/dev-digest', pr: 9 } });
     expect(res.isError).toBeFalsy();
     expect(getPull).toHaveBeenCalledWith('pr-9');
+    expect((res.structuredContent as { hint?: string }).hint).toBeUndefined();
     expect(res.structuredContent).toMatchObject({
       pr: { repo: 'PolishchukViacheslav/dev-digest', number: 9 },
       summary: BLAST.summary,
@@ -80,6 +81,7 @@ describe('get_blast_radius', () => {
     const { client } = await connect(api);
     const res = await client.callTool({ name: 'get_blast_radius', arguments: { repo: 'acme/payments-api', pr: 1 } });
     expect(res.structuredContent).toMatchObject({ degraded: true, reason: 'no_data', symbols: [], indexed_sha: null });
+    expect((res.structuredContent as { hint?: string }).hint).toMatch(/incomplete \(no_data\).*Resync/);
   });
 
   it('points to the right PR number when it does not exist', async () => {
