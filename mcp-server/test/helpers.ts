@@ -17,6 +17,7 @@ export function fakeApi(overrides: Partial<DevDigestApi> = {}): DevDigestApi {
     listReviews: missing('listReviews'),
     getConventions: missing('getConventions'),
     startReview: missing('startReview'),
+    getBlast: missing('getBlast'),
     ...overrides,
   } as DevDigestApi;
 }

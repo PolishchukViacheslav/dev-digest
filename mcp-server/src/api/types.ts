@@ -94,3 +94,21 @@ export interface ApiConventions {
   last_scan_at: string | null;
   candidates: ApiConventionCandidate[];
 }
+
+/** GET /pulls/:id/blast — BlastRadiusResponse in server/src/vendor/shared/contracts/brief.ts. */
+export interface ApiBlastRadius {
+  changed_symbols: { name: string; file: string; kind: string }[];
+  downstream: {
+    symbol: string;
+    file: string;
+    rank: number;
+    callers: { name: string; file: string; line: number; rank: number }[];
+    endpoints_affected: string[];
+    crons_affected: string[];
+  }[];
+  summary: string;
+  counts: { symbols: number; callers: number; endpoints: number; crons: number };
+  degraded: boolean;
+  reason: string | null;
+  indexed_sha: string | null;
+}

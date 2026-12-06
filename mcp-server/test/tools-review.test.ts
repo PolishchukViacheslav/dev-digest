@@ -79,11 +79,3 @@ describe('review tools', () => {
   });
 });
 
-describe('get_blast_radius (lab stub)', () => {
-  it('says honestly that the map is not available yet', async () => {
-    const { client } = await connect(fakeApi());
-    const res = await client.callTool({ name: 'get_blast_radius', arguments: { repo: 'acme/payments-api', pr: 3 } });
-    expect(res.isError).toBe(true);
-    expect(JSON.stringify(res.content)).toMatch(/not available yet/);
-  });
-});

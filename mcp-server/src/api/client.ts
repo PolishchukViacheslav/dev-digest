@@ -3,14 +3,15 @@
  *
  * This is the real permission boundary of the MCP server, not the tool
  * annotations: every request must match ALLOWED_ROUTES. The server can read
- * repos, agents, PRs, runs, reviews and conventions, and it can start a
- * review run. It cannot edit agents, settings, repos or findings,
+ * repos, agents, PRs, runs, reviews, conventions and the blast map, and it
+ * can start a review run. It cannot edit agents, settings, repos or findings,
  * because no such route is on the list.
  */
 import type { Config } from '../config.js';
 import { log } from '../log.js';
 import type {
   ApiAgent,
+  ApiBlastRadius,
   ApiConventions,
   ApiPull,
   ApiPullDetail,
@@ -33,6 +34,7 @@ export const ALLOWED_ROUTES: ReadonlyArray<{ method: Method; pattern: RegExp }> 
   { method: 'GET', pattern: new RegExp(`^/pulls/${ID}$`) },
   { method: 'GET', pattern: new RegExp(`^/pulls/${ID}/runs$`) },
   { method: 'GET', pattern: new RegExp(`^/pulls/${ID}/reviews$`) },
+  { method: 'GET', pattern: new RegExp(`^/pulls/${ID}/blast$`) },
   { method: 'POST', pattern: new RegExp(`^/pulls/${ID}/review$`) },
 ];
 
@@ -63,6 +65,8 @@ export interface DevDigestApi {
   listReviews(pullId: string): Promise<ApiReview[]>;
   getConventions(repoId: string): Promise<ApiConventions>;
   startReview(pullId: string, agentId: string): Promise<{ runs: ApiStartedRun[] }>;
+  /** The PR's blast radius, read from the repo-intel index (no LLM). */
+  getBlast(pullId: string): Promise<ApiBlastRadius>;
 }
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -111,6 +115,7 @@ export function createApiClient(
     listReviews: (pullId) => request('GET', `/pulls/${id(pullId)}/reviews`),
     getConventions: (repoId) => request('GET', `/repos/${id(repoId)}/conventions`),
     startReview: (pullId, agentId) => request('POST', `/pulls/${id(pullId)}/review`, { agentId }),
+    getBlast: (pullId) => request('GET', `/pulls/${id(pullId)}/blast`),
   };
 }
 

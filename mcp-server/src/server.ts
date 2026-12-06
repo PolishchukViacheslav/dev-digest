@@ -34,6 +34,6 @@ export function createServer({ api, config }: ServerDeps): McpServer {
   registerRunAgentOnPr(server, api, config);
   registerGetFindings(server, api);
   registerGetConventions(server, api);
-  registerGetBlastRadius(server);
+  registerGetBlastRadius(server, api);
   return server;
 }

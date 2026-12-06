@@ -1,7 +1,10 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import type { DevDigestApi } from '../api/client.js';
+import { shapeBlast } from '../core/blast.js';
+import { resolvePull } from '../core/resolve.js';
 import { PrArg, RepoArg } from './args.js';
-import { fail, guarded } from './result.js';
+import { guarded, ok } from './result.js';
 
 export const GetBlastRadiusInput = z.object({ repo: RepoArg, pr: PrArg });
 
@@ -31,10 +34,11 @@ export const GetBlastRadiusOutput = z.object({
 });
 
 /**
- * Lab stub: the contract is final, the data source is not there yet. The
- * homework adds GET /pulls/:id/blast and this tool starts calling it.
+ * Returns the same map as the Blast radius block on the PR Overview tab: it
+ * calls the same route (GET /pulls/:id/blast), which reads the repo-intel index
+ * built at clone time. Nothing is parsed again and no model is called.
  */
-export function registerGetBlastRadius(server: McpServer): void {
+export function registerGetBlastRadius(server: McpServer, api: DevDigestApi): void {
   server.registerTool(
     'get_blast_radius',
     {
@@ -46,11 +50,13 @@ export function registerGetBlastRadius(server: McpServer): void {
       outputSchema: GetBlastRadiusOutput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    guarded('get_blast_radius', async ({ pr }: z.infer<typeof GetBlastRadiusInput>) =>
-      fail(
-        `get_blast_radius is not available yet in this DevDigest build (no blast route), so there is no map for PR #${pr}. ` +
-          'Use get_findings for the review, or open the PR in DevDigest.',
-      ),
-    ),
+    guarded('get_blast_radius', async ({ repo, pr }: z.infer<typeof GetBlastRadiusInput>) => {
+      const { repo: r, pull } = await resolvePull(api, repo, pr);
+      // The map is built from the PR's stored changed files; GET /pulls/:id
+      // refreshes them from GitHub first (an older PR may have none stored yet).
+      await api.getPull(pull.id);
+      const blast = await api.getBlast(pull.id);
+      return ok({ pr: { repo: r.full_name, number: pull.number, title: pull.title }, ...shapeBlast(blast, r.full_name) });
+    }),
   );
 }
