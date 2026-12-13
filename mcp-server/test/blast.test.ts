@@ -32,16 +32,30 @@ const BLAST: ApiBlastRadius = {
 };
 
 describe('shapeBlast', () => {
-  it('keeps the route map and adds file:line + GitHub links at the indexed commit', () => {
+  it('returns the shared BlastRadius shape plus a GitHub link per caller at the indexed commit', () => {
     const out = shapeBlast(BLAST, 'PolishchukViacheslav/dev-digest');
+    expect(out.changed_symbols).toEqual(BLAST.changed_symbols);
+    expect(out.summary).toBe(BLAST.summary);
     expect(out.counts).toEqual(BLAST.counts);
-    expect(out.symbols[0]?.callers[0]).toEqual({
+    expect(out.downstream[0]).toMatchObject({
+      symbol: 'canonicalCloneUrl',
+      endpoints_affected: ['GET /repos', 'POST /repos'],
+      crons_affected: [],
+    });
+    expect(out.downstream[0]?.callers[0]).toEqual({
       name: 'runCloneJob',
-      at: 'server/src/modules/repos/service.ts:56',
+      file: 'server/src/modules/repos/service.ts',
+      line: 56,
       url: `https://github.com/PolishchukViacheslav/dev-digest/blob/${SHA}/server/src/modules/repos/service.ts#L56`,
     });
-    expect(out.symbols[0]?.endpoints).toEqual(['GET /repos', 'POST /repos']);
-    expect(out.no_callers).toEqual(['stripGitSuffix']);
+    // Ranking internals of the route stay in DevDigest.
+    expect(out.downstream[0]?.callers[0]).not.toHaveProperty('rank');
+  });
+
+  it('keeps a changed symbol without callers in changed_symbols only', () => {
+    const out = shapeBlast(BLAST, 'o/r');
+    expect(out.changed_symbols.map((s) => s.name)).toContain('stripGitSuffix');
+    expect(out.downstream.map((d) => d.symbol)).not.toContain('stripGitSuffix');
   });
 
   it('gives no link without an index sha', () => {
@@ -67,7 +81,18 @@ describe('get_blast_radius', () => {
       pr: { repo: 'PolishchukViacheslav/dev-digest', number: 9 },
       summary: BLAST.summary,
       degraded: false,
-      symbols: [{ symbol: 'canonicalCloneUrl', callers: [{ at: 'server/src/modules/repos/service.ts:56' }, { at: 'server/src/modules/repos/service.ts:122' }] }],
+      changed_symbols: BLAST.changed_symbols,
+      downstream: [
+        {
+          symbol: 'canonicalCloneUrl',
+          callers: [
+            { file: 'server/src/modules/repos/service.ts', line: 56 },
+            { file: 'server/src/modules/repos/service.ts', line: 122 },
+          ],
+          endpoints_affected: ['GET /repos', 'POST /repos'],
+          crons_affected: [],
+        },
+      ],
     });
   });
 
@@ -80,7 +105,7 @@ describe('get_blast_radius', () => {
     });
     const { client } = await connect(api);
     const res = await client.callTool({ name: 'get_blast_radius', arguments: { repo: 'acme/payments-api', pr: 1 } });
-    expect(res.structuredContent).toMatchObject({ degraded: true, reason: 'no_data', symbols: [], indexed_sha: null });
+    expect(res.structuredContent).toMatchObject({ degraded: true, reason: 'no_data', changed_symbols: [], downstream: [], indexed_sha: null });
     expect((res.structuredContent as { hint?: string }).hint).toMatch(/incomplete \(no_data\).*Resync/);
   });
 
