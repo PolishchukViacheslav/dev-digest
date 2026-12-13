@@ -5,6 +5,7 @@ import { Button, Modal } from "@devdigest/ui";
 import { deltaLabel, deltaPts, formatPct } from "@/lib/evalFormat";
 import { formatCost, NO_VALUE } from "@/lib/format";
 import { useCompareEvalRuns } from "@/lib/hooks/useCompareEvalRuns";
+import { CompareChanges } from "./CompareChanges";
 import { formatDuration } from "./helpers";
 import { s } from "./styles";
 
@@ -33,20 +34,13 @@ export function CompareModal({ agentId, base, head, onClose }: CompareModalProps
       { id: "citation", b: b?.citation_pass_rate, h: h?.citation_pass_rate },
     ] as const;
     const cfg = data.config_diff;
-    const changes = [
-      cfg.provider && `${cfg.provider[0]} → ${cfg.provider[1]}`,
-      cfg.model && `${cfg.model[0]} → ${cfg.model[1]}`,
-      cfg.strategy && `${cfg.strategy[0]} → ${cfg.strategy[1]}`,
-      ...cfg.skills.added.map((n) => `+ ${n}`),
-      ...cfg.skills.removed.map((n) => `− ${n}`),
-      ...cfg.skills.version_changed.map((v) => `${v.name} v${v.base} → v${v.head}`),
-    ].filter((x): x is string => Boolean(x));
     const promptChanged = data.config_diff.system_prompt.some((l) => l.op !== "equal");
     const costDelta = data.delta.cost_usd;
 
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <p style={s.subtitle}>{data.same_dataset ? t("sameDataset") : t("differentDataset")}</p>
+        <CompareChanges comparison={data} />
         <table style={s.table}>
           <thead>
             <tr>
@@ -82,13 +76,6 @@ export function CompareModal({ agentId, base, head, onClose }: CompareModalProps
             </tr>
           </tbody>
         </table>
-        {changes.length > 0 && (
-          <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: 13 }}>
-            {changes.map((c) => (
-              <li key={c}>{c}</li>
-            ))}
-          </ul>
-        )}
         <h3 style={s.h2}>{t("promptDiff")}</h3>
         {promptChanged ? (
           <ul style={s.diffBox}>

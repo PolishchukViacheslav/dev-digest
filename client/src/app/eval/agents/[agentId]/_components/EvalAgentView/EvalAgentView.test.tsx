@@ -67,12 +67,16 @@ const comparison = {
   },
 };
 
-function mockApi(runs: EvalRunSummary[], cases: unknown[] = [{ id: "c1" }]) {
+function mockApi(
+  runs: EvalRunSummary[],
+  cases: unknown[] = [{ id: "c1" }],
+  extra: { callout?: unknown; comparison?: unknown } = {},
+) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      if (url.includes("/eval-runs/compare")) return jsonResponse(comparison);
-      if (url.includes("/eval-runs")) return jsonResponse({ runs, callout: null });
+      if (url.includes("/eval-runs/compare")) return jsonResponse(extra.comparison ?? comparison);
+      if (url.includes("/eval-runs")) return jsonResponse({ runs, callout: extra.callout ?? null });
       if (url.includes("/eval-cases")) return jsonResponse(cases);
       return jsonResponse(agent);
     }),
@@ -123,5 +127,81 @@ describe("EvalAgentView", () => {
     expect(await screen.findByText(/no eval cases/i)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryByText(/%$/)).not.toBeInTheDocument();
+  });
+
+  it("callout shows metric, direction, points and both versions, and names only changed cases (EP-AC30)", async () => {
+    const runs = [run("r2", 2, 0.8, "completed", 11), run("r1", 1, 0.7, "completed", 10)];
+    mockApi(runs, [{ id: "c1" }], {
+      callout: {
+        metric: "precision",
+        delta_pts: -2,
+        base_version: 1,
+        head_version: 2,
+        transitions: [{ case_name: "SQL injection", from: "passed", to: "failed" }],
+      },
+    });
+    renderWithProviders(<EvalAgentView agentId="a1" />);
+    const banner = (await screen.findByText(/dipped|rose/)).closest("[role=status]") as HTMLElement;
+    expect(banner).toHaveTextContent("Precision dipped 2 pts on v2, from v1.");
+    expect(banner).toHaveTextContent("▼");
+    expect(banner).toHaveTextContent("SQL injection (passed → failed)");
+  });
+
+  it("callout without changed cases names none, and a null callout renders no banner (EP-AC30)", async () => {
+    const runs = [run("r2", 2, 0.8, "completed", 11), run("r1", 1, 0.7, "completed", 10)];
+    mockApi(runs, [{ id: "c1" }], {
+      callout: { metric: "recall", delta_pts: 4, base_version: 1, head_version: 2, transitions: [] },
+    });
+    const first = renderWithProviders(<EvalAgentView agentId="a1" />);
+    const banner = (await screen.findByText(/dipped|rose/)).closest("[role=status]") as HTMLElement;
+    expect(banner).toHaveTextContent("Recall rose 4 pts");
+    expect(banner).not.toHaveTextContent(/Cases whose outcome changed/);
+    first.unmount();
+
+    mockApi(runs);
+    renderWithProviders(<EvalAgentView agentId="a1" />);
+    await screen.findByRole("table");
+    expect(screen.queryByText(/dipped|rose/)).not.toBeInTheDocument();
+  });
+
+  it("Compare of runs on different datasets or configs lists the case, config and outcome changes (EP-AC27)", async () => {
+    const runs = [run("r2", 2, 0.8, "completed", 11), run("r1", 1, 0.7, "completed", 10)];
+    mockApi(runs, [{ id: "c1" }], {
+      comparison: {
+        ...comparison,
+        same_dataset: false,
+        dataset_diff: { added: ["New case"], removed: ["Old case"], changed: ["Edited case"] },
+        transitions: [{ case_id: "c9", case_name: "Edited case", base: "passed", head: "failed" }],
+        config_diff: {
+          ...comparison.config_diff,
+          model: ["gpt-a", "gpt-b"],
+          skills: { added: ["lint"], removed: [], version_changed: [{ name: "sec", base: 1, head: 2 }] },
+        },
+      },
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<EvalAgentView agentId="a1" />);
+    for (const box of await screen.findAllByRole("checkbox", { name: /^Select run v\d, / })) await user.click(box);
+    await user.click(screen.getByRole("button", { name: "Compare" }));
+    const dialog = await screen.findByRole("dialog");
+    const warning = await within(dialog).findByRole("alert");
+    expect(within(warning).getByText("New case")).toBeInTheDocument();
+    expect(within(warning).getByText("Old case")).toBeInTheDocument();
+    expect(within(warning).getAllByText("Edited case")).toHaveLength(1);
+    expect(within(warning).getByText("Model: gpt-a → gpt-b")).toBeInTheDocument();
+    expect(within(warning).getByText("Skill added: lint")).toBeInTheDocument();
+    expect(within(warning).getByText("Skill sec: v1 → v2")).toBeInTheDocument();
+    expect(within(warning).getByText("Edited case: passed → failed")).toBeInTheDocument();
+  });
+
+  it("Compare shows no warning section when the dataset and config are unchanged (EP-AC27)", async () => {
+    mockApi([run("r2", 2, 0.8, "completed", 11), run("r1", 1, 0.7, "completed", 10)]);
+    const user = userEvent.setup();
+    renderWithProviders(<EvalAgentView agentId="a1" />);
+    for (const box of await screen.findAllByRole("checkbox", { name: /^Select run v\d, / })) await user.click(box);
+    await user.click(screen.getByRole("button", { name: "Compare" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("Old rule");
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
   });
 });

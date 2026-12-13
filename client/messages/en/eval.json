@@ -153,7 +153,20 @@
     "sameDataset": "Same dataset: results are directly comparable.",
     "differentDataset": "Different datasets: the cases changed between these runs.",
     "loading": "Loading comparison…",
-    "close": "Close"
+    "close": "Close",
+    "warningTitle": "These runs are not directly comparable",
+    "datasetAdded": "Cases added",
+    "datasetRemoved": "Cases removed",
+    "datasetChanged": "Cases changed",
+    "configChanges": "Config changes",
+    "providerChange": "Provider: {from} → {to}",
+    "modelChange": "Model: {from} → {to}",
+    "strategyChange": "Strategy: {from} → {to}",
+    "skillAdded": "Skill added: {name}",
+    "skillRemoved": "Skill removed: {name}",
+    "skillVersion": "Skill {name}: v{from} → v{to}",
+    "transitionsTitle": "Outcome changes",
+    "transition": "{name}: {from} → {to}"
   },
   "agentPage": {
     "back": "All agents",
@@ -168,7 +181,13 @@
     },
     "emptyNoCases": "This agent has no eval cases. Accept or dismiss a finding, then choose “Turn into eval case”.",
     "emptyNoRuns": "No finished run yet. Run eval to see metrics and a trend.",
-    "notFound": "Agent not found."
+    "notFound": "Agent not found.",
+    "callout": {
+      "up": "{metric} rose {pts} pts on v{head}, from v{base}.",
+      "down": "{metric} dipped {pts} pts on v{head}, from v{base}.",
+      "versions": "v{base} → v{head}",
+      "casesChanged": "Cases whose outcome changed: {cases}"
+    }
   },
   "dashboard": {
     "title": "Eval Dashboard",

@@ -13,6 +13,7 @@ import { useAgent } from "@/lib/hooks/agents";
 import { useGetEvalCases } from "@/lib/hooks/useGetEvalCases";
 import { useGetEvalRuns } from "@/lib/hooks/useGetEvalRuns";
 import { useStartEvalRun } from "@/lib/hooks/useStartEvalRun";
+import { CalloutBanner } from "./CalloutBanner";
 import { CompareModal } from "./CompareModal";
 import { RunHistoryTable } from "./RunHistoryTable";
 import { TrendChart } from "./TrendChart";
@@ -121,6 +122,7 @@ export function EvalAgentView({ agentId }: { agentId: string }) {
           <EmptyState title={noCases ? t("emptyNoCases") : t("emptyNoRuns")} />
         ) : (
           <>
+            {runsQ.data?.callout && <CalloutBanner callout={runsQ.data.callout} />}
             <EvalMetricTiles latest={latest} previous={previous} variant="page" trends={trends} />
             {!latest && <p style={s.muted}>{t("emptyNoRuns")}</p>}
             <TrendChart runs={trend} />
