@@ -21,6 +21,7 @@ import type { FindingRecord, FindingActionKind } from "@devdigest/shared";
 import { SEV_COLOR, SEV_COLOR_FALLBACK } from "./constants";
 import { lineLabel } from "./helpers";
 import { githubBlobUrl } from "../../../../../../../lib/github-urls";
+import { EvalCasePreviewModal } from "../EvalCasePreviewModal/EvalCasePreviewModal";
 import { s } from "./styles";
 
 export function FindingCard({
@@ -41,6 +42,8 @@ export function FindingCard({
   headSha?: string | null;
 }) {
   const t = useTranslations("prReview");
+  const tEval = useTranslations("eval.preview");
+  const [evalOpen, setEvalOpen] = React.useState(false);
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
   const bodyId = React.useId();
   const sevColor = SEV_COLOR[f.severity] ?? SEV_COLOR_FALLBACK;
@@ -131,9 +134,15 @@ export function FindingCard({
             >
               {t("finding.dismiss")}
             </Button>
+            {muted && (
+              <Button kind="ghost" size="sm" icon="FlaskConical" onClick={() => setEvalOpen(true)}>
+                {tEval("action")}
+              </Button>
+            )}
           </div>
         </div>
       )}
+      {evalOpen && <EvalCasePreviewModal findingId={f.id} onClose={() => setEvalOpen(false)} />}
     </div>
   );
 }
