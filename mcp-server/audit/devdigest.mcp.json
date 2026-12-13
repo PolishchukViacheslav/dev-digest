@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "devdigest": {
+      "type": "stdio",
+      "command": "pnpm",
+      "args": ["--silent", "--dir", "mcp-server", "start"]
+    }
+  }
+}

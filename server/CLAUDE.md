@@ -35,7 +35,8 @@
 - reviewer-core source needs its own deps: run `npm ci` in `../reviewer-core` or dev/typecheck fails.
 - Two zod instances (server vs reviewer-core) → `instanceof ZodError` is unreliable; match by shape.
 - Reviews run fire-and-forget outside JobRunner; RunBus is in-memory → single API instance only.
-- `GET /repos/:id/pulls` and `GET /pulls/:id` sync from GitHub and write to the DB.
+- `GET /repos/:id/pulls`, `GET /pulls/:id` and `GET /repos/:id/pulls/:number` (imports a missing PR) sync from
+  GitHub and write to the DB.
 - Seeded agents use provider `openrouter` → reviews need `OPENROUTER_API_KEY`.
 
 ## Do not touch

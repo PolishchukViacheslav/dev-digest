@@ -14,6 +14,7 @@ Next.js 15 + React 19 · TanStack Query 5 · Vitest 2
 | `client/` | Next.js studio :3000 → `client/CLAUDE.md` | pnpm |
 | `reviewer-core/` | pure engine: diff → prompt → LLM → grounding → `reviewer-core/CLAUDE.md` | npm |
 | `e2e/` | deterministic browser flows, no LLM → `e2e/CLAUDE.md` | npm |
+| `mcp-server/` | devdigest-mcp: stdio MCP adapter over the API, started on demand by MCP clients → `mcp-server/CLAUDE.md` | pnpm |
 | `scripts/` | `dev.sh` full local boot · `e2e.sh` hermetic e2e | — |
 
 ## Commands

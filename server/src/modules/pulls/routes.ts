@@ -2,18 +2,27 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { PrMeta, PrDetail, GitHubClient, PrReviewComment } from '@devdigest/shared';
-import { PrCommentInput } from '@devdigest/shared';
+import { PrCommentInput, PrMeta as PrMetaSchema } from '@devdigest/shared';
+import { z } from 'zod';
 import * as t from '../../db/schema.js';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import { deriveReviewStatus, rollupSeverities, type SeverityCounts } from './status.js';
+import { createPullLookupService } from './wiring.js';
+
+const RepoPullParams = z.object({
+  id: z.string().uuid(),
+  number: z.coerce.number().int().positive(),
+});
 
 /**
  * F1 — pulls module. PR import via Octokit (list + per-PR detail).
  *   GET /repos/:id/pulls → list PRs for a repo (open + recently merged/closed,
  *                          synced from GitHub, persisted). `status` is GitHub's
  *                          merge state (open/merged/closed).
+ *   GET /repos/:id/pulls/:number → one PR by its GitHub number; imported from
+ *                          GitHub on demand when it is older than the synced page.
  *   GET /pulls/:id       → full PR detail (diff/files, commits, body, linked issue)
  *
  * Import is idempotent (unique repo_id+number). Review trigger is MANUAL
@@ -207,6 +216,16 @@ export default async function pullsRoutes(appBase: FastifyInstance) {
       };
     });
   });
+
+  const pullLookup = createPullLookupService(container);
+  app.get(
+    '/repos/:id/pulls/:number',
+    { schema: { params: RepoPullParams, response: { 200: PrMetaSchema } } },
+    async (req): Promise<PrMeta> => {
+      const { workspaceId } = await getContext(container, req);
+      return pullLookup.getByNumber(workspaceId, req.params.id, req.params.number);
+    },
+  );
 
   app.get('/pulls/:id', { schema: { params: IdParams } }, async (req): Promise<PrDetail> => {
     const { workspaceId } = await getContext(container, req);

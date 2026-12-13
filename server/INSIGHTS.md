@@ -35,6 +35,8 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 ## Recurring Errors & Fixes
 <!-- Exact error → root cause → fix -->
 - 2026-11-30 — `POST /skills/import` sends the file base64-encoded inside JSON, so the app-wide Fastify `bodyLimit: 1_048_576` answers 413 for files over ~750 KB, long before the service's 5 MB cap is checked → give upload routes their own `bodyLimit` (≈ cap × 4/3 + slack) (server/src/app.ts:50, server/src/modules/skills/constants.ts:9)
+- 2026-12-06 — the shared dev DB had 12 of 13 migrations applied (`0012_tranquil_mariko_yashida`, table `pr_intent`, missing), so `GET /pulls/:id/intent` answered 500 "Failed query: select … from pr_intent" and every PR Overview showed "Could not load the intent" — a DB state problem, not a client or intent bug → compare `docker exec devdigest-postgres psql -U devdigest -d devdigest -tAc "select count(*) from drizzle.__drizzle_migrations"` with `ls server/src/db/migrations/*.sql | wc -l`, and ask the user before `pnpm db:migrate` on the shared DB (server/src/db/migrations/0012_tranquil_mariko_yashida.sql:1)
+- 2026-12-06 — an empty Blast radius ("No changed symbols") on a PR that clearly changes code has two usual causes, neither a bug in the map: (1) the repo index is stale — `GET /repos/:id/index-state` showed the fork indexed on 2026-11-22 at the starter commit, so files added later have no symbols; (2) the PR files come from GitHub capped at 100 (`pr_files` of fork PR #8 held only `.claude/` and `client/` paths) → `POST /repos/:id/resync` (≈10 s, fork went from 320 to 509 files) and demo on a small PR that edits an existing exported helper (fork PR #12: 7 symbols · 6 callers · 13 endpoints) (server/src/modules/repo-intel/service.ts:347)
 
 ## Session Notes
 <!-- One line per session that added entries: date — task — entries -->
@@ -46,6 +48,8 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-30 — L03 intent classifier + SSRF fixes, live verification — 3 entries
 - 2026-11-30 — L02 homework: Conventions Extractor + Skills lab port (onion) — 3 entries
 - 2026-11-30 — API Contract Reviewer with/without-skills experiment — 1 entry
+- 2026-12-06 — L04 PR lookup by number + Blast Radius route — 1 entry
+- 2026-12-06 — L04 Blast Radius demo PR + reference styling — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
