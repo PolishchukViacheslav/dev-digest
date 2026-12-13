@@ -9,6 +9,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-29 — LLM reviewers cite wrong line numbers when they count lines in a raw unified diff (a real R6 finding landed 6 lines off) and sometimes return HTML-escaped quotes (`=&gt;` for `=>`) → give reviewers the diff annotated with new-file line numbers, and entity-decode quotes before grounding them against the file (.claude/skills/pr-self-review/scripts/lib.mjs:121, :253)
 - 2026-11-30 — verify a branch that adds a migration without touching the shared dev DB (auto mode refuses `db:migrate` on it): `CREATE DATABASE devdigest_l03` in the same container, run the worktree server with `DATABASE_URL=postgres://devdigest:devdigest@localhost:5432/devdigest_l03 API_PORT=3101` → `pnpm db:migrate && pnpm db:seed`, import repos with `POST /repos {url}`, and point a client at it (`NEXT_PUBLIC_API_BASE=http://localhost:3101 next dev -p 3100`). Driving that app with a headless-Chrome CDP screencast caught two runtime crashes that typecheck and tests missed (server/src/platform/config.ts:16)
 - 2026-12-06 — spec-creator, briefed only with requirements, wrote 58 (Project Context) and 52 (PR Brief) EARS criteria in its first drafts, with process items (agent-written spec, cross-model note, PR + video) mixed in; a second round consolidated them to 30 / 31 (≈ 10 min and ≈ $4 per spec) → put the budget in the first brief: ≤ 30 ACs, ≤ 18 P1, process items in a separate Delivery checks list (specs/2026-12-06-pr-brief.md, docs/retros/2026-12-06-project-context-pr-brief.md)
+- 2026-12-13 — four parallel implementer subagents cut off by the usage limit left their partial edits in the shared tree (some files staged). After the reset, `SendMessage` to each agent id resumed it from its transcript, and all four finished in 1–10 min → resume, don't respawn: a fresh agent re-derives context and may overwrite the partial files. Then commit each task by its owned paths (.claude/agents/implementer.md:1)
 
 ## What Doesn't Work
 <!-- Dead ends and antipatterns: what was tried, why it failed, what to do instead (highest value) -->
@@ -34,6 +35,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-06 — the v2 MCP client (`@modelcontextprotocol/client` 2.4.0) aborts `callTool` after 60 s by default (SdkError REQUEST_TIMEOUT), while a review through `run_agent_on_pr` takes 44–110 s → a long tool sends `notifications/progress` when the request carries `ctx.mcpReq._meta?.progressToken` (via `ctx.mcpReq.notify`), and callers pass `{ timeout, resetTimeoutOnProgress: true }` (mcp-server/src/tools/run-agent-on-pr.ts:50, mcp-server/scripts/call.ts:33)
 - 2026-12-06 — Claude Code session journals: subagents (also nested ones) write `~/.claude/projects/<slug>/<session>/subagents/agent-<id>.jsonl` with a sibling `.meta.json` (`agentType`, `description`, `spawnDepth`), and every record of one assistant message repeats the same `message.usage` (one record per content block); summing per record gave 342 M cache-read tokens instead of 152 M, and the parent's own usage leaves subagents out → count usage once per `message.id` across all journals (.claude/skills/workflow-retro/scripts/analyze_journals.py:19)
 - 2026-12-06 — a `.claude/agents/<name>.md` written during a session is usable as `subagent_type` in that same session (spec-creator and implementation-planner worked right after they were created; the renamed `planner` disappeared from the list) → no restart needed after adding or renaming an agent; check the agent list in the next system message (.claude/agents/spec-creator.md:1)
+- 2026-12-13 — in T3 Code, `preview_snapshot` timed out (15 s) on a background preview tab (`preview_open` with `open:false`), and `open:true` did not make it visible, while `preview_evaluate` still drove the page → for screenshots of interactive UI (a modal after a click), use the headless-Chrome CDP script from client/INSIGHTS.md (2026-11-22) and run the click as a `Runtime.evaluate` (awaitPromise) before `Page.captureScreenshot`
 
 ## Recurring Errors & Fixes
 <!-- Exact error → root cause → fix -->
@@ -48,6 +50,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-06 — L04 Blast Radius Tree/Graph + Prior PRs with parallel implementers — 1 entry
 - 2026-12-06 — SDD pipeline + Project Context + PR Brief (multi-agent run-plan) — 5 entries
 - 2026-12-13 — devdigest-mcp tool shapes aligned with shared contracts after review — 1 entry
+- 2026-12-13 — eval pipeline via run-plan (spec → plan → 3 waves + phase 2) — 2 entries
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->

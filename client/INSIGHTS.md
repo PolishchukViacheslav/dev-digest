@@ -40,6 +40,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-29 — a CDP browser smoke can't treat `<nextjs-portal>` as the error overlay: Next 15 dev mounts it on every page for the dev-tools indicator. A real runtime error shows `[data-nextjs-dialog]` inside the portal's shadowRoot, and logged issues show as "N Issue(s)" in its `[data-nextjs-toast]` text → check those two, plus `Runtime.exceptionThrown` and `console.error` (verified over CDP on localhost:3000/agents)
 - 2026-11-29 — Biome 2.6.7, measured on the Skills port: `aria-label` on a `<pre>` is an ERROR (`useAriaPropsSupportedByRole`, fails `pnpm lint`), unlike the a11y warnings above → label a code block with `<figure>` + `<figcaption className="dd-sr-only">`. HTML5 drag handlers (`onDragStart/onDragOver/onDrop/onDragEnd`) on an `<li draggable>` are not flagged, so drag-to-reorder rows need no role workaround (client/src/app/skills/[id]/_components/SkillEditor/_components/VersionsTab/LineDiff.tsx:20, client/src/app/agents/[id]/_components/AgentEditor/_components/SkillsTab/SkillsTab.tsx:127)
 - 2026-11-29 — `pnpm test` (vitest) does not typecheck, but `pnpm typecheck` (tsc, `noUncheckedIndexedAccess: true`) includes `*.test.ts`: `groups[0].files` in a test passed vitest and failed tsc in the first Smart Diff commit → index arrays in tests with `?.` (or assert first) and run `pnpm typecheck` before handing off, not only `pnpm test` (client/src/app/repos/[repoId]/pulls/[number]/_components/DiffTab/helpers.test.ts:43)
+- 2026-12-13 — the client CI job runs `pnpm lint` before `pnpm test`, but implementer self-checks (typecheck + vitest) skip it: two loading skeletons `<div aria-label=…>` passed locally and failed the PR's client job with `useAriaPropsSupportedByRole` (an ERROR, like `<pre>` above) → give a labelled skeleton `role="status"`, and run `pnpm lint` before committing client code (.github/workflows/client.yml:55, client/src/app/eval/_components/EvalDashboardView/EvalDashboardView.tsx:26)
 
 ## Recurring Errors & Fixes
 <!-- Exact error → root cause → fix -->
@@ -68,6 +69,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-06 — L04 Blast radius block on the PR Overview tab — 1 entry
 - 2026-12-06 — Project Context page (read-only document preview) — 1 entry
 - 2026-12-06 — DocMarkdown consolidation after architecture review — 1 entry
+- 2026-12-13 — eval pipeline UI (finding → case, Evals tab, dashboard, compare) — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
