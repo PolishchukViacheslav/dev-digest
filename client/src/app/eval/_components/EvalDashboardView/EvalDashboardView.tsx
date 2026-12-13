@@ -23,7 +23,7 @@ export function EvalDashboardView() {
         </div>
 
         {isLoading && (
-          <div style={s.skeletons} aria-label={t("dashboard.loading")}>
+          <div role="status" style={s.skeletons} aria-label={t("dashboard.loading")}>
             <Skeleton height={64} />
             <Skeleton height={64} />
             <Skeleton height={64} />

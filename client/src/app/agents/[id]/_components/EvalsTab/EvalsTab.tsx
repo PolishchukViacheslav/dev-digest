@@ -71,7 +71,7 @@ export function EvalsTab({ agentId }: { agentId: string }) {
         </div>
 
         {casesQuery.isPending ? (
-          <div aria-label={t("evalsTab.loadingCases")}>
+          <div role="status" aria-label={t("evalsTab.loadingCases")}>
             <Skeleton height={52} />
           </div>
         ) : casesQuery.isError ? (
