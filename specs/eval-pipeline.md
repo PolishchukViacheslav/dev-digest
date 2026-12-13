@@ -369,43 +369,43 @@ All 33 ACs are in scope, shipped in two phases.
 
 ## Traceability
 
-Filled after implementation from the plan-verifier's final matrix. Until then the live copy is the AC coverage table in `docs/plans/eval-pipeline.md`.
+Filled from the plan-verifier's final matrix (2026-12-13): 33 of 33 ACs closed, gate PASS.
 
 | AC-ID | Plan task | Test / check | Commit |
 |---|---|---|---|
-| EP-AC1 | | | |
-| EP-AC2 | | | |
-| EP-AC3 | | | |
-| EP-AC4 | | | |
-| EP-AC5 | | | |
-| EP-AC6 | | | |
-| EP-AC7 | | | |
-| EP-AC8 | | | |
-| EP-AC9 | | | |
-| EP-AC10 | | | |
-| EP-AC11 | | | |
-| EP-AC12 | | | |
-| EP-AC13 | | | |
-| EP-AC14 | | | |
-| EP-AC15 | | | |
-| EP-AC16 | | | |
-| EP-AC17 | | | |
-| EP-AC18 | | | |
-| EP-AC19 | | | |
-| EP-AC20 | | | |
-| EP-AC21 | | | |
-| EP-AC22 | | | |
-| EP-AC23 | | | |
-| EP-AC24 | | | |
-| EP-AC25 | | | |
-| EP-AC26 | | | |
-| EP-AC27 | | | |
-| EP-AC28 | | | |
-| EP-AC29 | | | |
-| EP-AC30 | | | |
-| EP-AC31 | | | |
-| EP-AC32 | | | |
-| EP-AC33 | | | |
+| EP-AC1 | T9 | `FindingCard.test.tsx` (shown only on triaged findings, after Dismiss) | 9a0447b |
+| EP-AC2 | T3, T5, T7, T9 | `eval-case-service.test.ts`; `eval.it.test.ts` preview writes 0 rows; `EvalCasePreviewModal.test.tsx` | ce27a14, 9a0447b |
+| EP-AC3 | T2, T4, T5, T7 | `eval-store.it.test.ts` frozen input survives PR/review delete; `eval.it.test.ts` | 6a7edba, ce27a14 |
+| EP-AC4 | T5, T7, T9 | `eval-case-service.test.ts` confirmation_required; `eval.it.test.ts`; modal test | ce27a14, 9a0447b |
+| EP-AC5 | T3, T5, T7, T8, T9 | `eval-domain.test.ts`; `eval-case-service.test.ts`; `eval.it.test.ts`; `ExpectationJsonField.test.tsx`; modal test | 057d77a, ce27a14, 9a0447b |
+| EP-AC6 | T2, T5 | `eval-fixtures.test.ts`; `eval-seed.it.test.ts` seed twice keeps 8 | 0d9f56e |
+| EP-AC7 | T10 | `EvalsTab.test.tsx` | b1b260a |
+| EP-AC8 | T6, T7 | `eval-run-service.test.ts`; `eval.it.test.ts` 202 running, one review per case | 3796deb, e721421 |
+| EP-AC9 | T6 | `eval-run-service.test.ts` isolated from edits after start | 3796deb |
+| EP-AC10 | T6 | `eval-executor.test.ts` model input holds no name, notes or expectation | 3796deb |
+| EP-AC11 | T4, T6, T7 | `eval-run-service.test.ts`; `eval.it.test.ts`; `eval-store.it.test.ts` concurrent appendResult | 3796deb, e721421 |
+| EP-AC12 | T3 | `eval-domain.test.ts` M1 matching | 057d77a |
+| EP-AC13 | T3 | `eval-domain.test.ts` metrics and null divisors | 057d77a |
+| EP-AC14 | T3, T5, T6, T7 | SpyLlm at 0 calls in report, case, run service tests; `eval.it.test.ts` GETs | ce27a14, 3796deb, e721421 |
+| EP-AC15 | T8, T10 | `EvalMetricTiles.test.tsx`; `EvalsTab.test.tsx` | eedeedd, b1b260a |
+| EP-AC16 | T11 | `RunHistoryTable.test.tsx` all columns; `EvalAgentView.test.tsx` newest first | 2df8930, 499751f |
+| EP-AC17 | T3, T5, T7, T11 | `eval-report-service.test.ts`; `eval.it.test.ts` compare; `EvalAgentView.test.tsx` compare modal; live Compare v1 → v2 ▼ 75 pts | 057d77a, ce27a14, 2df8930 |
+| EP-AC18 | T6, V2 | `eval-sensitivity.test.ts`; live run recall 100% → 25% (style-only prompt) | 3796deb |
+| EP-AC19 | T1 | `eval-contract.test.ts` byte-identical copies; CI `diff -r` | 9062843 |
+| EP-AC20 | T7, V1 | `pnpm verify:l06`: 16 files, 93 tests, no model call | e721421, e1e9d5d, dd2b459 |
+| EP-AC21 | T4, T5, T7, T9 | `eval-case-service.test.ts` 409; `eval-store.it.test.ts`; `eval.it.test.ts`; modal test | ce27a14, 9a0447b |
+| EP-AC22 | T3, T4, T5, T7, T9 | `eval-case-service.test.ts` 422 reasons; `eval.it.test.ts`; `eval-infra.test.ts`; modal test | ce27a14, 9a0447b |
+| EP-AC23 | T6, T7 | `eval-run-service.test.ts` 1 of 3 fails; `eval.it.test.ts` | 3796deb, e721421 |
+| EP-AC24 | T6, T7 | `eval-run-service.test.ts` 422/409/500; `eval.it.test.ts` no run row created | 3796deb, e721421 |
+| EP-AC25 | P1 | `eval-limits.test.ts` known cost reaching $1.00; unknown cost not counted | e1e9d5d |
+| EP-AC26 | P1 | `eval-limits.test.ts` fake clock and restart; `eval-limits.it.test.ts` finishStale | e1e9d5d |
+| EP-AC27 | T3, P2, P3 | `eval-callout.test.ts` dataset and config differences; `EvalAgentView.test.tsx` compare warnings | 057d77a, dd2b459, 42bb0db |
+| EP-AC28 | T12 | `nav.test.ts`; `EvalDashboardView.test.tsx` | ffc7915 |
+| EP-AC29 | T11, T12 | `EvalAgentView.test.tsx`; `EvalDashboardView.test.tsx` | 2df8930, ffc7915 |
+| EP-AC30 | P2, P3 | `eval-callout.test.ts` rule; `EvalAgentView.test.tsx` banner; live «Recall dipped 80 pts on v6, from v4» | dd2b459, 42bb0db |
+| EP-AC31 | T8, T10, T11 | `evalQueries.test.ts` polls every 2 s; `EvalsTab.test.tsx` progress, Run disabled | eedeedd, b1b260a |
+| EP-AC32 | T8, T10, T11, T12 | empty-state tests in tiles, Evals tab, agent page, dashboard | eedeedd, b1b260a, 2df8930 |
+| EP-AC33 | T4, T5, T7 | another-workspace tests in `eval.it`, `eval-store.it`, case and report services | 6a7edba, ce27a14, e721421 |
 
 ## Self-check
 
