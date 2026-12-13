@@ -33,6 +33,16 @@ class CaseTimeoutError extends Error {
   }
 }
 
+/** Resolves when `p` settles (either way) or after `graceMs`, whichever comes first. */
+async function settledOrGrace(p: Promise<unknown>, graceMs: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([p.then(() => undefined, () => undefined), new Promise<void>((r) => (timer = setTimeout(r, graceMs)))]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 /** ZodError of either zod instance (server vs reviewer-core): match by shape, not instanceof. */
 function isZodLike(err: unknown): boolean {
   return (
@@ -74,6 +84,7 @@ export async function runCase(
   const { input } = snapshotCase;
   const timeoutMs = deps.timeoutMs ?? CASE_TIMEOUT_MS;
   let timedOut = false;
+  let review: Promise<unknown> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const base = ctx.logger
@@ -86,7 +97,7 @@ export async function runCase(
     );
     const skills = config.skills.map((s) => `### Skill: ${s.name} (${s.type})\n${s.body.trim()}`);
     const hasPr = input.pr.title.trim() !== '' || input.pr.description.trim() !== '';
-    const review = reviewPullRequest({
+    const engine = reviewPullRequest({
       systemPrompt: config.systemPrompt,
       model: config.model,
       diff: deps.parseDiff(input.diff),
@@ -108,8 +119,9 @@ export async function runCase(
       }, timeoutMs);
     });
     // A late rejection of the abandoned engine call must not become an unhandled rejection.
-    review.catch(() => undefined);
-    const outcome = await Promise.race([review, timeout]);
+    engine.catch(() => undefined);
+    review = engine;
+    const outcome = await Promise.race([engine, timeout]);
     const { result, counts } = scoreCase({
       caseId: snapshotCase.id,
       caseName: snapshotCase.name,
@@ -125,6 +137,10 @@ export async function runCase(
   } catch (err) {
     const reason = classifyCaseError(err);
     const errored = { ...erroredCase(snapshotCase, reason, Date.now() - started), findings: [] };
+    // The model call cannot be cancelled: keep this worker slot occupied until it settles, so no more than
+    // RUN_CONCURRENCY calls are in flight. Bounded by one more case timeout, so a call that never settles cannot
+    // leak the slot forever. The result stays `timeout`.
+    if (timedOut && review) await settledOrGrace(review, timeoutMs);
     return {
       result: errored,
       counts: { type: snapshotCase.expectation.type, status: 'errored', matched: 0, kept: 0, dropped: 0 },

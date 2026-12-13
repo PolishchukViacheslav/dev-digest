@@ -28,6 +28,8 @@ import type {
   SnapshotCase,
   StoredEvalRun,
 } from '../../src/modules/eval/ports.js';
+import { MAX_CASES_PER_AGENT } from '../../src/modules/eval/constants.js';
+import { finalizeStaleRun } from '../../src/modules/eval/repository.js';
 
 /** In-memory fakes for the eval ports (service tests, no Docker). All workspace-scoped. */
 
@@ -55,11 +57,15 @@ export class FakeCaseStore implements EvalCaseStore {
   async findIdBySource(workspaceId: string, agentId: string, findingId: string): Promise<string | null> {
     return this.scoped(workspaceId, agentId).find((r) => r.sourceFindingId === findingId)?.value.id ?? null;
   }
-  async insert(values: NewEvalCase): Promise<EvalCase | { conflictCaseId: string }> {
+  async insert(
+    values: NewEvalCase,
+    maxCases: number = MAX_CASES_PER_AGENT,
+  ): Promise<EvalCase | { conflictCaseId: string } | { limitReached: true }> {
     if (values.sourceFindingId !== null) {
       const existing = await this.findIdBySource(values.workspaceId, values.agentId, values.sourceFindingId);
       if (existing) return { conflictCaseId: existing };
     }
+    if (this.scoped(values.workspaceId, values.agentId).length >= maxCases) return { limitReached: true };
     const at = values.now.toISOString();
     const value: EvalCase = {
       id: nextId('case'),
@@ -172,7 +178,7 @@ export class FakeRunStore implements EvalRunStore {
   }
   async finish(runId: string, values: EvalRunFinish): Promise<void> {
     const row = this.rows.find((r) => r.stored.summary.id === runId);
-    if (!row) return;
+    if (!row || row.stored.summary.status !== 'running') return;
     row.stored.summary = {
       ...row.stored.summary,
       status: values.status,
@@ -184,6 +190,27 @@ export class FakeRunStore implements EvalRunStore {
       tokens_out: values.tokensOut,
       duration_ms: values.durationMs,
     };
+  }
+  async finishStale(workspaceId: string, agentId: string, olderThan: Date): Promise<void> {
+    for (const row of this.rows) {
+      const s = row.stored.summary;
+      if (row.workspaceId !== workspaceId || s.agent_id !== agentId || s.status !== 'running') continue;
+      if (new Date(s.started_at).getTime() > olderThan.getTime()) continue;
+      const { finish, results } = finalizeStaleRun(row.stored);
+      row.stored.results = results;
+      row.stored.summary = {
+        ...s,
+        status: finish.status,
+        error: finish.error,
+        finished_at: finish.finishedAt.toISOString(),
+        progress: { ...s.progress, done: results.length },
+        metrics: finish.metrics,
+        cost_usd: finish.costUsd,
+        tokens_in: finish.tokensIn,
+        tokens_out: finish.tokensOut,
+        duration_ms: finish.durationMs,
+      };
+    }
   }
   private newestFirst(rows: StoredRun[]): StoredRun[] {
     return [...rows].sort((a, b) => b.stored.summary.started_at.localeCompare(a.stored.summary.started_at));

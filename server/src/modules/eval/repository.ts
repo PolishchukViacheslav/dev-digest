@@ -1,8 +1,12 @@
 // server/src/modules/eval/repository.ts — Drizzle stores (infrastructure ring). Returns contract/port types only (R4).
-import { and, asc, count, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, lte, ne, sql } from 'drizzle-orm';
 import type { EvalCase, EvalCaseResult, EvalCaseSummary, EvalRunSummary, FindingCategory, Severity } from '@devdigest/shared';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
+import { MAX_CASES_PER_AGENT, RUN_TIMEOUT_MS } from './constants.js';
+import { computeMetrics, runCost, runStatus } from './domain/metrics.js';
+import { erroredCase } from './domain/matching.js';
+import type { CaseCounts } from './domain/types.js';
 import { toEvalCase, toEvalCaseSummary, toEvalRunSummary, toStoredEvalRun } from './mapper.js';
 import type {
   EvalCasePatchValues,
@@ -54,25 +58,39 @@ export class DrizzleEvalCaseStore implements EvalCaseStore {
     return row?.id ?? null;
   }
 
-  async insert(values: NewEvalCase): Promise<EvalCase | { conflictCaseId: string }> {
+  async insert(
+    values: NewEvalCase,
+    maxCases: number = MAX_CASES_PER_AGENT,
+  ): Promise<EvalCase | { conflictCaseId: string } | { limitReached: true }> {
     try {
-      const [row] = await this.db
-        .insert(t.evalCases)
-        .values({
-          workspaceId: values.workspaceId,
-          agentId: values.agentId,
-          name: values.name,
-          expectation: values.expectation,
-          input: values.input,
-          source: values.source,
-          sourceFindingId: values.sourceFindingId,
-          notes: values.notes,
-          createdAt: values.now,
-          updatedAt: values.now,
-        })
-        .returning();
-      return toEvalCase(row!);
+      // One transaction per agent: the advisory lock serialises count + insert, so concurrent creates cannot overshoot.
+      return await this.db.transaction(async (tx) => {
+        const lockKey = `eval_cases:${values.workspaceId}:${values.agentId}`;
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}::text, 0))`);
+        const [counted] = await tx
+          .select({ n: count() })
+          .from(t.evalCases)
+          .where(this.scope(values.workspaceId, values.agentId));
+        if ((counted?.n ?? 0) >= maxCases) return { limitReached: true as const };
+        const [row] = await tx
+          .insert(t.evalCases)
+          .values({
+            workspaceId: values.workspaceId,
+            agentId: values.agentId,
+            name: values.name,
+            expectation: values.expectation,
+            input: values.input,
+            source: values.source,
+            sourceFindingId: values.sourceFindingId,
+            notes: values.notes,
+            createdAt: values.now,
+            updatedAt: values.now,
+          })
+          .returning();
+        return toEvalCase(row!);
+      });
     } catch (err) {
+      // The unique violation aborted the transaction; look the winner up on a fresh connection.
       if (values.sourceFindingId !== null && isUniqueViolation(err, CASE_SOURCE_UQ)) {
         const existing = await this.findIdBySource(values.workspaceId, values.agentId, values.sourceFindingId);
         if (existing) return { conflictCaseId: existing };
@@ -214,7 +232,33 @@ export class DrizzleEvalRunStore implements EvalRunStore {
         tokensOut: values.tokensOut,
         durationMs: values.durationMs,
       })
-      .where(eq(t.evalRuns.id, runId));
+      .where(and(eq(t.evalRuns.id, runId), eq(t.evalRuns.status, 'running')));
+  }
+
+  async finishStale(workspaceId: string, agentId: string, olderThan: Date): Promise<void> {
+    const rows = await this.db
+      .select()
+      .from(t.evalRuns)
+      .where(and(this.scope(workspaceId, agentId), eq(t.evalRuns.status, 'running'), lte(t.evalRuns.startedAt, olderThan)));
+    for (const row of rows) {
+      const { finish, results } = finalizeStaleRun(toStoredEvalRun(row));
+      // status guard: a live executor finishing the same run at the same moment wins, not both.
+      await this.db
+        .update(t.evalRuns)
+        .set({
+          status: finish.status,
+          error: finish.error,
+          finishedAt: finish.finishedAt,
+          metrics: finish.metrics,
+          costUsd: finish.costUsd,
+          tokensIn: finish.tokensIn,
+          tokensOut: finish.tokensOut,
+          durationMs: finish.durationMs,
+          results,
+          progressDone: results.length,
+        })
+        .where(and(eq(t.evalRuns.id, row.id), eq(t.evalRuns.status, 'running')));
+    }
   }
 
   async list(workspaceId: string, agentId: string, limit: number): Promise<EvalRunSummary[]> {
@@ -296,4 +340,39 @@ export class DrizzleEvalFindingSource implements EvalFindingSource {
       repo: { id: r.repo.id, owner: r.repo.owner, name: r.repo.name },
     };
   }
+}
+
+/**
+ * Final state of a run that outlived RUN_TIMEOUT_MS (EP-AC26): snapshot cases without a result become
+ * `run_timeout`, metrics come from the stored results. Counts are rebuilt from the capped stored findings
+ * (matching findings are stored first, so `matched` is exact).
+ */
+export function finalizeStaleRun(stored: StoredEvalRun): { finish: EvalRunFinish; results: EvalCaseResult[] } {
+  const done = new Set(stored.results.map((r) => r.case_id));
+  const missing = stored.cases
+    .filter((c) => !done.has(c.id))
+    .map((c) => ({ ...erroredCase(c, 'run_timeout', 0), findings: [] }));
+  const results: EvalCaseResult[] = [...stored.results, ...missing];
+  const counts: CaseCounts[] = results.map((r) => ({
+    type: r.expectation.type,
+    status: r.status,
+    matched: r.findings.filter((f) => f.matches).length,
+    kept: r.findings.length,
+    dropped: r.dropped.length,
+  }));
+  const status = runStatus(counts);
+  const startedAt = new Date(stored.summary.started_at);
+  return {
+    results,
+    finish: {
+      status,
+      error: status === 'failed' ? 'run timed out' : null,
+      finishedAt: new Date(startedAt.getTime() + RUN_TIMEOUT_MS),
+      metrics: status === 'failed' ? null : computeMetrics(counts),
+      costUsd: runCost(results),
+      tokensIn: results.reduce((n, r) => n + r.tokens_in, 0),
+      tokensOut: results.reduce((n, r) => n + r.tokens_out, 0),
+      durationMs: RUN_TIMEOUT_MS,
+    },
+  };
 }

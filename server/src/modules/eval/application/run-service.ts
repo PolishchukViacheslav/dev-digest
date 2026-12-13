@@ -1,9 +1,10 @@
 import type { EvalCaseResult, EvalConfigSnapshot, EvalMetrics, EvalRunSummary, LLMProvider } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../../platform/errors.js';
-import { RUN_CONCURRENCY } from '../constants.js';
+import { RUN_CONCURRENCY, RUN_COST_CAP_USD, RUN_TIMEOUT_MS } from '../constants.js';
 import { datasetVersion, inputFingerprint } from '../domain/dataset.js';
+import { erroredCase } from '../domain/matching.js';
 import { computeMetrics, runCost, runStatus } from '../domain/metrics.js';
-import type { CaseCounts } from '../domain/types.js';
+import type { CaseCounts, ErrorReason } from '../domain/types.js';
 import type {
   EvalAgentConfig,
   EvalCallContext,
@@ -11,7 +12,7 @@ import type {
   RunCaseRef,
   SnapshotCase,
 } from '../ports.js';
-import { runCase } from './executor.js';
+import { runCase, type RunCaseOutcome } from './executor.js';
 
 /** Starts eval runs and executes them in the background over an in-memory snapshot. */
 export class EvalRunService {
@@ -27,6 +28,8 @@ export class EvalRunService {
     const snapshot = structuredClone(await deps.cases.snapshot(workspaceId, agentId));
     if (snapshot.length === 0) throw new AppError('no_cases', 'The agent has no eval cases', 422);
 
+    // A run orphaned by a restart (or overdue) must not block a new one (EP-AC26).
+    await deps.reconcileStale?.(workspaceId, agentId);
     if (await deps.runs.hasRunning(workspaceId, agentId)) {
       throw new AppError('run_in_progress', 'An eval run is already in progress for this agent', 409);
     }
@@ -78,15 +81,27 @@ export class EvalRunService {
     const counts: CaseCounts[] = [];
     try {
       const queue = [...snapshot];
+      const deadline = startedAt.getTime() + RUN_TIMEOUT_MS;
+      let knownCost = 0; // only known case costs count; an unknown cost adds nothing (EP-AC25)
       const worker = async (): Promise<void> => {
         for (let next = queue.shift(); next; next = queue.shift()) {
-          const out = await runCase(
-            next,
-            config,
-            llm,
-            { parseDiff: deps.parseDiff, verbose: deps.verbose },
-            { runId: summary.id, correlationId: ctx.correlationId, ...(ctx.logger ? { logger: ctx.logger } : {}) },
-          );
+          // Checked before a worker takes a case: unstarted cases are errored, never started.
+          const stop: ErrorReason | null =
+            knownCost >= RUN_COST_CAP_USD ? 'budget_exceeded' : deps.now().getTime() >= deadline ? 'run_timeout' : null;
+          const out: RunCaseOutcome = stop
+            ? unstarted(next, stop)
+            : await runCase(
+                next,
+                config,
+                llm,
+                {
+                  parseDiff: deps.parseDiff,
+                  verbose: deps.verbose,
+                  ...(deps.caseTimeoutMs !== undefined ? { timeoutMs: deps.caseTimeoutMs } : {}),
+                },
+                { runId: summary.id, correlationId: ctx.correlationId, ...(ctx.logger ? { logger: ctx.logger } : {}) },
+              );
+          knownCost += out.result.cost_usd ?? 0;
           results.push(out.result);
           counts.push(out.counts);
           await deps.runs.appendResult(summary.id, out.result);
@@ -144,4 +159,12 @@ export class EvalRunService {
       'eval run finished',
     );
   }
+}
+
+/** A case that never started because a run limit was hit. */
+function unstarted(c: SnapshotCase, reason: ErrorReason): RunCaseOutcome {
+  return {
+    result: { ...erroredCase(c, reason, 0), findings: [] },
+    counts: { type: c.expectation.type, status: 'errored', matched: 0, kept: 0, dropped: 0 },
+  };
 }

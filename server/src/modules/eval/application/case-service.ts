@@ -47,6 +47,7 @@ export class EvalCaseService {
     }
     this.assertValid(body.expectation, prepared.draft.input);
 
+    // The store re-checks the limit atomically with the insert; the count above only fails fast.
     const result = await this.deps.cases.insert({
       workspaceId,
       agentId,
@@ -57,7 +58,10 @@ export class EvalCaseService {
       source: prepared.draft.source,
       sourceFindingId: finding.id,
       now: this.deps.now(),
-    });
+    }, MAX_CASES_PER_AGENT);
+    if ('limitReached' in result) {
+      throw new AppError('case_limit', `An agent can have at most ${MAX_CASES_PER_AGENT} eval cases.`, 422);
+    }
     if ('conflictCaseId' in result) {
       throw new AppError('case_exists', 'A case for this finding already exists.', 409, {
         existing_case_id: result.conflictCaseId,

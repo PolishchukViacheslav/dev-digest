@@ -4,6 +4,7 @@ import { parseUnifiedDiff } from '../../adapters/index.js';
 import { EvalCaseService } from './application/case-service.js';
 import { EvalReportService } from './application/report-service.js';
 import { EvalRunService } from './application/run-service.js';
+import { RUN_TIMEOUT_MS } from './constants.js';
 import { AgentsEvalSource } from './infrastructure/agent-source.js';
 import { GitOrPatchDiffSource } from './infrastructure/diff-source.js';
 import { DrizzleEvalCaseStore, DrizzleEvalFindingSource, DrizzleEvalRunStore } from './repository.js';
@@ -31,6 +32,9 @@ export function createEvalServices(c: Container, logger?: EvalLogger): EvalServi
     },
   });
   const now = () => new Date();
+  // Finishes runs older than RUN_TIMEOUT_MS: overdue ones and ones orphaned by an API restart (EP-AC26).
+  const reconcileStale = (workspaceId: string, agentId: string) =>
+    runStore.finishStale(workspaceId, agentId, new Date(now().getTime() - RUN_TIMEOUT_MS));
 
   return {
     cases: new EvalCaseService({
@@ -41,7 +45,7 @@ export function createEvalServices(c: Container, logger?: EvalLogger): EvalServi
       diffs,
       now,
     }),
-    reports: new EvalReportService({ cases: caseStore, runs: runStore, agents }),
+    reports: new EvalReportService({ cases: caseStore, runs: runStore, agents, reconcileStale }),
     runs: new EvalRunService({
       cases: caseStore,
       runs: runStore,
@@ -55,6 +59,7 @@ export function createEvalServices(c: Container, logger?: EvalLogger): EvalServi
         });
       },
       verbose: c.config.promptLogVerbose,
+      reconcileStale,
     }),
   };
 }

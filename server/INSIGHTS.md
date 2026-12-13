@@ -24,6 +24,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-30 — upstream lesson modules (e.g. `skills` from `upstream/lesson-2-lab/skills`) are written pre-onion: service takes `Container` + a concrete repository (R3), helpers import `db/rows` (R1), the store returns rows (R4). R8 also blocks a module's `wiring.ts` from importing ANOTHER module's repository → when porting, split into ports/service/repository+mapper/wiring; share a store across modules through a `Container` getter (`container.skillStore`, used by skills and conventions) and expose cross-module functions via that module's `index.ts` (`settings/index.ts` → `resolveFeatureModel`) (server/src/platform/container.ts:104, server/src/modules/settings/index.ts:5)
 - 2026-12-06 — Project Context's `readDocs` reports a repo without a clone as `skipped_missing` for every path, so the brief's `BriefDocsSource` cannot emit `no_clone`; the note reads "not found" per document → if a distinct no-clone note is wanted, PC's facade must expose clone presence (server/src/modules/brief/infrastructure/project-docs.ts)
 - 2026-12-06 — the OpenAI/Anthropic adapters have no dedicated structured-output error class: both throw a plain `ExternalServiceError` and only the schema-failure case carries `details.raw` (the last raw answer); transport errors carry none → classify "invalid output" by `err instanceof ExternalServiceError && 'raw' in details` (or `ZodError`), message matching only as a logged fallback; a cleaner fix is a typed subclass in `adapters/llm/*` (server/src/modules/onboarding/service.ts `classifyModelError`)
+- 2026-12-13 — eval run limits: a model call abandoned on the per-case timeout cannot be cancelled, so the worker must wait for it to settle or concurrency exceeds RUN_CONCURRENCY; waiting unbounded hangs the run on a never-settling provider (the old executor test uses `new Promise(() => undefined)`) → wait `settledOrGrace(call, timeoutMs)`; stale-run reaping computes `finishedAt = startedAt + RUN_TIMEOUT_MS` so no clock is needed in the store (server/src/modules/eval/application/executor.ts, server/src/modules/eval/repository.ts `finalizeStaleRun`)
 
 ## Tool & Library Notes
 <!-- Dependency/tool/env quirks and measured facts (timings, limits, sizes) -->
@@ -55,6 +56,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-06 — L04 Blast Radius demo PR + reference styling — 1 entry
 - 2026-12-06 — PR brief wiring, routes, Project Context docs adapter — 1 entry
 - 2026-12-06 — settings override while enabling the PR brief model — 1 entry
+- 2026-12-13 — eval run limits (cost cap, timeout, reaping, atomic case limit) — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->

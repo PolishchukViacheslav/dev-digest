@@ -37,8 +37,11 @@ export interface EvalCasePatchValues { name?: string; expectation?: EvalExpectat
 export interface EvalCaseStore {
   countByAgent(workspaceId: string, agentId: string): Promise<number>;
   findIdBySource(workspaceId: string, agentId: string, findingId: string): Promise<string | null>;
-  /** `{ conflictCaseId }` when (agent_id, source_finding_id) already exists. */
-  insert(values: NewEvalCase): Promise<EvalCase | { conflictCaseId: string }>;
+  /**
+   * `{ conflictCaseId }` when (agent_id, source_finding_id) already exists; `{ limitReached: true }` when the agent
+   * already has `maxCases` cases. The count and the insert are atomic per agent (concurrent creates cannot overshoot).
+   */
+  insert(values: NewEvalCase, maxCases?: number): Promise<EvalCase | { conflictCaseId: string } | { limitReached: true }>;
   /** created_at ascending; last_result is null here (the service fills it). */
   list(workspaceId: string, agentId: string): Promise<EvalCaseSummary[]>;
   get(workspaceId: string, agentId: string, caseId: string): Promise<EvalCase | null>;
@@ -66,7 +69,13 @@ export interface EvalRunStore {
   hasRunning(workspaceId: string, agentId: string): Promise<boolean>;
   /** One statement: append the result and progress.done + 1 (safe for 3 concurrent writers). */
   appendResult(runId: string, result: EvalCaseResult): Promise<void>;
+  /** Writes the final values only while the run is still `running` (a late writer cannot overwrite a reaped run). */
   finish(runId: string, values: EvalRunFinish): Promise<void>;
+  /**
+   * Finishes every `running` run of the agent that started at or before `olderThan`: snapshot cases without a result
+   * become `run_timeout`; metrics are computed from the results.
+   */
+  finishStale(workspaceId: string, agentId: string, olderThan: Date): Promise<void>;
   /** Newest first. */
   list(workspaceId: string, agentId: string, limit: number): Promise<EvalRunSummary[]>;
   get(workspaceId: string, agentId: string, runId: string): Promise<StoredEvalRun | null>;
@@ -95,7 +104,13 @@ export interface EvalCaseServiceDeps {
   findings: EvalFindingSource; diffs: EvalDiffSource; now: () => Date;
 }
 /** Dependencies of EvalReportService. */
-export interface EvalReportServiceDeps { cases: Pick<EvalCaseStore, 'countByAgent'>; runs: EvalRunStore; agents: EvalAgentSource }
+export interface EvalReportServiceDeps {
+  cases: Pick<EvalCaseStore, 'countByAgent'>; runs: EvalRunStore; agents: EvalAgentSource;
+  /** Finishes the agent's runs orphaned or overdue (EP-AC26); called before every read. Wiring always supplies it. */
+  reconcileStale?: ReconcileStale;
+}
+/** Finishes the agent's `running` runs older than RUN_TIMEOUT_MS. */
+export type ReconcileStale = (workspaceId: string, agentId: string) => Promise<void>;
 /** Dependencies of EvalRunService. */
 export interface EvalRunServiceDeps {
   cases: Pick<EvalCaseStore, 'snapshot'>; runs: EvalRunStore; agents: EvalAgentSource;
@@ -106,4 +121,8 @@ export interface EvalRunServiceDeps {
   /** Wiring: fire-and-forget with a logged catch. Tests: collect and await. */
   background: (task: () => Promise<void>) => void;
   verbose: boolean;                                    // AppConfig.promptLogVerbose
+  /** Called before the running-run check, so a run orphaned by a restart never blocks a new one (EP-AC26). */
+  reconcileStale?: ReconcileStale;
+  /** Test seam; defaults to CASE_TIMEOUT_MS. */
+  caseTimeoutMs?: number;
 }

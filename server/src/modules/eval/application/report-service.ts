@@ -16,12 +16,14 @@ export class EvalReportService {
 
   async listRuns(workspaceId: string, agentId: string): Promise<EvalRunList> {
     await this.requireAgent(workspaceId, agentId);
+    await this.deps.reconcileStale?.(workspaceId, agentId);
     const runs = await this.deps.runs.list(workspaceId, agentId, RUN_HISTORY_LIMIT);
     return { runs, callout: null }; // callout: Phase 2
   }
 
   async getRun(workspaceId: string, agentId: string, runId: string): Promise<EvalRunDetail> {
     await this.requireAgent(workspaceId, agentId);
+    await this.deps.reconcileStale?.(workspaceId, agentId);
     const stored = await this.deps.runs.get(workspaceId, agentId, runId);
     if (!stored) throw new NotFoundError('Eval run not found');
     return { ...stored.summary, config: stored.config, results: stored.results };
@@ -34,6 +36,7 @@ export class EvalReportService {
     headId: string,
   ): Promise<EvalRunComparison> {
     await this.requireAgent(workspaceId, agentId);
+    await this.deps.reconcileStale?.(workspaceId, agentId);
     if (baseId === headId) {
       throw new AppError('invalid_comparison', 'Pick two different runs to compare.', 422);
     }
@@ -52,6 +55,7 @@ export class EvalReportService {
     const agents = await this.deps.agents.list(workspaceId);
     const rows = await Promise.all(
       agents.map(async (a) => {
+        await this.deps.reconcileStale?.(workspaceId, a.id);
         const [cases, runs] = await Promise.all([
           this.deps.cases.countByAgent(workspaceId, a.id),
           this.deps.runs.list(workspaceId, a.id, RUN_HISTORY_LIMIT),
