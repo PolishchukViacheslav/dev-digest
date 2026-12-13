@@ -8,29 +8,34 @@ import { guarded, ok } from './result.js';
 
 export const GetBlastRadiusInput = z.object({ repo: RepoArg, pr: PrArg });
 
+// The shared BlastRadius contract (changed_symbols, downstream, summary) plus
+// counts, the index state and a GitHub link per caller.
+const ChangedSymbol = z.object({ name: z.string(), file: z.string(), kind: z.string() });
+
 const Caller = z.object({
-  name: z.string(),
-  at: z.string().describe('file:line of the call site'),
+  name: z.string().describe('the calling function or method'),
+  file: z.string(),
+  line: z.number().describe('1-based line of the call site at the indexed commit'),
   url: z.string().nullable().describe('GitHub link to that line at the indexed commit'),
 });
 
-const Symbol = z.object({
-  symbol: z.string(),
+const Downstream = z.object({
+  symbol: z.string().describe('changed symbol that has callers'),
   file: z.string().describe('file that declares the symbol'),
   callers: z.array(Caller),
-  endpoints: z.array(z.string()).describe('"METHOD /path" that depend on the symbol'),
-  crons: z.array(z.string()),
+  endpoints_affected: z.array(z.string()).describe('"METHOD /path" that may depend on the symbol'),
+  crons_affected: z.array(z.string()),
 });
 
 export const GetBlastRadiusOutput = z.object({
   pr: z.object({ repo: z.string(), number: z.number(), title: z.string() }),
+  changed_symbols: z.array(ChangedSymbol).describe('symbols declared in the changed files; those missing from downstream have no callers'),
+  downstream: z.array(Downstream).describe('most important first'),
   summary: z.string(),
   counts: z.object({ symbols: z.number(), callers: z.number(), endpoints: z.number(), crons: z.number() }),
   degraded: z.boolean(),
   reason: z.string().nullable(),
   indexed_sha: z.string().nullable(),
-  symbols: z.array(Symbol),
-  no_callers: z.array(z.string()).describe('changed symbols nobody calls'),
   hint: z.string().optional().describe('what to do when the index is incomplete'),
 });
 
@@ -46,7 +51,8 @@ export function registerGetBlastRadius(server: McpServer, api: DevDigestApi): vo
       title: 'Get the blast radius of a PR',
       description:
         'Get the blast radius of a pull request — call it to see what else a PR can break before reviewing or merging it: ' +
-        'which symbols the diff changes, who calls them (file:line) and which HTTP endpoints and crons depend on them. ' +
+        'which symbols the diff changes (changed_symbols), who calls them (downstream[].callers with file, line and a GitHub link) ' +
+        'and which HTTP endpoints and crons depend on them. ' +
         'Pass `repo` (owner/name) and `pr` (number). Read from the prebuilt repo index; no LLM involved.',
       inputSchema: GetBlastRadiusInput,
       outputSchema: GetBlastRadiusOutput,

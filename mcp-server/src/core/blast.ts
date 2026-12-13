@@ -1,8 +1,11 @@
 /**
- * Shapes GET /pulls/:id/blast for the agent: the same map the Overview block
- * shows (summary, counts, each changed symbol with its callers, endpoints and
- * crons, the symbols nobody calls), with callers as "file:line" plus a GitHub
- * link at the indexed commit. Nothing is recomputed here.
+ * Shapes GET /pulls/:id/blast for the agent in the shared `BlastRadius`
+ * contract (server/src/vendor/shared/contracts/brief.ts): `changed_symbols`,
+ * `downstream` (symbol → callers {name, file, line}, endpoints_affected,
+ * crons_affected) and `summary`, so the UI, the API and MCP speak one shape.
+ * On top of the contract: counts, the index state, the declaring file of each
+ * downstream symbol and a GitHub link per caller at the indexed commit.
+ * Nothing is recomputed here.
  */
 import type { ApiBlastRadius } from '../api/types.js';
 
@@ -15,24 +18,24 @@ export function githubLineUrl(repoFullName: string, sha: string | null, file: st
 }
 
 export function shapeBlast(blast: ApiBlastRadius, repoFullName: string) {
-  const withCallers = new Set(blast.downstream.map((d) => d.symbol));
   return {
+    changed_symbols: blast.changed_symbols.map((s) => ({ name: s.name, file: s.file, kind: s.kind })),
+    downstream: blast.downstream.map((d) => ({
+      symbol: d.symbol,
+      file: d.file,
+      callers: d.callers.map((c) => ({
+        name: c.name,
+        file: c.file,
+        line: c.line,
+        url: githubLineUrl(repoFullName, blast.indexed_sha, c.file, c.line),
+      })),
+      endpoints_affected: d.endpoints_affected,
+      crons_affected: d.crons_affected,
+    })),
     summary: blast.summary,
     counts: blast.counts,
     degraded: blast.degraded,
     reason: blast.reason,
     indexed_sha: blast.indexed_sha,
-    symbols: blast.downstream.map((d) => ({
-      symbol: d.symbol,
-      file: d.file,
-      callers: d.callers.map((c) => ({
-        name: c.name,
-        at: `${c.file}:${c.line}`,
-        url: githubLineUrl(repoFullName, blast.indexed_sha, c.file, c.line),
-      })),
-      endpoints: d.endpoints_affected,
-      crons: d.crons_affected,
-    })),
-    no_callers: blast.changed_symbols.filter((s) => !withCallers.has(s.name)).map((s) => s.name),
   };
 }
