@@ -557,6 +557,25 @@ export class RepoIntelRepository {
     }));
   }
 
+  /** Every file's facts (endpoints/crons) for a repo; rows with both arrays empty are dropped. */
+  async getAllFileFacts(repoId: string): Promise<IndexerFileFactsRow[]> {
+    const rows = await this.db
+      .select({
+        filePath: t.fileFacts.filePath,
+        endpoints: t.fileFacts.endpoints,
+        crons: t.fileFacts.crons,
+      })
+      .from(t.fileFacts)
+      .where(eq(t.fileFacts.repoId, repoId));
+    return rows
+      .map((r) => ({
+        filePath: r.filePath,
+        endpoints: (r.endpoints as string[]) ?? [],
+        crons: (r.crons as string[]) ?? [],
+      }))
+      .filter((r) => r.endpoints.length > 0 || r.crons.length > 0);
+  }
+
   /** Repo-map cache read by PK. */
   async getRepoMapCache(
     repoId: string,

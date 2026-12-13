@@ -17,9 +17,9 @@ function looksLikeMermaid(src: string): boolean {
  * Renders a mermaid diagram string to inline SVG. mermaid is imported lazily
  * (client-only). We VALIDATE with mermaid.parse({suppressErrors}) before
  * rendering — mermaid otherwise injects a "Syntax error" bomb graphic into the
- * DOM on bad input instead of throwing. Junk/unparseable input renders nothing.
+ * DOM on bad input instead of throwing. Junk/unparseable input renders `fallback` (default nothing).
  */
-export function MermaidDiagram({ chart }: { chart: string }) {
+export function MermaidDiagram({ chart, fallback = null }: { chart: string; fallback?: React.ReactNode }) {
   const ref = React.useRef<HTMLDivElement>(null);
   const [state, setState] = React.useState<"pending" | "ok" | "invalid">("pending");
 
@@ -55,8 +55,8 @@ export function MermaidDiagram({ chart }: { chart: string }) {
     };
   }, [chart]);
 
-  // Not a (valid) diagram → render nothing rather than a broken box.
-  if (state === "invalid") return null;
+  // Not a (valid) diagram → the caller's fallback (default nothing) rather than a broken box.
+  if (state === "invalid") return <>{fallback}</>;
 
   return (
     <div

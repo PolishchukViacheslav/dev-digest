@@ -114,3 +114,13 @@ export function lineSignFor(kind: Line["kind"]): CSSProperties {
     flexShrink: 0,
   };
 }
+
+/** The card a deep link points at: an accent border, as in the design. */
+export const focusedCard: CSSProperties = { borderColor: "var(--accent)" };
+
+/** The line a deep link points at: tinted background plus an inset outline (no layout shift). */
+export const focusedLine: CSSProperties = {
+  background: "var(--accent-bg)",
+  outline: "1px solid var(--accent)",
+  outlineOffset: -1,
+};

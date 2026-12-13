@@ -170,4 +170,10 @@ export interface RepoIntel {
     opts?: { exclude?: string[] },
   ): Promise<string[]>;
   getCriticalPaths(repoId: string): Promise<string[][]>;
+  /** Every indexed file (`file_rank` row) with its rank; unordered. `[]` when degraded. */
+  getRankedFiles(repoId: string): Promise<Array<{ path: string; rank: number }>>;
+  /** Endpoints / crons per file, repo-wide; files with neither are dropped. `[]` when degraded. */
+  getRepoFileFacts(
+    repoId: string,
+  ): Promise<Array<{ file: string; endpoints: string[]; crons: string[] }>>;
 }

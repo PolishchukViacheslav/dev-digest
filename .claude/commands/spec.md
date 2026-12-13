@@ -1,12 +1,19 @@
 ---
-description: Create a feature spec from the template in the right specs/ folder
-argument-hint: <feature name> [milestone, e.g. M1]
+description: Write, refine or approve a feature spec with the spec-creator agent (EARS acceptance criteria, Draft → Approved)
+argument-hint: <feature request | path to an existing spec> [design sources: screenshot paths, links, text]
 ---
-Create a spec for: $ARGUMENTS
+Delegate this to the `spec-creator` subagent. Do not write or edit the spec yourself.
 
-1. Location: the feature touches ≥2 packages → root `specs/`; otherwise `<package>/specs/`.
-   e2e has no separate specs folder (its `specs/` holds flows). State the choice and why.
-2. File name: `<milestone>-<kebab-slug>.md` (e.g. `M1-cost-badge.md`), or `<kebab-slug>.md` without a milestone.
-3. Copy `specs/_template.md` and fill in what the request and the README roadmap make known.
-   Mark unknowns as `TODO(question)` instead of inventing them.
-4. Read the relevant code before filling "Affected areas" — cite real paths only.
+Request: $ARGUMENTS
+
+1. Launch `spec-creator` with the request verbatim, plus every design source the user gave in this
+   conversation (screenshot paths, Figma or other links, pasted text, code paths). If the argument is
+   a path to an existing spec, ask it to refine that spec.
+2. It writes exactly one file — `specs/YYYY-MM-DD-<slug>.md` (≥ 2 packages) or
+   `<package>/specs/YYYY-MM-DD-<slug>.md` — as `Draft`, and returns blocking questions in one batch.
+   Show the user the spec path and those questions exactly as returned; never answer them yourself.
+3. Send the user's answers back to the same agent with `SendMessage` (so its investigation stays in
+   context); repeat until no `[NEEDS CLARIFICATION` marker is left.
+4. Only when the user explicitly approves, tell `spec-creator` to set `Status: Approved`, quoting the
+   user's approval.
+5. Next step after `Approved`: the `implementation-planner` agent with the spec path.

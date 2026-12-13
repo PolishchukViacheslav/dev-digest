@@ -52,6 +52,23 @@ export const PromptAssembly = z.object({
 });
 export type PromptAssembly = z.infer<typeof PromptAssembly>;
 
+export const SpecReadStatus = z.enum([
+  'used',
+  'truncated',
+  'skipped_missing',
+  'over_budget',
+  'unreadable',
+]);
+export type SpecReadStatus = z.infer<typeof SpecReadStatus>;
+
+/** One project-context document considered for a run. tokens = estimated tokens injected (0 when skipped). */
+export const SpecRead = z.object({
+  path: z.string(),
+  tokens: z.number().int().min(0),
+  status: SpecReadStatus,
+});
+export type SpecRead = z.infer<typeof SpecRead>;
+
 export const MemoryPulled = z.object({
   pr: z.number().int().nullish(),
   text: z.string(),
@@ -85,7 +102,8 @@ export const RunTrace = z.object({
   tool_calls: z.array(ToolCall),
   raw_output: z.string(),
   memory_pulled: z.array(MemoryPulled),
-  specs_read: z.array(z.string()),
+  // Legacy traces stored plain path strings; keep them parsing.
+  specs_read: z.array(z.union([SpecRead, z.string()])),
   log: z.array(RunLogLine),
 });
 export type RunTrace = z.infer<typeof RunTrace>;

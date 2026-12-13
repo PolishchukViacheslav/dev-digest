@@ -78,4 +78,9 @@ describe("Agent Editor — Config form", () => {
     expect(screen.getByText(messages.config.modelSearch)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save agent" })).toBeDisabled();
   });
+
+  it("lists the Context tab next to Config and Skills", () => {
+    renderWithIntl(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
+    expect(screen.getByText("Context")).toBeInTheDocument();
+  });
 });

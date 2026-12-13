@@ -7,6 +7,7 @@ import type { Skill } from "@devdigest/shared";
 import { SKILL_TABS, type SkillTab } from "../../constants";
 import { toSkillTab } from "../../helpers";
 import { ConfigTab } from "./_components/ConfigTab/ConfigTab";
+import { ContextTab } from "./_components/ContextTab/ContextTab";
 import { PreviewTab } from "./_components/PreviewTab/PreviewTab";
 import { StatsTab } from "./_components/StatsTab/StatsTab";
 import { VersionsTab } from "./_components/VersionsTab/VersionsTab";
@@ -38,6 +39,7 @@ export function SkillEditor({
         {tab === "preview" && <PreviewTab body={skill.body} />}
         {tab === "versions" && <VersionsTab skillId={skill.id} currentVersion={skill.version} />}
         {tab === "stats" && <StatsTab skillId={skill.id} />}
+        {tab === "context" && <ContextTab key={skill.id} skillId={skill.id} />}
       </div>
     </div>
   );

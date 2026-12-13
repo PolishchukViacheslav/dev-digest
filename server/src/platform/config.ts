@@ -36,6 +36,7 @@ const EnvSchema = z.object({
   API_ALLOWED_HOSTS: z.string().optional(),
   WEB_PORT: z.coerce.number().int().default(3000),
   DEVDIGEST_CLONE_DIR: z.string().optional(),
+  PROJECT_CONTEXT_PATTERN: z.string().min(1).optional(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   // `.env` (and .env.example) ship `LOG_LEVEL=` empty; an empty string is not a
   // valid enum member, so coerce '' → undefined to fall through to the default.
@@ -84,6 +85,8 @@ export type AppConfig = {
    * NODE_ENV=development AND the API binds to loopback.
    */
   promptLogVerbose: boolean;
+  /** Glob override for project documents; unset = the module's default (applied in its wiring, R9). */
+  projectContextPattern: string | undefined;
 };
 
 const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '::1'];
@@ -119,5 +122,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       parsed.PROMPT_LOG_VERBOSE === 'true' &&
       parsed.NODE_ENV === 'development' &&
       LOOPBACK_HOSTS.includes(parsed.API_HOST),
+    projectContextPattern: parsed.PROJECT_CONTEXT_PATTERN,
   };
 }

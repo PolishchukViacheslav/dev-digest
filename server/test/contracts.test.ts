@@ -169,7 +169,9 @@ describe('AI contracts parse fixtures', () => {
     ).not.toThrow();
     expect(() =>
       Onboarding.parse({
-        sections: [{ kind: 'architecture', title: 'T', body: 'b', links: [] }],
+        sections: [
+          { kind: 'architecture', title: 'Architecture overview', body: 'b', diagram: null, links: [], steps: [], tasks: [] },
+        ],
       }),
     ).not.toThrow();
     expect(() =>

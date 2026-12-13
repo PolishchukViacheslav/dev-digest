@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Provider } from './knowledge.js';
 
 /**
  * PR Brief building blocks: Intent, Blast radius, Risks, PR History,
@@ -181,10 +182,64 @@ export const SmartDiff = z.object({
 export type SmartDiff = z.infer<typeof SmartDiff>;
 
 // ---- Composed PR Brief (pr_brief.json) ----
+/** A place in the diff the reviewer should look at first: a new-side line plus why. */
+export const ReviewFocusItem = z.object({
+  file: z.string().min(1),
+  line: z.number().int().min(1),
+  reason: z.string().min(1).max(200),
+});
+export type ReviewFocusItem = z.infer<typeof ReviewFocusItem>;
+
 export const PrBrief = z.object({
-  intent: Intent,
-  blast: BlastRadius,
+  summary: z.string().min(1).max(600),
+  intent: Intent.nullable(),
+  blast: BlastRadius.nullable(),
   risks: Risks,
   history: PrHistory,
+  review_focus: z.array(ReviewFocusItem),
 });
 export type PrBrief = z.infer<typeof PrBrief>;
+
+// ---- Stored PR Brief (GET /pulls/:id/brief) ----
+/** What fed the generation. */
+export const BriefInputKind = z.enum([
+  'intent',
+  'blast',
+  'diff_stats',
+  'pr_description',
+  'linked_issue',
+  'specs',
+]);
+export type BriefInputKind = z.infer<typeof BriefInputKind>;
+
+export const BriefInputStatus = z.enum(['used', 'truncated', 'stale', 'degraded', 'missing']);
+export type BriefInputStatus = z.infer<typeof BriefInputStatus>;
+
+export const BriefInput = z.object({
+  kind: BriefInputKind,
+  status: BriefInputStatus,
+  /** Short human-readable note (what was trimmed, why it is missing); null when nothing to add. */
+  detail: z.string().nullable(),
+});
+export type BriefInput = z.infer<typeof BriefInput>;
+
+/** A generated brief plus the facts needed to judge it: commit, time, model, inputs. */
+export const PrBriefRecord = PrBrief.extend({
+  head_sha: z.string(),
+  /** ISO timestamp. */
+  generated_at: z.string(),
+  provider: Provider,
+  model: z.string(),
+  inputs: z.array(BriefInput),
+});
+export type PrBriefRecord = z.infer<typeof PrBriefRecord>;
+
+export const PrBriefState = z.object({
+  pr_id: z.string(),
+  current_head_sha: z.string(),
+  /** record != null && record.head_sha !== current_head_sha */
+  stale: z.boolean(),
+  /** null → never generated (empty state). */
+  record: PrBriefRecord.nullable(),
+});
+export type PrBriefState = z.infer<typeof PrBriefState>;

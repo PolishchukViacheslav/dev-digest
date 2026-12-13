@@ -2,8 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { SectionLabel } from "@devdigest/ui";
-import { BlastRadiusCard } from "../BlastRadiusCard/BlastRadiusCard";
-import { IntentCard } from "../IntentCard/IntentCard";
+import { PrBriefSection } from "../PrBriefSection/PrBriefSection";
 import { s } from "./styles";
 
 interface OverviewTabProps {
@@ -18,8 +17,12 @@ export function OverviewTab({ prId, repoId, repoFullName, prBody, onPrRefresh }:
   const t = useTranslations("prReview");
   return (
     <div style={s.column}>
-      <IntentCard prId={prId} onDerived={onPrRefresh} />
-      <BlastRadiusCard prId={prId} repoId={repoId} repoFullName={repoFullName} />
+      <PrBriefSection
+        prId={prId}
+        repoId={repoId}
+        repoFullName={repoFullName}
+        onPrRefresh={onPrRefresh}
+      />
       {prBody && (
         <section>
           <SectionLabel icon="MessageSquare">{t("overview.description")}</SectionLabel>

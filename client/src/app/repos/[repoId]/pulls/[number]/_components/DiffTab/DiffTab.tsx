@@ -4,6 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { SectionLabel, Button, Icon } from "@devdigest/ui";
 import { DiffViewer, type DiffCommentApi } from "@/components/diff-viewer";
+import type { DiffFocus } from "@/components/diff-viewer/types";
 import type { DiffFindingsApi } from "@/components/diff-viewer/findings";
 import {
   usePrComments,
@@ -23,11 +24,13 @@ interface DiffTabProps {
   files: PrFile[];
   /** Inline commenting is offered only on open PRs (GitHub rejects otherwise). */
   canComment?: boolean;
+  /** Deep link target (`?file=&line=`): its group opens and the file is revealed. */
+  focus?: DiffFocus | null;
 }
 
 type Order = "smart" | "original";
 
-export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
+export function DiffTab({ prId, filesCount, files, canComment, focus = null }: DiffTabProps) {
   const t = useTranslations("prReview");
   const { data: comments } = usePrComments(prId);
   const create = useCreatePrComment(prId);
@@ -48,6 +51,19 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
   const hasFindings = byFile.size > 0;
   const showAnnotations = annotationsOverride ?? hasFindings;
   const groups = React.useMemo(() => groupFilesBySmartDiff(files, smartDiff), [files, smartDiff]);
+  const focusRole = focus ? groups.find((g) => g.files.some((f) => f.path === focus.file))?.role : undefined;
+  // A new focus target overrides a manual collapse of its group; collapsing it afterwards still works.
+  const focusFile = focus?.file;
+  const focusLine = focus?.line;
+  React.useEffect(() => {
+    if (!focusRole) return;
+    setGroupOpen((g) => {
+      if (!(focusRole in g)) return g;
+      const { [focusRole]: _manual, ...rest } = g;
+      return rest;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new target resets the manual state
+  }, [focusFile, focusLine]);
   const reviewed = (reviews?.length ?? 0) > 0;
   const additions = files.reduce((n, f) => n + (f.additions ?? 0), 0);
   const deletions = files.reduce((n, f) => n + (f.deletions ?? 0), 0);
@@ -187,7 +203,7 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
       </div>
 
       {order === "original" ? (
-        <DiffViewer files={files} commenting={commenting} findings={findings} />
+        <DiffViewer files={files} commenting={commenting} findings={findings} focus={focus} />
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {!reviewed && (
@@ -197,7 +213,8 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
             const withFindings = groupFilesList.filter((f) => (byFile.get(f.path)?.length ?? 0) > 0).length;
             const open =
               groupOpen[role] ??
-              (groupFilesList.length > 0 && (!COLLAPSED_BY_DEFAULT.has(role) || withFindings > 0));
+              (groupFilesList.length > 0 &&
+                (!COLLAPSED_BY_DEFAULT.has(role) || withFindings > 0 || role === focusRole));
             return (
               <div key={role}>
                 <button
@@ -247,7 +264,7 @@ export function DiffTab({ prId, filesCount, files, canComment }: DiffTabProps) {
                 </button>
                 {open && (
                   <div style={{ paddingTop: 8 }}>
-                    <DiffViewer files={groupFilesList} commenting={commenting} findings={findings} />
+                    <DiffViewer files={groupFilesList} commenting={commenting} findings={findings} focus={focus} />
                   </div>
                 )}
               </div>

@@ -93,7 +93,17 @@ export default function PRDetailPage() {
     else sp.set(key, val);
     router.replace(`/repos/${repoId}/pulls/${number}${sp.toString() ? `?${sp.toString()}` : ""}`);
   };
-  const setTab = (t: string) => setParam("tab", t);
+  // Deep link into Files changed: ?file=<path>&line=<n>. A line is an integer >= 1, else ignored.
+  const focusFile = search.get("file");
+  const focusLineRaw = search.get("line");
+  const focusLine = focusLineRaw && /^\d+$/.test(focusLineRaw) && Number(focusLineRaw) >= 1 ? Number(focusLineRaw) : null;
+  const setTab = (t: string) => {
+    const sp = new URLSearchParams(search.toString());
+    sp.set("tab", t);
+    sp.delete("file");
+    sp.delete("line");
+    router.replace(`/repos/${repoId}/pulls/${number}?${sp.toString()}`);
+  };
 
   // Reviews come newest-first; each is its own run (grouped into accordions).
   const runs = reviews ?? [];
@@ -222,6 +232,7 @@ export default function PRDetailPage() {
             filesCount={pr.files_count}
             files={pr.files}
             canComment={pr.status === "open"}
+            focus={focusFile ? { file: focusFile, line: focusLine } : null}
           />
         )}
       </div>

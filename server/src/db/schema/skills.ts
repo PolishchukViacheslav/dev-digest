@@ -15,6 +15,8 @@ export const skills = pgTable('skills', {
   }).notNull(),
   body: text('body').notNull(),
   enabled: boolean('enabled').notNull().default(true),
+  // Repo-relative project documents attached to this skill (ordered). Not part of the versioned config.
+  attachedDocPaths: jsonb('attached_doc_paths').$type<string[]>().notNull().default([]),
   version: integer('version').notNull().default(1),
   evidenceFiles: jsonb('evidence_files').$type<string[]>(),
   createdAt: now(),
