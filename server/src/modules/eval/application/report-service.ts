@@ -8,6 +8,7 @@ import type {
 } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../../platform/errors.js';
 import { DASHBOARD_RECENT_RUNS, DASHBOARD_TREND_POINTS, RUN_HISTORY_LIMIT } from '../constants.js';
+import { computeCallout } from '../domain/callout.js';
 import { compareRuns } from '../domain/comparison.js';
 import type { EvalReportServiceDeps, StoredEvalRun } from '../ports.js';
 
@@ -18,7 +19,19 @@ export class EvalReportService {
     await this.requireAgent(workspaceId, agentId);
     await this.deps.reconcileStale?.(workspaceId, agentId);
     const runs = await this.deps.runs.list(workspaceId, agentId, RUN_HISTORY_LIMIT);
-    return { runs, callout: null }; // callout: Phase 2
+    // The rule needs per-case results, which summaries do not carry: load the two latest finished runs in full.
+    const latestTwo = await Promise.all(
+      runs
+        .filter((r) => r.status !== 'running')
+        .slice(0, 2)
+        .map((r) => this.deps.runs.get(workspaceId, agentId, r.id)),
+    );
+    const callout = computeCallout(
+      latestTwo.flatMap((s) =>
+        s ? [{ status: s.summary.status, agent_version: s.summary.agent_version, metrics: s.summary.metrics, results: s.results }] : [],
+      ),
+    );
+    return { runs, callout };
   }
 
   async getRun(workspaceId: string, agentId: string, runId: string): Promise<EvalRunDetail> {
