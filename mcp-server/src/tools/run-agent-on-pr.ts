@@ -2,10 +2,10 @@ import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { DevDigestApi } from '../api/client.js';
 import type { Config } from '../config.js';
-import { countFindings, pickReview } from '../core/findings.js';
+import { pickReview, shapeReview } from '../core/findings.js';
 import { matchAgent, resolvePull } from '../core/resolve.js';
 import { runReviewAndWait } from '../core/run-review.js';
-import { AgentArg, PrArg, RepoArg } from './args.js';
+import { AgentArg, FindingOut, PrArg, RepoArg, SeverityCountsOut } from './args.js';
 import { fail, guarded, ok } from './result.js';
 
 export const RunAgentOnPrInput = z.object({ repo: RepoArg, pr: PrArg, agent: AgentArg });
@@ -18,9 +18,16 @@ export const RunAgentOnPrOutput = z.object({
   duration_ms: z.number().nullable(),
   verdict: z.string().nullable(),
   score: z.number().nullable(),
-  counts: z.object({ critical: z.number(), warning: z.number(), suggestion: z.number() }).nullable(),
+  summary: z.string().nullable(),
+  total_findings: z.number().nullable().describe('live findings of the review'),
+  counts: SeverityCountsOut.nullable(),
+  findings: z.array(FindingOut).describe('most severe first; empty while the run is still going'),
+  omitted: z.number().describe('findings beyond the first 50; read them with get_findings'),
   next: z.string(),
 });
+
+/** Findings returned inline; a review rarely has more, get_findings pages the rest. */
+const FINDINGS_LIMIT = 50;
 
 export function registerRunAgentOnPr(
   server: McpServer,
@@ -34,7 +41,8 @@ export function registerRunAgentOnPr(
       description:
         'Run a DevDigest reviewer agent on a pull request and wait until the review finishes (usually under a minute). ' +
         'Pass `repo` (owner/name), `pr` (number) and `agent` (name or id from list_agents). ' +
-        'Returns run_id, verdict, score and finding counts; then call get_findings with the run_id for the findings.',
+        'Returns run_id, verdict, score, total_findings, counts and the findings themselves ' +
+        '(severity, title, file, start_line, end_line, rationale, suggestion), most severe first.',
       inputSchema: RunAgentOnPrInput,
       outputSchema: RunAgentOnPrOutput,
       // Starts a new run (writes a run + review in DevDigest) and sends the diff to the
@@ -79,7 +87,11 @@ export function registerRunAgentOnPr(
           status: 'running' as const,
           verdict: null,
           score: null,
+          summary: null,
+          total_findings: null,
           counts: null,
+          findings: [],
+          omitted: 0,
           next: `The review is still running. Call get_findings with run_id "${outcome.runId}" in a minute.`,
         });
       }
@@ -91,13 +103,21 @@ export function registerRunAgentOnPr(
       }
 
       const review = pickReview(await api.listReviews(pull.id), { runId: outcome.runId });
+      const shaped = review ? shapeReview(review, { minSeverity: 'SUGGESTION', limit: FINDINGS_LIMIT }) : null;
       return ok({
         ...base,
         status: 'done' as const,
-        verdict: review?.verdict ?? null,
-        score: review?.score ?? null,
-        counts: review ? countFindings(review) : null,
-        next: `Call get_findings with repo "${r.full_name}", pr ${pull.number} and run_id "${outcome.runId}" for the findings.`,
+        verdict: shaped?.verdict ?? null,
+        score: shaped?.score ?? null,
+        summary: shaped?.summary ?? null,
+        total_findings: shaped?.total_findings ?? null,
+        counts: shaped?.counts ?? null,
+        findings: shaped?.findings ?? [],
+        omitted: shaped?.omitted ?? 0,
+        next:
+          shaped && shaped.omitted > 0
+            ? `${shaped.omitted} more findings: call get_findings with run_id "${outcome.runId}" and a higher limit or min_severity.`
+            : 'All findings of this review are above. get_findings with all_runs: true compares it with earlier reviews.',
       });
     }),
   );

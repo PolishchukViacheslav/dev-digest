@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countFindings, pickReview, shapeFindings } from '../src/core/findings.js';
+import { countFindings, matchReviews, pickReview, shapeFindings, shapeReview } from '../src/core/findings.js';
 import { finding, review } from './fixtures.js';
 
 describe('pickReview', () => {
@@ -11,6 +11,8 @@ describe('pickReview', () => {
   it('prefers the exact run', () => expect(pickReview(reviews, { runId: 'r1', agentId: 'a-gen' })?.id).toBe('old'));
   it("takes the agent's latest review", () => expect(pickReview(reviews, { agentId: 'a-sec' })?.id).toBe('new'));
   it('takes the latest review of anyone without filters', () => expect(pickReview(reviews, {})?.id).toBe('gen'));
+  it("lists all of an agent's reviews newest first", () =>
+    expect(matchReviews(reviews, { agentId: 'a-sec' }).map((r) => r.id)).toEqual(['new', 'old']));
 });
 
 describe('shapeFindings', () => {
@@ -26,8 +28,8 @@ describe('shapeFindings', () => {
   it('orders by severity, skips dismissed findings and clips explanations', () => {
     const { findings } = shapeFindings(r, { minSeverity: 'SUGGESTION', limit: 10 });
     expect(findings.map((f) => f.severity)).toEqual(['CRITICAL', 'WARNING', 'SUGGESTION']);
-    expect(findings[0]?.explanation.length).toBeLessThanOrEqual(280);
-    expect(findings[1]?.lines).toBe('5-9');
+    expect(findings[0]?.rationale.length).toBeLessThanOrEqual(600);
+    expect(findings[1]).toMatchObject({ file: 'b.ts', start_line: 5, end_line: 9, suggestion: null });
   });
 
   it('filters by min severity and reports what the limit cut', () => {
@@ -37,5 +39,12 @@ describe('shapeFindings', () => {
 
   it('counts only live findings', () => {
     expect(countFindings(r)).toEqual({ critical: 1, warning: 1, suggestion: 1 });
+  });
+
+  it('passes the suggestion through and counts total_findings before the limit', () => {
+    const withFix = review({ findings: [finding({ severity: 'CRITICAL', suggestion: '  Use a parameterized query.  ' }), finding({})] });
+    const out = shapeReview(withFix, { minSeverity: 'CRITICAL', limit: 10 });
+    expect(out.total_findings).toBe(2);
+    expect(out.findings).toEqual([expect.objectContaining({ severity: 'CRITICAL', suggestion: 'Use a parameterized query.' })]);
   });
 });

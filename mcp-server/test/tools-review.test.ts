@@ -14,7 +14,22 @@ function reviewApi(over: Partial<DevDigestApi> = {}): DevDigestApi {
     startReview: async () => ({ runs: [{ run_id: 'run-9', agent_id: 'a-sec', agent_name: 'Security Reviewer' }] }),
     listRuns: async () => [run({ run_id: 'run-9', status: 'done' })],
     listReviews: async () => [
-      review({ run_id: 'run-9', findings: [finding({ severity: 'CRITICAL', title: 'SQL injection', file: 'demo/vuln.ts', start_line: 12, end_line: 14 })] }),
+      review({
+        run_id: 'run-9',
+        created_at: '2026-12-06T12:00:00Z',
+        findings: [
+          finding({
+            severity: 'CRITICAL',
+            title: 'SQL injection',
+            file: 'demo/vuln.ts',
+            start_line: 12,
+            end_line: 14,
+            rationale: 'User input is concatenated into SQL.',
+            suggestion: 'Use a parameterized query.',
+          }),
+        ],
+      }),
+      review({ id: 'rev-old', run_id: 'run-1', created_at: '2026-12-05T12:00:00Z', verdict: 'approve', findings: [finding({ severity: 'SUGGESTION' })] }),
     ],
     ...over,
   });
@@ -32,7 +47,7 @@ describe('review tools', () => {
     expect(byName.get_findings?.inputSchema.required).toEqual(['repo', 'pr']);
   });
 
-  it('run_agent_on_pr waits for the run and returns verdict + counts', async () => {
+  it('run_agent_on_pr waits for the run and returns the findings themselves', async () => {
     const { client } = await connect(reviewApi());
     const res = await client.callTool({
       name: 'run_agent_on_pr',
@@ -43,7 +58,20 @@ describe('review tools', () => {
       run_id: 'run-9',
       status: 'done',
       agent: 'Security Reviewer',
+      total_findings: 1,
       counts: { critical: 1, warning: 0, suggestion: 0 },
+      findings: [
+        {
+          severity: 'CRITICAL',
+          title: 'SQL injection',
+          file: 'demo/vuln.ts',
+          start_line: 12,
+          end_line: 14,
+          rationale: 'User input is concatenated into SQL.',
+          suggestion: 'Use a parameterized query.',
+        },
+      ],
+      omitted: 0,
     });
   });
 
@@ -54,14 +82,40 @@ describe('review tools', () => {
     expect(JSON.stringify(res.content)).toMatch(/OPENROUTER_API_KEY/);
   });
 
-  it('get_findings returns the findings of a run', async () => {
+  it('get_findings returns a reviews list with the findings of a run', async () => {
     const { client } = await connect(reviewApi());
     const res = await client.callTool({ name: 'get_findings', arguments: { repo: 'acme/payments-api', pr: 3, run_id: 'run-9' } });
     expect(res.structuredContent).toMatchObject({
-      run_id: 'run-9',
-      verdict: 'request_changes',
-      findings: [{ severity: 'CRITICAL', title: 'SQL injection', file: 'demo/vuln.ts', lines: '12-14' }],
-      omitted: 0,
+      total_findings: 1,
+      reviews: [
+        {
+          run_id: 'run-9',
+          verdict: 'request_changes',
+          total_findings: 1,
+          findings: [{ severity: 'CRITICAL', title: 'SQL injection', file: 'demo/vuln.ts', start_line: 12, end_line: 14, suggestion: 'Use a parameterized query.' }],
+          omitted: 0,
+        },
+      ],
+    });
+  });
+
+  it('get_findings returns only the latest review by default', async () => {
+    const { client } = await connect(reviewApi());
+    const res = await client.callTool({ name: 'get_findings', arguments: { repo: 'acme/payments-api', pr: 3 } });
+    const reviews = (res.structuredContent as { reviews: { run_id: string }[] }).reviews;
+    expect(reviews.map((r) => r.run_id)).toEqual(['run-9']);
+  });
+
+  it('get_findings with all_runs returns every review newest first', async () => {
+    const { client } = await connect(reviewApi());
+    const res = await client.callTool({ name: 'get_findings', arguments: { repo: 'acme/payments-api', pr: 3, all_runs: true } });
+    expect(res.isError).toBeFalsy();
+    expect(res.structuredContent).toMatchObject({
+      total_findings: 2,
+      reviews: [
+        { run_id: 'run-9', total_findings: 1 },
+        { run_id: 'run-1', verdict: 'approve', total_findings: 1 },
+      ],
     });
   });
 

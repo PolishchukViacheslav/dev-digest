@@ -15,12 +15,12 @@ handshake is still accepted, so older clients work too.
 | Tool | Use it to | Input | Returns | Annotations |
 |---|---|---|---|---|
 | `list_agents` | pick a reviewer | — | name, id, short description, model, enabled | read-only |
-| `run_agent_on_pr` | review a PR and wait for it (10 s – 2 min) | `repo` owner/name, `pr` number, `agent` name or id | run_id, verdict, score, counts per severity | not read-only, not destructive |
-| `get_findings` | read a finished review | `repo`, `pr`, plus `run_id` or `agent`; `min_severity`, `limit` | verdict, score, summary, counts, findings (severity, file, lines, title, short explanation) | read-only |
+| `run_agent_on_pr` | review a PR and wait for it (10 s – 2 min) | `repo` owner/name, `pr` number, `agent` name or id | run_id, verdict, score, total_findings, counts, findings (severity, title, file, start_line, end_line, rationale, suggestion) | not read-only, not destructive |
+| `get_findings` | read a finished review | `repo`, `pr`, plus `run_id` or `agent`; `min_severity`, `limit`, `all_runs` | `reviews[]` (latest only, or every run with `all_runs`), each with verdict, score, summary, total_findings, counts and findings in the same shape as `run_agent_on_pr` | read-only |
 | `get_conventions` | read the rules reviewers enforce in a repo | `repo`, `include_pending` | rules with category and evidence `file:lines` | read-only |
-| `get_blast_radius` | see what else a PR can affect | `repo`, `pr` | summary, counts, changed symbols → callers `file:line` + GitHub link, endpoints, crons; degraded + reason | read-only |
+| `get_blast_radius` | see what else a PR can affect | `repo`, `pr` | the shared `BlastRadius` contract (`changed_symbols`, `downstream[]` with callers `{name, file, line}` + GitHub link, `endpoints_affected`, `crons_affected`, `summary`) plus counts, degraded + reason | read-only |
 
-Typical flow: `list_agents → run_agent_on_pr → get_findings`. `list_prs` / `list_repos` are deliberately absent:
+Typical flow: `list_agents → run_agent_on_pr` (the findings come back in the same call); `get_findings` reads earlier reviews. `list_prs` / `list_repos` are deliberately absent:
 `gh` and the GitHub MCP already cover them.
 
 Every miss is a tool error that says what to do next: an unknown repo lists the imported repos, an unknown agent
@@ -66,7 +66,7 @@ The repo root has a project `.mcp.json` that starts this server (`pnpm --silent 
 1. Run `claude` in the repo root and approve the `devdigest` server when asked (or later in `/mcp`).
 2. `/mcp` shows `devdigest` with 5 tools; `/context` shows their cost (see the token audit).
 3. Try: *"Review PR #3 in ai-agentic-engineering-neo/dev-digest with the Security Reviewer agent and tell me whether
-   there are critical findings."* Claude Code runs `list_agents → run_agent_on_pr → get_findings` and answers from
+   there are critical findings."* Claude Code runs `list_agents → run_agent_on_pr` and answers from
    DevDigest's findings.
 4. *"Show the blast radius of PR #9 in PolishchukViacheslav/dev-digest"* → `get_blast_radius`, the same map as the
    Blast radius block on the PR's Overview tab.
