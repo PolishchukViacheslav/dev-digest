@@ -503,7 +503,7 @@ added 2026-12-14 and filled with the Phase 3 commits: 9a65803 contracts and sche
 | EP-AC31 | T8, T10, T11 | `evalQueries.test.ts` polls every 2 s; `EvalsTab.test.tsx` progress, Run disabled | eedeedd, b1b260a |
 | EP-AC32 | T8, T10, T11, T12 | empty-state tests in tiles, Evals tab, agent page, dashboard | eedeedd, b1b260a, 2df8930 |
 | EP-AC33 | T4, T5, T7 | another-workspace tests in `eval.it`, `eval-store.it`, case and report services | 6a7edba, ce27a14, e721421 |
-| EP-AC34 | Q2, Q3, Q6 | `eval-case-runs.test.ts` "runs the preview draft once … stores neither a case nor a run"; `eval-case-runs.it.test.ts` "Run case on a … draft answers the result and stores nothing"; `EvalCasePreviewModal.test.tsx` "Run case runs the draft without saving and shows the outcome line…", "Run case is disabled for invalid JSON … a 500 config_error shows as an alert", "editing the expectation clears the last Run case result"; live run + screenshot | 9a65803, 9f5ced6, 85c3ce8, 8b4fc45 |
+| EP-AC34 | Q2, Q3, Q6 | `eval-case-runs.test.ts` "runs the preview draft once … stores neither a case nor a run"; `eval-case-runs.it.test.ts` "Run case on a … draft answers the result and stores nothing"; `EvalCasePreviewModal.test.tsx` "Run case runs the draft without saving and shows the outcome line…", "Run case is disabled for invalid JSON … a 500 config_error shows as an alert", "editing the expectation clears the last Run case result"; live run + screenshot | 9a65803, 9f5ced6, 85c3ce8, 8b4fc45, 7442d1c |
 | EP-AC35 | Q2, Q4, Q5 | `eval-case-runs.test.ts` "stores a case run that becomes the case latest outcome…", "runs from a frozen snapshot…"; `eval-owners.it.test.ts` "a case run feeds latestCaseRuns…"; agent `EvalsTab.test.tsx` "a row's Run case posts to …/eval-cases/c1/runs…" | 9a65803, 9f5ced6, 85c3ce8, 8b4fc45 |
 | EP-AC36 | Q4, Q6 | agent `EvalsTab.test.tsx` "lists cases … N / M passing over all cases…", "Run all evals starts a run, shows progress…", "shows the empty state…"; screenshot vs mockup 5 | 8b4fc45 |
 | EP-AC37 | Q3, Q6 | `EvalCaseEditorModal.test.tsx` (3 tests); agent `EvalsTab.test.tsx` "New eval case: a pasted diff lists its file, the skeleton fills the expectation…"; `evalDiff.test.ts`; screenshots vs mockup 6 | 9a65803, 8b4fc45 |
@@ -515,7 +515,7 @@ added 2026-12-14 and filled with the Phase 3 commits: 9a65803 contracts and sche
 | EP-AC43 | Q2, Q5 | `eval-case-runs.test.ts` "agent history, skill history and the dashboard each see only their own suite runs", "a skill suite running on an agent blocks…409 (A20)"; `eval-owners.it.test.ts` | 9a65803, 9f5ced6, 85c3ce8 |
 | EP-AC44 | Q2 | `eval-case-runs.test.ts` "at most 3 single-case runs of one agent are in flight; the 4th is a 429…", "a provider without an API key answers 500 config_error…" | 9f5ced6, 85c3ce8 |
 | EP-AC45 | Q3, Q4 | agent `EvalsTab.test.tsx` "Edit loads the case … Save PATCHes and Run on save runs the saved case" | 8b4fc45 |
-| EP-AC46 | Q4, Q6 | skill `EvalsTab.test.tsx`; `RunSkillEvalsButton.test.tsx` (2 tests); `SkillDetailView.test.tsx` "runs with the default agent shown in the picker, then with the agent picked in the tab"; screenshot vs mockup 7 | 8b4fc45 |
+| EP-AC46 | Q4, Q6 | skill `EvalsTab.test.tsx`; `RunSkillEvalsButton.test.tsx` (2 tests); `SkillDetailView.test.tsx` "runs with the default agent shown in the picker, then with the agent picked in the tab"; screenshot vs mockup 7 | 8b4fc45, 7442d1c |
 | EP-AC47 | Q5 | `pnpm verify:l06`: 20 files, 137 tests, no model call | 85c3ce8 |
 
 ## Self-check
