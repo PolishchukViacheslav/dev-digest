@@ -9,6 +9,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 
 ## What Doesn't Work
 <!-- Dead ends and antipatterns: what was tried, why it failed, what to do instead (highest value) -->
+- 2026-12-14 — clearing a stale TanStack mutation result with `mutation.reset()` on every edit: when the run is still pending, `reset()` detaches it, `isPending` turns false and a "Run case" button disabled by `isPending` re-enables, so typing during a run allows a second paid model call → keep the mutation and hide its result with a draft-version counter (show it only when the version that ran equals the current one) (client/src/app/repos/[repoId]/pulls/[number]/_components/EvalCasePreviewModal/EvalCasePreviewModal.tsx:124)
 
 ## Codebase Patterns
 <!-- Non-obvious conventions, hidden dependencies between files, architecture decisions and their reason -->
@@ -78,6 +79,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-13 — eval pipeline UI (finding → case, Evals tab, dashboard, compare) — 1 entry
 - 2026-12-14 — eval case editor, Run case, skill-owned evals (client slice) — 5 entries
 - 2026-12-14 — eval Phase 3 live check (CDP screenshots of mockups 5–7) — 1 entry
+- 2026-12-14 — eval case runs: in-flight Run case guard — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
