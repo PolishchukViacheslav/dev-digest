@@ -31,41 +31,46 @@ export async function runOpenRouter(prompt: string, opts: RunOptions = {}): Prom
   const client = new OpenAI({ apiKey: key, baseURL: BASE_URL, timeout: 90_000, maxRetries: 2 });
 
   const started = Date.now();
-  let text = "";
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let isError = false;
+  // An API failure (HTTP error, no choices, credit limit) is infrastructure, not an answer: throw, so the
+  // caller never judges an error message as model output (see isInfraFailure in records/stats.ts).
+  let res: OpenAI.Chat.Completions.ChatCompletion;
   try {
-    const res = await client.chat.completions.create({
+    res = await client.chat.completions.create({
       model: opts.model ?? EVAL_MODEL,
       temperature: 0,
       messages: [
         { role: "system", content: system },
         { role: "user", content: prompt },
       ],
+      // OpenRouter extension: return the call's real cost in `usage.cost` (USD).
+      ...({ usage: { include: true } } as Record<string, unknown>),
     });
-    const choice = res.choices?.[0];
-    if (!choice) {
-      // OpenRouter can return HTTP 200 with no choices (upstream error / moderation) — surface it.
-      const errMsg = (res as unknown as { error?: { message?: string } }).error?.message;
-      throw new Error(`OpenRouter returned no choices${errMsg ? `: ${errMsg}` : ""}`);
-    }
-    text = choice.message?.content ?? "";
-    inputTokens = res.usage?.prompt_tokens ?? 0;
-    outputTokens = res.usage?.completion_tokens ?? 0;
   } catch (err) {
-    isError = true;
-    text = err instanceof Error ? err.message : String(err);
+    throw new Error(`OpenRouter call failed (infrastructure, not a measurement): ${err instanceof Error ? err.message : String(err)}`);
   }
+  const choice = res.choices?.[0];
+  if (!choice) {
+    // OpenRouter can return HTTP 200 with no choices (upstream error / moderation) — surface it.
+    const errMsg = (res as unknown as { error?: { message?: string } }).error?.message;
+    throw new Error(`OpenRouter returned no choices${errMsg ? `: ${errMsg}` : ""}`);
+  }
+  const usage = res.usage as (OpenAI.CompletionUsage & { cost?: number }) | undefined;
+  const cost = typeof usage?.cost === "number" ? usage.cost : undefined;
 
   return {
-    text,
+    text: choice.message?.content ?? "",
     toolsUsed: [],
     subagents: [],
     skillsInvoked: [],
     filesRead: [],
     numTurns: 1,
-    isError,
-    metrics: { durationMs: Date.now() - started, inputTokens, outputTokens, toolCallCount: 0 },
+    isError: false,
+    metrics: {
+      durationMs: Date.now() - started,
+      inputTokens: usage?.prompt_tokens ?? 0,
+      outputTokens: usage?.completion_tokens ?? 0,
+      toolCallCount: 0,
+      ...(cost !== undefined ? { costUsd: cost } : {}),
+    },
   };
 }

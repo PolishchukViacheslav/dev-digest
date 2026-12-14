@@ -542,6 +542,8 @@ reply with 0 tokens. `runClaude` throws on such a reply, a failed judge call mar
 `loadRecords()` drops both (`isInfraFailure` in `src/records/stats.ts`), so `eval:repeat` / `eval:benchmark` print
 "no records — run crashed" for that run instead of counting a fake 0%. A series with fewer rows than runs is
 incomplete: rerun it, do not report it.
+On `EVAL_BACKEND=openrouter` the content runner throws on any API error as well (it used to return the error
+text as the answer), and records OpenRouter's real per-call cost (`usage.cost`) in `metrics.costUsd`.
 
 Record schema (`schema: 1`):
 
