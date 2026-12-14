@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "verify:l06": "vitest run test/eval-contract.test.ts test/eval-domain.test.ts test/eval-fixtures.test.ts test/eval-case-service.test.ts test/eval-report-service.test.ts test/eval-run-service.test.ts test/eval-executor.test.ts test/eval-sensitivity.test.ts test/eval-infra.test.ts test/eval-route.test.ts test/eval-seed.it.test.ts test/eval-store.it.test.ts test/eval.it.test.ts test/eval-limits.test.ts test/eval-limits.it.test.ts test/eval-callout.test.ts",
+    "verify:l06": "vitest run test/eval-contract.test.ts test/eval-domain.test.ts test/eval-fixtures.test.ts test/eval-case-service.test.ts test/eval-report-service.test.ts test/eval-run-service.test.ts test/eval-executor.test.ts test/eval-sensitivity.test.ts test/eval-infra.test.ts test/eval-route.test.ts test/eval-seed.it.test.ts test/eval-store.it.test.ts test/eval.it.test.ts test/eval-limits.test.ts test/eval-limits.it.test.ts test/eval-callout.test.ts test/eval-manual-input.test.ts test/eval-case-runs.test.ts test/eval-owners.it.test.ts test/eval-case-runs.it.test.ts",
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",

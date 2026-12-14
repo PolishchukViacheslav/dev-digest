@@ -4,7 +4,7 @@ import { parseUnifiedDiff } from '../src/adapters/git/diff-parser.js';
 import { EvalReportService } from '../src/modules/eval/application/report-service.js';
 import { EvalRunService } from '../src/modules/eval/application/run-service.js';
 import { RUN_CONCURRENCY, RUN_TIMEOUT_MS } from '../src/modules/eval/constants.js';
-import type { EvalAgentConfig } from '../src/modules/eval/ports.js';
+import type { EvalAgentConfig, EvalOwnerRef } from '../src/modules/eval/ports.js';
 import { SECURITY_EVAL_FIXTURES } from '../src/db/seed-eval-fixtures.js';
 import { FakeAgentSource, FakeCaseStore, FakeRunStore, SpyLlm, collectBackground } from './helpers/eval-fakes.js';
 
@@ -32,7 +32,7 @@ function setup(opts: {
   agents.add(WS, config());
   SECURITY_EVAL_FIXTURES.slice(0, opts.caseCount ?? 8).forEach((f, i) =>
     cases.seed(WS, {
-      id: f.id, agent_id: AGENT, name: f.name, expectation: f.expectation, source: null, notes: null,
+      id: f.id, agent_id: AGENT, skill_id: null, name: f.name, expectation: f.expectation, source: null, notes: null,
       created_at: new Date(2026, 0, 1, 0, 0, i).toISOString(), updated_at: '', last_result: null, input: f.input,
     }),
   );
@@ -42,7 +42,7 @@ function setup(opts: {
   const bg = collectBackground();
   const clock = { ms: T0 };
   const now = () => new Date(clock.ms);
-  const reconcileStale = (ws: string, agentId: string) =>
+  const reconcileStale = (ws: string, agentId: EvalOwnerRef) =>
     runs.finishStale(ws, agentId, new Date(clock.ms - RUN_TIMEOUT_MS));
   const build = () => ({
     run: new EvalRunService({

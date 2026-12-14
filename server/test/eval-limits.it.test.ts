@@ -44,7 +44,7 @@ d('eval limits on Postgres (Testcontainers pg)', () => {
     const out = await Promise.all(Array.from({ length: 20 }, () => cases.insert(newCase(ws, agent), max)));
     expect(out.filter((r) => 'id' in r)).toHaveLength(max);
     expect(out.filter((r) => 'limitReached' in r)).toHaveLength(20 - max);
-    expect(await cases.countByAgent(ws, agent)).toBe(max);
+    expect(await cases.countByOwner(ws, agent)).toBe(max);
     // The lock is per agent: another agent is unaffected.
     expect('id' in (await cases.insert(newCase(ws, other), max))).toBe(true);
   });

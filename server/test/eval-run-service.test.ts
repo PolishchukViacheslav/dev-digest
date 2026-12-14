@@ -36,7 +36,7 @@ function setup(
   agents.add(WS, config());
   SECURITY_EVAL_FIXTURES.slice(0, caseCount).forEach((f, i) =>
     cases.seed(WS, {
-      id: f.id, agent_id: AGENT, name: f.name, expectation: f.expectation, source: null, notes: 'NOTE',
+      id: f.id, agent_id: AGENT, skill_id: null, name: f.name, expectation: f.expectation, source: null, notes: 'NOTE',
       created_at: new Date(2026, 0, 1, 0, 0, i).toISOString(), updated_at: '', last_result: null, input: f.input,
     }),
   );
@@ -84,7 +84,7 @@ describe('EvalRunService', () => {
     await t.cases.update(WS, AGENT, first.id, { expectation: { ...first.expectation, start_line: 1, end_line: 1 } }, new Date());
     await t.cases.remove(WS, AGENT, SECURITY_EVAL_FIXTURES[1]!.id);
     const extra = SECURITY_EVAL_FIXTURES[5]!;
-    t.cases.seed(WS, { id: 'late', agent_id: AGENT, name: 'late', expectation: extra.expectation, source: null, notes: null, created_at: '', updated_at: '', last_result: null, input: extra.input });
+    t.cases.seed(WS, { id: 'late', agent_id: AGENT, skill_id: null, name: 'late', expectation: extra.expectation, source: null, notes: null, created_at: '', updated_at: '', last_result: null, input: extra.input });
     ((await t.agents.getConfig(WS, AGENT))!).systemPrompt = 'EDITED';
     await t.bg.flush();
     expect(t.llm.calls).toHaveLength(3);
@@ -126,7 +126,7 @@ describe('EvalRunService', () => {
     const agents = new FakeAgentSource();
     agents.add(WS, config());
     const f = SECURITY_EVAL_FIXTURES[0]!;
-    cases.seed(WS, { id: f.id, agent_id: AGENT, name: 'n', expectation: f.expectation, source: null, notes: null, created_at: '', updated_at: '', last_result: null, input: f.input });
+    cases.seed(WS, { id: f.id, agent_id: AGENT, skill_id: null, name: 'n', expectation: f.expectation, source: null, notes: null, created_at: '', updated_at: '', last_result: null, input: f.input });
     const llm = new SpyLlm(() => new Error('never'));
     const bg = collectBackground();
     const svc = new EvalRunService({

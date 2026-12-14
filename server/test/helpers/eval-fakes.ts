@@ -21,14 +21,20 @@ import type {
   EvalDiffSource,
   EvalFinding,
   EvalFindingSource,
+  EvalOwnerRef,
   EvalRunFinish,
   EvalRunStore,
+  EvalSkill,
+  EvalSkillSource,
   NewEvalCase,
+  NewEvalCaseRun,
   NewEvalRun,
   SnapshotCase,
+  StoredCaseRunResult,
   StoredEvalRun,
 } from '../../src/modules/eval/ports.js';
 import { MAX_CASES_PER_AGENT } from '../../src/modules/eval/constants.js';
+import { toOwner } from '../../src/modules/eval/domain/owner.js';
 import { finalizeStaleRun } from '../../src/modules/eval/repository.js';
 
 /** In-memory fakes for the eval ports (service tests, no Docker). All workspace-scoped. */
@@ -48,11 +54,16 @@ export class FakeCaseStore implements EvalCaseStore {
   seed(workspaceId: string, value: EvalCase, sourceFindingId: string | null = null): void {
     this.rows.push({ workspaceId, sourceFindingId, value });
   }
-  private scoped(workspaceId: string, agentId: string): StoredCase[] {
-    return this.rows.filter((r) => r.workspaceId === workspaceId && r.value.agent_id === agentId);
+  private scoped(workspaceId: string, ownerRef: EvalOwnerRef): StoredCase[] {
+    const owner = toOwner(ownerRef);
+    return this.rows.filter(
+      (r) =>
+        r.workspaceId === workspaceId &&
+        (owner.kind === 'agent' ? r.value.agent_id === owner.id : r.value.skill_id === owner.id),
+    );
   }
-  async countByAgent(workspaceId: string, agentId: string): Promise<number> {
-    return this.scoped(workspaceId, agentId).length;
+  async countByOwner(workspaceId: string, owner: EvalOwnerRef): Promise<number> {
+    return this.scoped(workspaceId, owner).length;
   }
   async findIdBySource(workspaceId: string, agentId: string, findingId: string): Promise<string | null> {
     return this.scoped(workspaceId, agentId).find((r) => r.sourceFindingId === findingId)?.value.id ?? null;
@@ -61,15 +72,17 @@ export class FakeCaseStore implements EvalCaseStore {
     values: NewEvalCase,
     maxCases: number = MAX_CASES_PER_AGENT,
   ): Promise<EvalCase | { conflictCaseId: string } | { limitReached: true }> {
-    if (values.sourceFindingId !== null) {
-      const existing = await this.findIdBySource(values.workspaceId, values.agentId, values.sourceFindingId);
+    const owner = values.skillId ? toOwner({ kind: 'skill', id: values.skillId }) : toOwner(values.agentId!);
+    if (values.sourceFindingId !== null && owner.kind === 'agent') {
+      const existing = await this.findIdBySource(values.workspaceId, owner.id, values.sourceFindingId);
       if (existing) return { conflictCaseId: existing };
     }
-    if (this.scoped(values.workspaceId, values.agentId).length >= maxCases) return { limitReached: true };
+    if (this.scoped(values.workspaceId, owner).length >= maxCases) return { limitReached: true };
     const at = values.now.toISOString();
     const value: EvalCase = {
       id: nextId('case'),
-      agent_id: values.agentId,
+      agent_id: owner.kind === 'agent' ? owner.id : null,
+      skill_id: owner.kind === 'skill' ? owner.id : null,
       name: values.name,
       expectation: values.expectation,
       source: values.source,
@@ -82,43 +95,42 @@ export class FakeCaseStore implements EvalCaseStore {
     this.rows.push({ workspaceId: values.workspaceId, sourceFindingId: values.sourceFindingId, value });
     return value;
   }
-  async list(workspaceId: string, agentId: string): Promise<EvalCaseSummary[]> {
-    return this.scoped(workspaceId, agentId)
+  async list(workspaceId: string, owner: EvalOwnerRef): Promise<EvalCaseSummary[]> {
+    return this.scoped(workspaceId, owner)
       .map((r) => r.value)
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
       .map(({ input: _input, ...summary }) => ({ ...summary, last_result: null }));
   }
-  async get(workspaceId: string, agentId: string, caseId: string): Promise<EvalCase | null> {
-    return this.scoped(workspaceId, agentId).find((r) => r.value.id === caseId)?.value ?? null;
+  async get(workspaceId: string, owner: EvalOwnerRef, caseId: string): Promise<EvalCase | null> {
+    return this.scoped(workspaceId, owner).find((r) => r.value.id === caseId)?.value ?? null;
   }
   async update(
     workspaceId: string,
-    agentId: string,
+    owner: EvalOwnerRef,
     caseId: string,
     patch: EvalCasePatchValues,
     now: Date,
   ): Promise<EvalCase | null> {
-    const row = this.scoped(workspaceId, agentId).find((r) => r.value.id === caseId);
+    const row = this.scoped(workspaceId, owner).find((r) => r.value.id === caseId);
     if (!row) return null;
     row.value = {
       ...row.value,
       ...(patch.name !== undefined ? { name: patch.name } : {}),
       ...(patch.expectation !== undefined ? { expectation: patch.expectation } : {}),
       ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+      ...(patch.input !== undefined ? { input: patch.input } : {}),
       updated_at: now.toISOString(),
     };
     return row.value;
   }
-  async remove(workspaceId: string, agentId: string, caseId: string): Promise<boolean> {
-    const i = this.rows.findIndex(
-      (r) => r.workspaceId === workspaceId && r.value.agent_id === agentId && r.value.id === caseId,
-    );
-    if (i < 0) return false;
-    this.rows.splice(i, 1);
+  async remove(workspaceId: string, owner: EvalOwnerRef, caseId: string): Promise<boolean> {
+    const row = this.scoped(workspaceId, owner).find((r) => r.value.id === caseId);
+    if (!row) return false;
+    this.rows.splice(this.rows.indexOf(row), 1);
     return true;
   }
-  async snapshot(workspaceId: string, agentId: string): Promise<SnapshotCase[]> {
-    return this.scoped(workspaceId, agentId)
+  async snapshot(workspaceId: string, owner: EvalOwnerRef): Promise<SnapshotCase[]> {
+    return this.scoped(workspaceId, owner)
       .map((r) => ({ id: r.value.id, name: r.value.name, expectation: r.value.expectation, input: r.value.input }))
       .sort((a, b) => a.id.localeCompare(b.id));
   }
@@ -126,18 +138,34 @@ export class FakeCaseStore implements EvalCaseStore {
 
 interface StoredRun {
   workspaceId: string;
+  /** Set when the run belongs to a skill (executed by `stored.summary.agent_id`). */
+  skillId: string | null;
   stored: StoredEvalRun;
 }
 
 export class FakeRunStore implements EvalRunStore {
   private readonly rows: StoredRun[] = [];
-  /** Test helper: add a run in any state. */
-  seed(workspaceId: string, stored: StoredEvalRun): void {
-    this.rows.push({ workspaceId, stored });
+  /** Test helper: add a run in any state (agent-owned unless `skillId` is given). */
+  seed(workspaceId: string, stored: StoredEvalRun, skillId: string | null = null): void {
+    this.rows.push({ workspaceId, skillId, stored });
   }
-  async insertRunning(values: NewEvalRun): Promise<EvalRunSummary | null> {
-    if (await this.hasRunning(values.workspaceId, values.agentId)) return null;
-    const summary: EvalRunSummary = {
+  /** Test helper: every stored run, any owner and kind. */
+  all(): { skillId: string | null; stored: StoredEvalRun }[] {
+    return this.rows.map((r) => ({ skillId: r.skillId, stored: r.stored }));
+  }
+  private ofOwner(workspaceId: string, ownerRef: EvalOwnerRef): StoredRun[] {
+    const owner = toOwner(ownerRef);
+    return this.rows.filter(
+      (r) =>
+        r.workspaceId === workspaceId &&
+        (owner.kind === 'agent' ? r.skillId === null && r.stored.summary.agent_id === owner.id : r.skillId === owner.id),
+    );
+  }
+  private static isSuite(r: StoredRun): boolean {
+    return (r.stored.kind ?? 'suite') === 'suite';
+  }
+  private summaryOf(values: NewEvalRun): EvalRunSummary {
+    return {
       id: nextId('run'),
       agent_id: values.agentId,
       agent_name: values.agentName,
@@ -156,9 +184,35 @@ export class FakeRunStore implements EvalRunStore {
       tokens_out: 0,
       duration_ms: null,
     };
+  }
+  async insertRunning(values: NewEvalRun): Promise<EvalRunSummary | null> {
+    if (await this.hasRunning(values.workspaceId, values.agentId)) return null;
+    const summary = this.summaryOf(values);
     this.rows.push({
       workspaceId: values.workspaceId,
-      stored: { summary, config: values.config, cases: values.cases, results: [] },
+      skillId: values.skillId ?? null,
+      stored: { kind: 'suite', summary, config: values.config, cases: values.cases, results: [] },
+    });
+    return summary;
+  }
+  async insertCaseRun(values: NewEvalCaseRun): Promise<EvalRunSummary> {
+    const { finish } = values;
+    const summary: EvalRunSummary = {
+      ...this.summaryOf(values),
+      status: finish.status,
+      error: finish.error,
+      finished_at: finish.finishedAt.toISOString(),
+      progress: { done: 1, total: values.cases.length },
+      metrics: finish.metrics,
+      cost_usd: finish.costUsd,
+      tokens_in: finish.tokensIn,
+      tokens_out: finish.tokensOut,
+      duration_ms: finish.durationMs,
+    };
+    this.rows.push({
+      workspaceId: values.workspaceId,
+      skillId: values.skillId ?? null,
+      stored: { kind: 'case', summary, config: values.config, cases: values.cases, results: [values.result] },
     });
     return summary;
   }
@@ -191,10 +245,13 @@ export class FakeRunStore implements EvalRunStore {
       duration_ms: values.durationMs,
     };
   }
-  async finishStale(workspaceId: string, agentId: string, olderThan: Date): Promise<void> {
+  async finishStale(workspaceId: string, ownerRef: EvalOwnerRef, olderThan: Date): Promise<void> {
+    const owner = toOwner(ownerRef);
     for (const row of this.rows) {
       const s = row.stored.summary;
-      if (row.workspaceId !== workspaceId || s.agent_id !== agentId || s.status !== 'running') continue;
+      // An agent reconciles every run it executes; a skill its own runs.
+      const mine = owner.kind === 'agent' ? s.agent_id === owner.id : row.skillId === owner.id;
+      if (row.workspaceId !== workspaceId || !mine || s.status !== 'running') continue;
       if (new Date(s.started_at).getTime() > olderThan.getTime()) continue;
       const { finish, results } = finalizeStaleRun(row.stored);
       row.stored.results = results;
@@ -215,35 +272,35 @@ export class FakeRunStore implements EvalRunStore {
   private newestFirst(rows: StoredRun[]): StoredRun[] {
     return [...rows].sort((a, b) => b.stored.summary.started_at.localeCompare(a.stored.summary.started_at));
   }
-  async list(workspaceId: string, agentId: string, limit: number): Promise<EvalRunSummary[]> {
-    return this.newestFirst(
-      this.rows.filter((r) => r.workspaceId === workspaceId && r.stored.summary.agent_id === agentId),
-    )
+  async list(workspaceId: string, owner: EvalOwnerRef, limit: number): Promise<EvalRunSummary[]> {
+    return this.newestFirst(this.ofOwner(workspaceId, owner).filter(FakeRunStore.isSuite))
       .slice(0, limit)
       .map((r) => r.stored.summary);
   }
-  async get(workspaceId: string, agentId: string, runId: string): Promise<StoredEvalRun | null> {
-    return (
-      this.rows.find(
-        (r) => r.workspaceId === workspaceId && r.stored.summary.agent_id === agentId && r.stored.summary.id === runId,
-      )?.stored ?? null
-    );
+  async get(workspaceId: string, owner: EvalOwnerRef, runId: string): Promise<StoredEvalRun | null> {
+    return this.ofOwner(workspaceId, owner).find((r) => r.stored.summary.id === runId)?.stored ?? null;
   }
-  /** Fake semantics: the newest run that is no longer `running` (completed or failed). */
-  async latestFinished(workspaceId: string, agentId: string): Promise<StoredEvalRun | null> {
+  /** Fake semantics: the owner's newest `suite` run that is no longer `running` (completed or failed). */
+  async latestFinished(workspaceId: string, owner: EvalOwnerRef): Promise<StoredEvalRun | null> {
     return (
       this.newestFirst(
-        this.rows.filter(
-          (r) =>
-            r.workspaceId === workspaceId &&
-            r.stored.summary.agent_id === agentId &&
-            r.stored.summary.status !== 'running',
-        ),
+        this.ofOwner(workspaceId, owner).filter((r) => FakeRunStore.isSuite(r) && r.stored.summary.status !== 'running'),
       )[0]?.stored ?? null
     );
   }
+  async latestCaseRuns(workspaceId: string, owner: EvalOwnerRef, limit: number): Promise<StoredCaseRunResult[]> {
+    return this.newestFirst(this.ofOwner(workspaceId, owner).filter((r) => r.stored.kind === 'case'))
+      .slice(0, limit)
+      .flatMap((r) => {
+        const result = r.stored.results[0];
+        const s = r.stored.summary;
+        return result ? [{ runId: s.id, finishedAt: s.finished_at ?? s.started_at, result }] : [];
+      });
+  }
   async recent(workspaceId: string, limit: number): Promise<EvalRunSummary[]> {
-    return this.newestFirst(this.rows.filter((r) => r.workspaceId === workspaceId))
+    return this.newestFirst(
+      this.rows.filter((r) => r.workspaceId === workspaceId && r.skillId === null && FakeRunStore.isSuite(r)),
+    )
       .slice(0, limit)
       .map((r) => r.stored.summary);
   }
@@ -266,6 +323,16 @@ export class FakeAgentSource implements EvalAgentSource {
   }
   async list(workspaceId: string): Promise<EvalAgentSummary[]> {
     return this.rows.filter((r) => r.workspaceId === workspaceId).map((r) => this.summary(r.config));
+  }
+}
+
+export class FakeSkillSource implements EvalSkillSource {
+  private readonly rows: { workspaceId: string; skill: EvalSkill }[] = [];
+  add(workspaceId: string, skill: EvalSkill): void {
+    this.rows.push({ workspaceId, skill });
+  }
+  async get(workspaceId: string, skillId: string): Promise<EvalSkill | null> {
+    return this.rows.find((r) => r.workspaceId === workspaceId && r.skill.id === skillId)?.skill ?? null;
   }
 }
 

@@ -37,7 +37,7 @@ describe('eval sensitivity (scripted provider, curated set)', () => {
     const cases = new FakeCaseStore();
     SECURITY_EVAL_FIXTURES.forEach((f, i) =>
       cases.seed(WS, {
-        id: f.id, agent_id: AGENT, name: f.name, expectation: f.expectation, source: null, notes: null,
+        id: f.id, agent_id: AGENT, skill_id: null, name: f.name, expectation: f.expectation, source: null, notes: null,
         created_at: new Date(2026, 0, 1, 0, 0, i).toISOString(), updated_at: '', last_result: null, input: f.input,
       }),
     );

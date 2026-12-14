@@ -64,7 +64,7 @@ describe('EvalCaseService preview', () => {
     expect(p.needs_confirmation).toBe(false);
     expect(p.agent).toEqual({ id: 'ag1', name: 'Agent ag1' });
     expect(p.draft.source).toMatchObject({ finding_id: 'f1', repo: 'o/n', pr_number: 7, decision: 'accepted' });
-    expect(await cases.countByAgent(WS, 'ag1')).toBe(0);
+    expect(await cases.countByOwner(WS, 'ag1')).toBe(0);
   });
 
   it('dismissed finding: must_not_flag draft needing confirmation (EP-AC2)', async () => {
@@ -97,7 +97,7 @@ describe('EvalCaseService preview', () => {
     expect((await svc.preview(WS, 'f1')).existing_case_id).toBe(first.id);
     const err = await code(svc.create(WS, 'f1', body({ name: 'again' })));
     expect(err).toMatchObject({ code: 'case_exists', statusCode: 409, details: { existing_case_id: first.id } });
-    expect(await cases.countByAgent(WS, 'ag1')).toBe(1);
+    expect(await cases.countByOwner(WS, 'ag1')).toBe(1);
   });
 });
 
@@ -108,14 +108,14 @@ describe('EvalCaseService create / update', () => {
     expect(c.expectation).toMatchObject({ start_line: 2, end_line: 2, title: 'edited title' });
     expect(c.input.diff).toBe(DIFF);
     expect(c.source).toMatchObject({ finding_id: 'f1', decision: 'accepted' });
-    expect(await cases.countByAgent(WS, 'ag1')).toBe(1);
+    expect(await cases.countByOwner(WS, 'ag1')).toBe(1);
   });
 
   it('must_not_flag without confirm_must_not_flag -> 422 confirmation_required, nothing stored (EP-AC4)', async () => {
     const b = body({ expectation: expectation({ type: 'must_not_flag' }) });
     const err = await code(svc.create(WS, 'f1', b));
     expect(err).toMatchObject({ code: 'confirmation_required', statusCode: 422, details: { field: 'confirm_must_not_flag' } });
-    expect(await cases.countByAgent(WS, 'ag1')).toBe(0);
+    expect(await cases.countByOwner(WS, 'ag1')).toBe(0);
     const ok = await svc.create(WS, 'f1', { ...b, confirm_must_not_flag: true });
     expect(ok.expectation.type).toBe('must_not_flag');
   });
@@ -130,7 +130,7 @@ describe('EvalCaseService create / update', () => {
       const err = await code(svc.create(WS, 'f1', body({ expectation: e })));
       expect(err).toMatchObject({ code: 'invalid_expectation', statusCode: 422, details: { field } });
     }
-    expect(await cases.countByAgent(WS, 'ag1')).toBe(0);
+    expect(await cases.countByOwner(WS, 'ag1')).toBe(0);
 
     const c = await svc.create(WS, 'f1', body());
     for (const [e, field] of cases422) {
@@ -146,7 +146,7 @@ describe('EvalCaseService create / update', () => {
 
   it('create answers 422 case_limit at 50 cases', async () => {
     for (let i = 0; i < MAX_CASES_PER_AGENT; i++) {
-      cases.seed(WS, { id: `s${i}`, agent_id: 'ag1', name: `s${i}`, expectation: expectation(), source: null, notes: null, created_at: NOW.toISOString(), updated_at: NOW.toISOString(), last_result: null, input: { diff: DIFF, files: ['src/a.ts'], pr: { title: '', description: '' } } });
+      cases.seed(WS, { id: `s${i}`, agent_id: 'ag1', skill_id: null, name: `s${i}`, expectation: expectation(), source: null, notes: null, created_at: NOW.toISOString(), updated_at: NOW.toISOString(), last_result: null, input: { diff: DIFF, files: ['src/a.ts'], pr: { title: '', description: '' } } });
     }
     expect(await code(svc.create(WS, 'f1', body()))).toMatchObject({ code: 'case_limit', statusCode: 422 });
   });
@@ -172,7 +172,10 @@ describe('EvalCaseService list / remove', () => {
     expect((await svc.list(WS, 'ag1')).every((c) => c.last_result === null)).toBe(true);
     await runs.finish(run!.id, { status: 'completed', error: null, finishedAt: NOW, metrics: null, costUsd: null, tokensIn: 1, tokensOut: 1, durationMs: 1 });
     const list = await svc.list(WS, 'ag1');
-    expect(list.find((c) => c.id === a.id)!.last_result).toEqual({ run_id: run!.id, status: 'passed', matches: 1, findings: 2 });
+    expect(list.find((c) => c.id === a.id)!.last_result).toEqual({
+      run_id: run!.id, status: 'passed', error: null, matches: 1, findings: 2, duration_ms: 1, cost_usd: null,
+      finished_at: NOW.toISOString(),
+    });
     expect(list.find((c) => c.id === b.id)!.last_result).toBeNull();
   });
 

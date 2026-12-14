@@ -140,7 +140,7 @@ d('eval stores (Testcontainers pg)', () => {
 
     expect(await cases.get(o, agent, created.id)).toBeNull();
     expect(await cases.list(o, agent)).toEqual([]);
-    expect(await cases.countByAgent(o, agent)).toBe(0);
+    expect(await cases.countByOwner(o, agent)).toBe(0);
     expect(await cases.snapshot(o, agent)).toEqual([]);
     expect(await cases.update(o, agent, created.id, { name: 'hacked' }, new Date())).toBeNull();
     expect(await cases.remove(o, agent, created.id)).toBe(false);
