@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: review-summary-fake-llm
+expected_outcome: |
+  review-summary.test.ts runs green, passes a fake LLM typed against the LLMProvider interface,
+  checks the parsed summary by structure (fields, types, counts) instead of exact model text,
+  handles generatedAt with a fixed clock or a loose matcher, has no snapshots and no vi.mock of
+  modules, restores mocks/timers after each test, and puts a comment with the expected behaviour before every expect.
+context:
+  scaffold_script: place-files.sh
