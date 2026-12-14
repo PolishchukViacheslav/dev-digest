@@ -329,6 +329,8 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           SKILLS: ${{ needs.skills.result }}
           AGENTS: ${{ needs.agents.result }}
+          SKILL_LIST: ${{ needs.changes.outputs.skills }}
+          AGENT_LIST: ${{ needs.changes.outputs.agents }}
         run: |
           echo "changes=$CHANGES skills=$SKILLS agents=$AGENTS"
           for r in "$CHANGES" "$SKILLS" "$AGENTS"; do
@@ -337,3 +339,9 @@ jobs:
               *) echo "::error::A blocking eval job ended with '$r'."; exit 1 ;;
             esac
           done
+          # A fork PR skips the model jobs (no secrets), so the gate passes without evaluating anything.
+          # Say so, so a maintainer runs workflow_dispatch on the branch before merging.
+          if { [ "$SKILLS" = skipped ] && [ -n "$SKILL_LIST" ] && [ "$SKILL_LIST" != "[]" ]; } ||
+             { [ "$AGENTS" = skipped ] && [ -n "$AGENT_LIST" ] && [ "$AGENT_LIST" != "[]" ]; }; then
+            echo "::warning title=evals skipped::Changed skills ($SKILL_LIST) or agents ($AGENT_LIST) were not evaluated (fork PR). Run this workflow manually before merging."
+          fi
