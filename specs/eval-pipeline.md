@@ -353,10 +353,15 @@ The mocked variant uses a provider scripted on the prompt:
 These are not acceptance criteria. The plan-verifier confirms them before merge.
 
 - **D1.** A screenshot of Compare for two runs with different agent versions on the curated set, attached to the PR.
+  Committed: `specs/assets/eval-pipeline/screens/compare-two-runs.png` (Security Reviewer v4 → v6 on dataset
+  2f362316: recall 100% → 20% ▼ 80 pts, precision 83% → 50% ▼ 33 pts, citation ± 0 pts, cost −$0.00064).
 - **D2.** A short video: finding → preview → saved case → run → metrics → prompt change → second run → Compare. It includes the live Sensitivity test (EP-AC18).
 - **D3.** Applied migrations `0000…0013` are unchanged (`git diff main -- server/src/db/migrations` shows only additions). The reshape uses new migrations from `pnpm db:generate`.
 - **D4.** Server, client and reviewer-core typecheck; `pnpm arch:check` shows no new violation; the client `pnpm test` is green.
 - **D5.** The seven mockups are copied to `specs/assets/eval-pipeline/`, so the references in this spec survive.
+- **D6.** Screenshots of the Phase 3 UI on the dev stack, next to their mockups, in `specs/assets/eval-pipeline/screens/`:
+  `turn-into-eval-case-run-result.png` (mockup 6 footer and banner, a real Run case), `agent-evals-tab.png` (mockup 5),
+  `case-editor-new.png` and `case-editor-edit-last-run.png` (mockup 6), `skill-evals-tab.png` (mockup 7).
 
 ## Assumptions / decisions
 
@@ -382,6 +387,7 @@ These are not acceptance criteria. The plan-verifier confirms them before merge.
 | A18 | Single-case runs answer synchronously (one engine review, bounded by the 150 s case timeout), at most 3 in flight per executing agent and 10 per minute per client. | No polling for one case; a long model call keeps the request open. |
 | A19 | A manual case's input is a pasted unified diff (one or more files, ≤ 64 KB) plus PR title and description; the files come from the diff headers, `---`/`+++` headers without `diff --git` are completed, and no `must_not_flag` confirmation is asked (the type is chosen explicitly in the editor). Skill cases are manual only. | Curated and manual inputs stay editable; finding inputs stay frozen (EP-AC40). |
 | A20 | "1 running run per agent" counts `suite` runs of every owner executed by that agent: a skill suite running on agent X makes Run all evals on X answer 409. | The agent's provider never sees more than 3 eval cases at once from suites. |
+| A21 | Three deliberate deviations from mockup 6 and the old edit modal: (1) **"Run on save" is off by default** (the mockup shows it on), because every save would otherwise start a paid model call the user did not ask for; (2) **the Notes field is not in the case editor** (mockup 6 has none), while the API still accepts `notes` on create and PATCH and keeps stored notes (the editor never sends the field, so it never clears them); (3) **a failed delete is reported by the app-wide error toast**, not inline in the confirmation dialog, which stays open so the user can retry or cancel. | Saves are free unless the user opts in; notes stay an API-only field until a design adds them; delete errors look like other mutation errors. |
 
 ## Non-functional
 
@@ -459,7 +465,8 @@ All 47 ACs are in scope, shipped in three phases.
 ## Traceability
 
 Filled from the plan-verifier's final matrix (2026-12-13): 33 of 33 ACs closed, gate PASS. Phase 3 rows (EP-AC34…EP-AC47)
-added 2026-12-14; their commit column is filled when the Phase 3 commits land.
+added 2026-12-14 and filled with the Phase 3 commits: 9a65803 contracts and schema, 9f5ced6 server, 85c3ce8 tests,
+8b4fc45 client (spec: bade4d8).
 
 | AC-ID | Plan task | Test / check | Commit |
 |---|---|---|---|
@@ -496,20 +503,20 @@ added 2026-12-14; their commit column is filled when the Phase 3 commits land.
 | EP-AC31 | T8, T10, T11 | `evalQueries.test.ts` polls every 2 s; `EvalsTab.test.tsx` progress, Run disabled | eedeedd, b1b260a |
 | EP-AC32 | T8, T10, T11, T12 | empty-state tests in tiles, Evals tab, agent page, dashboard | eedeedd, b1b260a, 2df8930 |
 | EP-AC33 | T4, T5, T7 | another-workspace tests in `eval.it`, `eval-store.it`, case and report services | 6a7edba, ce27a14, e721421 |
-| EP-AC34 | Q2, Q3, Q6 | `eval-case-runs.test.ts` "runs the preview draft once … stores neither a case nor a run"; `eval-case-runs.it.test.ts` "Run case on a … draft answers the result and stores nothing"; `EvalCasePreviewModal.test.tsx` "Run case runs the draft without saving and shows the outcome line…", "Run case is disabled for invalid JSON … a 500 config_error shows as an alert"; live run + screenshot | Phase 3 |
-| EP-AC35 | Q2, Q4, Q5 | `eval-case-runs.test.ts` "stores a case run that becomes the case latest outcome…", "runs from a frozen snapshot…"; `eval-owners.it.test.ts` "a case run feeds latestCaseRuns…"; agent `EvalsTab.test.tsx` "a row's Run case posts to …/eval-cases/c1/runs…" | Phase 3 |
-| EP-AC36 | Q4, Q6 | agent `EvalsTab.test.tsx` "lists cases … N / M passing over all cases…", "Run all evals starts a run, shows progress…", "shows the empty state…"; screenshot vs mockup 5 | Phase 3 |
-| EP-AC37 | Q3, Q6 | `EvalCaseEditorModal.test.tsx` (3 tests); agent `EvalsTab.test.tsx` "New eval case: a pasted diff lists its file, the skeleton fills the expectation…"; `evalDiff.test.ts`; screenshots vs mockup 6 | Phase 3 |
-| EP-AC38 | Q2 | `eval-manual-input.test.ts` "rejects a diff with %s, naming input.diff", "the shared Zod shapes bound the name and the diff size"; `eval-case-runs.test.ts` "an unusable pasted diff is a 422 on input.diff…"; `eval-route.test.ts` "validates case-editor bodies…" | Phase 3 |
-| EP-AC39 | Q2, Q5 | `eval-case-runs.test.ts` "stores a manual case under its owner…", "counts against the owner 50-case cap…"; `eval-owners.it.test.ts`; `eval-case-runs.it.test.ts` "New eval case, then Run case…" | Phase 3 |
-| EP-AC40 | Q2 | `eval-case-runs.test.ts` "keeps a finding case input frozen; a manual input may change and gives a new dataset version", "rejects a new input that no longer fits…" | Phase 3 |
-| EP-AC41 | Q4 | agent `EvalsTab.test.tsx` (rows, run/edit/delete); skill `EvalsTab.test.tsx` "lists the skill's cases with N / M passing…"; screenshots vs mockups 5 and 7 | Phase 3 |
-| EP-AC42 | Q2, Q5 | `eval-case-runs.test.ts` "a skill suite runs with the chosen agent and only the skill under test…", "defaults to the agent of the skill latest run…", "a skill single-case run is stored under the skill…", "no enabled agent → 422 no_agent…"; `eval-case-runs.it.test.ts` "skill cases run with the chosen agent and only that skill…"; live skill suite run | Phase 3 |
-| EP-AC43 | Q2, Q5 | `eval-case-runs.test.ts` "agent history, skill history and the dashboard each see only their own suite runs", "a skill suite running on an agent blocks…409 (A20)"; `eval-owners.it.test.ts` | Phase 3 |
-| EP-AC44 | Q2 | `eval-case-runs.test.ts` "at most 3 single-case runs of one agent are in flight; the 4th is a 429…", "a provider without an API key answers 500 config_error…" | Phase 3 |
-| EP-AC45 | Q3, Q4 | agent `EvalsTab.test.tsx` "Edit loads the case … Save PATCHes and Run on save runs the saved case" | Phase 3 |
-| EP-AC46 | Q4, Q6 | skill `EvalsTab.test.tsx`; `RunSkillEvalsButton.test.tsx` (2 tests); screenshot vs mockup 7 | Phase 3 |
-| EP-AC47 | Q5 | `pnpm verify:l06`: 20 files, 137 tests, no model call | Phase 3 |
+| EP-AC34 | Q2, Q3, Q6 | `eval-case-runs.test.ts` "runs the preview draft once … stores neither a case nor a run"; `eval-case-runs.it.test.ts` "Run case on a … draft answers the result and stores nothing"; `EvalCasePreviewModal.test.tsx` "Run case runs the draft without saving and shows the outcome line…", "Run case is disabled for invalid JSON … a 500 config_error shows as an alert", "editing the expectation clears the last Run case result"; live run + screenshot | 9a65803, 9f5ced6, 85c3ce8, 8b4fc45 |
+| EP-AC35 | Q2, Q4, Q5 | `eval-case-runs.test.ts` "stores a case run that becomes the case latest outcome…", "runs from a frozen snapshot…"; `eval-owners.it.test.ts` "a case run feeds latestCaseRuns…"; agent `EvalsTab.test.tsx` "a row's Run case posts to …/eval-cases/c1/runs…" | 9a65803, 9f5ced6, 85c3ce8, 8b4fc45 |
+| EP-AC36 | Q4, Q6 | agent `EvalsTab.test.tsx` "lists cases … N / M passing over all cases…", "Run all evals starts a run, shows progress…", "shows the empty state…"; screenshot vs mockup 5 | 8b4fc45 |
+| EP-AC37 | Q3, Q6 | `EvalCaseEditorModal.test.tsx` (3 tests); agent `EvalsTab.test.tsx` "New eval case: a pasted diff lists its file, the skeleton fills the expectation…"; `evalDiff.test.ts`; screenshots vs mockup 6 | 9a65803, 8b4fc45 |
+| EP-AC38 | Q2 | `eval-manual-input.test.ts` "rejects a diff with %s, naming input.diff", "the shared Zod shapes bound the name and the diff size"; `eval-case-runs.test.ts` "an unusable pasted diff is a 422 on input.diff…"; `eval-route.test.ts` "validates case-editor bodies…" | 9a65803, 9f5ced6, 85c3ce8 |
+| EP-AC39 | Q2, Q5 | `eval-case-runs.test.ts` "stores a manual case under its owner…", "counts against the owner 50-case cap…"; `eval-owners.it.test.ts`; `eval-case-runs.it.test.ts` "New eval case, then Run case…" | 9a65803, 9f5ced6, 85c3ce8 |
+| EP-AC40 | Q2 | `eval-case-runs.test.ts` "keeps a finding case input frozen; a manual input may change and gives a new dataset version", "rejects a new input that no longer fits…" | 9a65803, 9f5ced6, 85c3ce8 |
+| EP-AC41 | Q4 | agent `EvalsTab.test.tsx` (rows, run/edit/delete); skill `EvalsTab.test.tsx` "lists the skill's cases with N / M passing…"; screenshots vs mockups 5 and 7 | 8b4fc45 |
+| EP-AC42 | Q2, Q5 | `eval-case-runs.test.ts` "a skill suite runs with the chosen agent and only the skill under test…", "defaults to the agent of the skill latest run…", "a skill single-case run is stored under the skill…", "no enabled agent → 422 no_agent…"; `eval-case-runs.it.test.ts` "skill cases run with the chosen agent and only that skill…"; live skill suite run | 9a65803, 9f5ced6, 85c3ce8 |
+| EP-AC43 | Q2, Q5 | `eval-case-runs.test.ts` "agent history, skill history and the dashboard each see only their own suite runs", "a skill suite running on an agent blocks…409 (A20)"; `eval-owners.it.test.ts` | 9a65803, 9f5ced6, 85c3ce8 |
+| EP-AC44 | Q2 | `eval-case-runs.test.ts` "at most 3 single-case runs of one agent are in flight; the 4th is a 429…", "a provider without an API key answers 500 config_error…" | 9f5ced6, 85c3ce8 |
+| EP-AC45 | Q3, Q4 | agent `EvalsTab.test.tsx` "Edit loads the case … Save PATCHes and Run on save runs the saved case" | 8b4fc45 |
+| EP-AC46 | Q4, Q6 | skill `EvalsTab.test.tsx`; `RunSkillEvalsButton.test.tsx` (2 tests); `SkillDetailView.test.tsx` "runs with the default agent shown in the picker, then with the agent picked in the tab"; screenshot vs mockup 7 | 8b4fc45 |
+| EP-AC47 | Q5 | `pnpm verify:l06`: 20 files, 137 tests, no model call | 85c3ce8 |
 
 ## Self-check
 
