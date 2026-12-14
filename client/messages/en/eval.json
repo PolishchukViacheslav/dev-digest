@@ -35,7 +35,11 @@
     },
     "retry": "Retry",
     "loadError": "Could not load eval data.",
-    "noValue": "—"
+    "noValue": "—",
+    "expected": {
+      "must_find": "expected ≥ {n, plural, one {# finding} other {# findings}} at {file}:{lines}, got {count}",
+      "must_not_flag": "expected {n, plural, =0 {0 findings} one {at most # finding} other {at most # findings}} at {file}:{lines}, got {count}"
+    }
   },
   "preview": {
     "action": "Turn into eval case",
@@ -77,35 +81,15 @@
       "confirmation_required": "Confirm that the agent must not flag this location.",
       "invalid_expectation": "The expectation is not valid for this diff.",
       "case_exists": "An eval case already exists for this finding."
-    }
+    },
+    "runCase": "Run case",
+    "running": "Running…"
   },
   "evalsTab": {
     "metricsTitle": "Eval metrics",
     "metricsSubtitle": "Latest finished run of this agent",
     "viewDashboard": "View full dashboard →",
-    "casesHeading": "Eval cases",
-    "passing": "{passed}/{total} passing",
-    "runEvals": "Run evals",
-    "running": "Running {done}/{total}…",
-    "loadingCases": "Loading cases…",
-    "empty": "No eval cases yet. Accept or dismiss a finding on a pull request, then choose “Turn into eval case”.",
-    "noFinishedRun": "No finished run yet. Run evals to see metrics.",
-    "expectsMatch": "expects a match at {file}:{lines} · got {count}",
-    "expectsNoMatch": "expects no match at {file}:{lines} · got {count}",
-    "expectsMatchNoResult": "expects a match at {file}:{lines}",
-    "expectsNoMatchNoResult": "expects no match at {file}:{lines}",
-    "neverRun": "never run",
-    "edit": "Edit",
-    "delete": "Delete",
-    "deleteTitle": "Delete eval case",
-    "deleteConfirm": "Delete “{name}”? Stored runs keep their results.",
-    "deleteAction": "Delete",
-    "editTitle": "Edit eval case",
-    "nameLabel": "Name",
-    "notesLabel": "Notes",
-    "save": "Save",
-    "saving": "Saving…",
-    "cancel": "Cancel",
+    "noFinishedRun": "No finished run yet. Run all evals to see metrics.",
     "runError": {
       "running": "A run of this agent is already in progress.",
       "no_cases": "This agent has no eval cases to run.",
@@ -209,5 +193,85 @@
     "crumbNewCase": "New case",
     "crumbEvalCase": "Eval case",
     "crumbAgentEval": "Agent evals"
+  },
+  "errors": {
+    "invalid_expectation": "The expectation is not valid: {message}",
+    "invalid_expectation_at": "The expectation is not valid ({field}): {message}",
+    "invalid_input": "The input is not valid: {message}",
+    "invalid_input_at": "The input is not valid ({field}): {message}",
+    "input_frozen": "The input of a case built from a finding can’t be changed.",
+    "no_agent": "No agent can run these cases. Create or enable an agent first.",
+    "case_limit": "The maximum number of eval cases is reached.",
+    "no_cases": "There are no eval cases to run.",
+    "not_found": "This eval case no longer exists.",
+    "run_in_progress": "A run is already in progress.",
+    "busy": "Too many case runs are in progress. Try again in a moment.",
+    "rate_limited": "Too many runs in a short time. Try again in a minute.",
+    "config_error": "No API key is configured for the model provider.",
+    "generic": "Something went wrong: {message}"
+  },
+  "banner": {
+    "result": "<strong>{status, select, passed {Last run passed} failed {Last run failed} other {Last run errored}}</strong> · {expected} · {duration} · {cost}",
+    "errored": "<strong>Last run errored</strong> · {reason}",
+    "running": "Running case…",
+    "error": "<strong>Couldn’t run the case</strong> · {message}"
+  },
+  "cases": {
+    "title": "Eval cases",
+    "passing": "{passed} / {total} passing",
+    "runAll": "Run all evals",
+    "running": "Running {done}/{total}…",
+    "newCase": "New eval case",
+    "loading": "Loading cases…",
+    "empty": {
+      "agent": "No eval cases yet. Create one with New eval case, or accept or dismiss a finding on a pull request and choose “Turn into eval case”.",
+      "skill": "No eval cases for this skill yet. Create one with New eval case."
+    },
+    "status": {
+      "running": "running…"
+    },
+    "runCase": "Run case {name}",
+    "edit": "Edit {name}",
+    "delete": "Delete {name}",
+    "runFailed": "Run failed: {reason}",
+    "deleteTitle": "Delete eval case",
+    "deleteConfirm": "Delete “{name}”? Stored runs keep their results.",
+    "deleteAction": "Delete",
+    "cancel": "Cancel"
+  },
+  "editor": {
+    "titleNew": "New eval case",
+    "titleEdit": "Eval case · {name}",
+    "titleLoading": "Eval case",
+    "subtitle": "{owner} · simulate a PR and assert the expected output",
+    "loading": "Loading the eval case…",
+    "loadError": "Could not load this eval case.",
+    "nameLabel": "Name",
+    "inputLabel": "Input",
+    "diffLabel": "Unified diff",
+    "diffPlaceholder": "--- a/src/config.ts\n+++ b/src/config.ts\n@@ -10,2 +10,3 @@\n   port: 3000,\n+  apiKey: \"hard-coded-key\",\n   debug: false,",
+    "filesHint": "Files are read from the diff headers: a --- a/src/file.ts line followed by +++ b/src/file.ts.",
+    "noFiles": "No file detected yet. Start each file of the diff with a --- a/src/file.ts line and a +++ b/src/file.ts line.",
+    "prTitle": "PR title",
+    "prDescription": "PR description",
+    "frozenNote": "Built from a finding: its input is frozen.",
+    "expectedOutput": "Expected output",
+    "skeleton": "Finding skeleton",
+    "controls": {
+      "legend": "Expectation",
+      "type": "Type",
+      "file": "File",
+      "noFile": "No file",
+      "startLine": "Start line",
+      "endLine": "End line"
+    },
+    "rangeHint": "The expected range must include a line the diff adds ({file}).",
+    "runOnSave": "Run on save",
+    "cancel": "Cancel",
+    "runCase": "Run case",
+    "running": "Running…",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Eval case saved"
   }
 }

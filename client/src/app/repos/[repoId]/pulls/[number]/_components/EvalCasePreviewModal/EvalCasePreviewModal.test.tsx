@@ -1,10 +1,10 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { EvalCasePreview } from "@devdigest/shared";
+import type { EvalCasePreview, EvalCaseRun } from "@devdigest/shared";
+import { touchesAddedLine } from "@/lib/evalDiff";
 import { renderWithProviders, jsonResponse } from "@/test/utils";
 import { EvalCasePreviewModal } from "./EvalCasePreviewModal";
-import { touchesAddedLine } from "./helpers";
 
 const DIFF = ["--- a/src/config.ts", "+++ b/src/config.ts", "@@ -10,3 +10,4 @@", " a", "+b", " c", " d"].join("\n");
 
@@ -36,6 +36,38 @@ afterEach(() => {
 
 const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
 const save = () => screen.getByRole("button", { name: "Save eval case" });
+const runCase = () => screen.getByRole("button", { name: "Run case" });
+const isRunCall = (url: unknown) => String(url).includes("/findings/f1/eval-case-run");
+
+function caseRun(): EvalCaseRun {
+  const d = preview().draft;
+  return {
+    run_id: null,
+    case_id: null,
+    agent_id: "ag1",
+    agent_name: "Security Reviewer",
+    agent_version: 2,
+    provider: "openai",
+    model: "gpt-4.1",
+    started_at: "2026-12-14T10:00:00Z",
+    finished_at: "2026-12-14T10:00:02Z",
+    result: {
+      case_id: "draft",
+      case_name: d.name,
+      expectation: { ...d.expectation, type: "must_find" },
+      status: "passed",
+      error: null,
+      findings: [
+        { file: "src/config.ts", start_line: 11, end_line: 11, severity: "CRITICAL", category: "security", title: "Key", matches: true },
+      ],
+      dropped: [],
+      tokens_in: 800,
+      tokens_out: 90,
+      cost_usd: 0.02,
+      duration_ms: 1800,
+    },
+  };
+}
 const errBody = (code: string, message: string, details?: unknown) => ({ error: { code, message, details } });
 
 describe("touchesAddedLine", () => {
@@ -43,6 +75,8 @@ describe("touchesAddedLine", () => {
     expect(touchesAddedLine(DIFF, "src/config.ts", 11, 11)).toBe(true);
     expect(touchesAddedLine(DIFF, "src/config.ts", 10, 10)).toBe(false);
     expect(touchesAddedLine(DIFF, "src/config.ts", 12, 20)).toBe(false);
+    // Only the named file's added lines count.
+    expect(touchesAddedLine(DIFF, "src/other.ts", 11, 11)).toBe(false);
   });
 });
 
@@ -119,5 +153,66 @@ describe("EvalCasePreviewModal", () => {
     fetchMock.mockImplementation(async () => jsonResponse(errBody("untriaged", "x"), 422));
     renderWithProviders(<EvalCasePreviewModal findingId="f1" onClose={() => {}} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Accept or dismiss the finding first.");
+  });
+
+  it("Run case runs the draft without saving and shows the outcome line, even for an unconfirmed must_not_flag", async () => {
+    const user = userEvent.setup();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST" && isRunCall(url)) {
+        await gate;
+        return jsonResponse(caseRun());
+      }
+      return jsonResponse(preview({}, "must_not_flag"));
+    });
+    renderWithProviders(<EvalCasePreviewModal findingId="f1" onClose={() => {}} />);
+    expect(await screen.findByText("Draft")).toBeInTheDocument();
+    // Saving still needs the confirmation; running stores nothing, so it does not.
+    expect(save()).toBeDisabled();
+    expect(runCase()).toBeEnabled();
+
+    await user.click(runCase());
+    expect(await screen.findByText("Running case…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Running…" })).toBeDisabled();
+    release();
+
+    expect((await screen.findByText(/Last run passed/)).parentElement).toHaveTextContent(
+      "Last run passed · expected ≥ 1 finding at src/config.ts:11, got 1 · 1.8s · $0.02",
+    );
+    expect(posts()).toHaveLength(1);
+    expect(String(posts()[0]?.[0])).toContain("/findings/f1/eval-case-run");
+    expect(JSON.parse(String(posts()[0]?.[1]?.body))).toEqual({
+      name: "stripe-key-leak",
+      expectation: preview({}, "must_not_flag").draft.expectation,
+    });
+    // The save endpoint was never called.
+    expect(fetchMock.mock.calls.some(([url]) => /\/findings\/f1\/eval-case$/.test(new URL(String(url)).pathname))).toBe(
+      false,
+    );
+  });
+
+  it("Run case is disabled for invalid JSON or a range off the diff, and a 500 config_error shows as an alert", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      init?.method === "POST" && isRunCall(url)
+        ? jsonResponse(errBody("config_error", "no key"), 500)
+        : jsonResponse(preview()),
+    );
+    renderWithProviders(<EvalCasePreviewModal findingId="f1" onClose={() => {}} />);
+    const box = await screen.findByRole("textbox", { name: /Expectation/ });
+    fireEvent.change(box, { target: { value: "{ nope" } });
+    expect(runCase()).toBeDisabled();
+    fireEvent.change(box, { target: { value: JSON.stringify({ ...preview().draft.expectation, start_line: 13, end_line: 13 }) } });
+    expect(runCase()).toBeDisabled();
+    fireEvent.change(box, { target: { value: JSON.stringify(preview().draft.expectation) } });
+    expect(runCase()).toBeEnabled();
+
+    await user.click(runCase());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn’t run the case · No API key is configured for the model provider.",
+    );
   });
 });

@@ -36,4 +36,12 @@ export const s = {
   hint: { fontSize: 12, color: "var(--crit)" } satisfies CSSProperties,
   warnings: { margin: 0, paddingLeft: 18, fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   footer: { display: "flex", justifyContent: "flex-end", gap: 8 } satisfies CSSProperties,
+  formFooter: {
+    display: "flex",
+    justifyContent: "flex-end",
+    gap: 8,
+    padding: "16px 24px",
+    borderTop: "1px solid var(--border)",
+    background: "var(--bg-surface)",
+  } satisfies CSSProperties,
 } as const;

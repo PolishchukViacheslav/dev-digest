@@ -1,30 +1,27 @@
-/* ExpectationJsonField — labelled JSON textarea for a case expectation. Reports the parsed
-   expectation, or null while the text is not valid. The parent owns "initial": remount (key) to reset,
-   and start from `parseExpectationJson(formatExpectation(initial))` so a draft that is invalid from the
-   start (line < 1) keeps Save disabled. */
+/* ExpectationJsonField — labelled JSON textarea for a case expectation, controlled by the parent. Shows a
+   "valid JSON" / "invalid JSON" badge and the first problem; the parent parses the same text with
+   `parseExpectationJson` to get the value. Start from `formatExpectation(initial)`. */
 "use client";
 
-import { useState } from "react";
+import type React from "react";
 import { useTranslations } from "next-intl";
 import { Badge, FormField, Textarea } from "@devdigest/ui";
-import type { EvalExpectation, EvalExpectationDraft } from "@devdigest/shared";
-import { formatExpectation, parseExpectationJson } from "./helpers";
+import { parseExpectationJson } from "./helpers";
+import { s } from "./styles";
 
 type ExpectationJsonFieldProps = {
-  initial: EvalExpectation | EvalExpectationDraft;
-  onChange: (parsed: EvalExpectation | null) => void;
+  text: string;
+  onTextChange: (text: string) => void;
+  /** Field label; defaults to "Expectation (JSON)". */
+  label?: string;
+  /** Extra control shown next to the badge (e.g. "+ Finding skeleton"). */
+  action?: React.ReactNode;
+  rows?: number;
 };
 
-export function ExpectationJsonField({ initial, onChange }: ExpectationJsonFieldProps) {
+export function ExpectationJsonField({ text, onTextChange, label, action, rows = 9 }: ExpectationJsonFieldProps) {
   const t = useTranslations("eval.preview.expectation");
-  const [text, setText] = useState(() => formatExpectation(initial));
   const result = parseExpectationJson(text);
-
-  function handleChange(next: string) {
-    setText(next);
-    const r = parseExpectationJson(next);
-    onChange(r.ok ? r.value : null);
-  }
 
   const issue = result.ok
     ? undefined
@@ -34,21 +31,24 @@ export function ExpectationJsonField({ initial, onChange }: ExpectationJsonField
 
   return (
     <FormField
-      label={t("label")}
+      label={label ?? t("label")}
       hint={issue}
       right={
-        result.ok ? (
-          <Badge color="var(--ok)" bg="var(--ok-bg)">
-            {t("valid")}
-          </Badge>
-        ) : (
-          <Badge color="var(--crit)" bg="var(--crit-bg)">
-            {t("invalid")}
-          </Badge>
-        )
+        <span style={s.right}>
+          {result.ok ? (
+            <Badge color="var(--ok)" bg="var(--ok-bg)" icon="Check">
+              {t("valid")}
+            </Badge>
+          ) : (
+            <Badge color="var(--crit)" bg="var(--crit-bg)" icon="X">
+              {t("invalid")}
+            </Badge>
+          )}
+          {action}
+        </span>
       }
     >
-      <Textarea mono rows={9} value={text} onChange={handleChange} aria-invalid={!result.ok} spellCheck={false} />
+      <Textarea mono rows={rows} value={text} onChange={onTextChange} aria-invalid={!result.ok} spellCheck={false} />
     </FormField>
   );
 }

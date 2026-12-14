@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { EvalRunSummary } from "@devdigest/shared";
 import { formatCost } from "./format";
-import { deltaLabel, deltaPts, formatPct, latestFinished, passLabel, previousFinished } from "./evalFormat";
+import {
+  deltaLabel,
+  deltaPts,
+  expectedValues,
+  formatCaseCost,
+  formatCaseDuration,
+  formatPct,
+  latestFinished,
+  passLabel,
+  previousFinished,
+} from "./evalFormat";
 
 const run = (id: string, status: EvalRunSummary["status"]) => ({ id, status }) as EvalRunSummary;
 
@@ -28,5 +38,21 @@ describe("evalFormat", () => {
     expect(latestFinished(runs)?.id).toBe("b");
     expect(previousFinished(runs)?.id).toBe("a");
     expect(latestFinished([run("c", "running")])).toBeNull();
+  });
+
+  it("formats one case run: duration, cost to the cent, and the expected-line values", () => {
+    expect(formatCaseDuration(1800)).toBe("1.8s");
+    expect(formatCaseDuration(42_400)).toBe("42s");
+    expect(formatCaseDuration(65_000)).toBe("1m 05s");
+    expect(formatCaseCost(0.02)).toBe("$0.02");
+    expect(formatCaseCost(0.0004)).toBe("<$0.01");
+    expect(formatCaseCost(null)).toBe("—");
+    expect(expectedValues({ type: "must_find", file: "a.ts", start_line: 12, end_line: 12 }, 1)).toEqual({
+      n: 1,
+      file: "a.ts",
+      lines: "12",
+      count: 1,
+    });
+    expect(expectedValues({ type: "must_not_flag", file: "a.ts", start_line: 3, end_line: 5 }, 2).lines).toBe("3-5");
   });
 });

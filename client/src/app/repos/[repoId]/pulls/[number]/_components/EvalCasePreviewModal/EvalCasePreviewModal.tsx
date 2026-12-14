@@ -1,6 +1,6 @@
-/* EvalCasePreviewModal — review the draft eval case of a triaged finding, then save it.
-   The vendor Modal is a fixed overlay, not a portal, so it is portalled out of the card here.
-   Everything from the server (names, diffs, PR text) renders as plain text. */
+/* EvalCasePreviewModal — review the draft eval case of a triaged finding, try it with Run case (nothing is
+   stored), then save it. The vendor Modal is a fixed overlay, not a portal, so it is portalled out of the
+   card here. Everything from the server (names, diffs, PR text) renders as plain text. */
 "use client";
 
 import React from "react";
@@ -8,14 +8,18 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Badge, Button, Checkbox, FormField, Modal, TextInput } from "@devdigest/ui";
-import type { EvalCaseCreate, EvalCasePreview, EvalExpectation } from "@devdigest/shared";
-import { useGetEvalCasePreview } from "../../../../../../../lib/hooks/useGetEvalCasePreview";
-import { useCreateEvalCase } from "../../../../../../../lib/hooks/useCreateEvalCase";
-import { useToast } from "../../../../../../../lib/toast";
-import { ExpectationJsonField } from "../../../../../../../components/ExpectationJsonField/ExpectationJsonField";
-import { formatExpectation, parseExpectationJson } from "../../../../../../../components/ExpectationJsonField/helpers";
-import { FrozenInputTabs } from "../../../../../../../components/FrozenInputTabs/FrozenInputTabs";
-import { toCaseError, touchesAddedLine, type CaseError } from "./helpers";
+import type { EvalCaseCreate, EvalCasePreview } from "@devdigest/shared";
+import { EvalCaseRunBanner } from "@/components/EvalCaseRunBanner/EvalCaseRunBanner";
+import { outcomeFromRun } from "@/components/EvalCaseRunBanner/helpers";
+import { ExpectationJsonField } from "@/components/ExpectationJsonField/ExpectationJsonField";
+import { formatExpectation, parseExpectationJson } from "@/components/ExpectationJsonField/helpers";
+import { FrozenInputTabs } from "@/components/FrozenInputTabs/FrozenInputTabs";
+import { touchesAddedLine } from "@/lib/evalDiff";
+import { useCreateEvalCase } from "@/lib/hooks/useCreateEvalCase";
+import { useGetEvalCasePreview } from "@/lib/hooks/useGetEvalCasePreview";
+import { useRunFindingEvalDraft } from "@/lib/hooks/useRunFindingEvalDraft";
+import { useToast } from "@/lib/toast";
+import { toCaseError, type CaseError } from "./helpers";
 import { s } from "./styles";
 
 type EvalCasePreviewModalProps = { findingId: string; onClose: () => void };
@@ -68,27 +72,24 @@ function PreviewForm({
   const t = useTranslations("eval.preview");
   const toast = useToast();
   const create = useCreateEvalCase();
+  const runDraft = useRunFindingEvalDraft();
   const { draft } = preview;
   const [name, setName] = React.useState(draft.name);
-  const [expectation, setExpectation] = React.useState<EvalExpectation | null>(() => {
-    const r = parseExpectationJson(formatExpectation(draft.expectation));
-    return r.ok ? r.value : null;
-  });
+  const [text, setText] = React.useState(() => formatExpectation(draft.expectation));
   const [confirmed, setConfirmed] = React.useState(false);
   const [error, setError] = React.useState<CaseError | null>(null);
 
+  const parsed = parseExpectationJson(text);
+  const expectation = parsed.ok ? parsed.value : null;
   const mustNotFlag = (expectation?.type ?? draft.expectation.type) === "must_not_flag";
   const touches =
     !!expectation &&
     touchesAddedLine(draft.input.diff, expectation.file, expectation.start_line, expectation.end_line);
   const trimmed = name.trim();
+  // Running stores nothing, so an unconfirmed must_not_flag may run; it only needs a usable draft.
+  const runnable = !!expectation && touches && trimmed.length > 0;
   const blocked =
-    !expectation ||
-    !touches ||
-    trimmed.length === 0 ||
-    (mustNotFlag && !confirmed) ||
-    preview.existing_case_id !== null ||
-    create.isPending;
+    !runnable || (mustNotFlag && !confirmed) || preview.existing_case_id !== null || create.isPending;
 
   const agentHref = `/agents/${preview.agent.id}?tab=evals`;
   const existingCaseId = preview.existing_case_id ?? (error?.reason === "case_exists" ? error.existingCaseId : null);
@@ -111,6 +112,11 @@ function PreviewForm({
         onError: (e) => setError(toCaseError(e)),
       },
     );
+  }
+
+  function handleRun() {
+    if (!expectation || !runnable) return;
+    runDraft.mutate({ findingId, body: { name: trimmed, expectation } });
   }
 
   const errorText = error
@@ -139,7 +145,7 @@ function PreviewForm({
               </Badge>
             )}
           </div>
-          <ExpectationJsonField initial={draft.expectation} onChange={setExpectation} />
+          <ExpectationJsonField text={text} onTextChange={setText} />
           {expectation && !touches && <div style={s.hint}>{t("reason.invalid_expectation")}</div>}
           {mustNotFlag && <Checkbox checked={confirmed} onChange={setConfirmed} label={t("confirm")} />}
           {preview.warnings.length > 0 && (
@@ -165,11 +171,21 @@ function PreviewForm({
               {errorText}
             </div>
           )}
+          {runDraft.isPending ? (
+            <EvalCaseRunBanner view={{ state: "running" }} />
+          ) : runDraft.isError ? (
+            <EvalCaseRunBanner view={{ state: "error", error: runDraft.error }} />
+          ) : runDraft.data ? (
+            <EvalCaseRunBanner view={{ state: "result", outcome: outcomeFromRun(runDraft.data) }} />
+          ) : null}
         </div>
       </div>
-      <div style={{ ...s.footer, padding: "16px 24px", borderTop: "1px solid var(--border)", background: "var(--bg-surface)" }}>
+      <div style={s.formFooter}>
         <Button kind="ghost" onClick={onClose}>
           {t("cancel")}
+        </Button>
+        <Button icon="Play" disabled={!runnable || runDraft.isPending} onClick={handleRun}>
+          {runDraft.isPending ? t("running") : t("runCase")}
         </Button>
         <Button kind="primary" icon="Check" disabled={blocked} onClick={handleSave}>
           {create.isPending ? t("saving") : t("save")}

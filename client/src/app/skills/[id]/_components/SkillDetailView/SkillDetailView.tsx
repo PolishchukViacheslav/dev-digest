@@ -1,5 +1,6 @@
 /* /skills/:id — Skill Editor: the skill list on the left, the open skill's header and
-   tabbed editor (Config / Preview / Versions / Stats) on the right. */
+   tabbed editor (Config / Preview / Evals / Versions / Stats / Context) on the right, with
+   "Run on evals" in its header. */
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
@@ -16,6 +17,7 @@ import { SkillCard } from "../../../_components/SkillCard/SkillCard";
 import type { SkillTab } from "../../constants";
 import { toSkillTab } from "../../helpers";
 import { SkillEditor } from "../SkillEditor/SkillEditor";
+import { RunSkillEvalsButton } from "./RunSkillEvalsButton";
 import { s } from "./styles";
 
 export function SkillDetailView({ skillId }: { skillId: string }) {
@@ -103,6 +105,7 @@ export function SkillDetailView({ skillId }: { skillId: string }) {
                 {t("detail.version", { version: skill.version })}
               </Badge>
               {!skill.enabled && <Badge color="var(--text-muted)">{t("detail.disabled")}</Badge>}
+              <RunSkillEvalsButton skillId={skill.id} onStarted={() => setTab("evals")} />
             </div>
             <div style={s.editorBody}>
               <SkillEditor skill={skill} tab={tab} onTab={setTab} />

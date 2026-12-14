@@ -1,7 +1,9 @@
 /* evalQueries — eval cases, runs, comparison and dashboard. No 'use client': a server prefetch can
-   import it too. Reads only: nothing here starts a model call. */
+   import it too. Reads only: nothing here starts a model call. Cases and runs belong to an owner, an
+   agent (/agents/:id/…) or a skill (/skills/:id/…); the agent-only factories delegate to the owner ones. */
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type {
+  EvalCase,
   EvalCasePreview,
   EvalCaseSummary,
   EvalDashboard,
@@ -9,6 +11,17 @@ import type {
   EvalRunList,
 } from "@devdigest/shared";
 import { api } from "../api";
+
+/** The agent or skill that owns eval cases and runs. */
+export type EvalOwner = { kind: "agent" | "skill"; id: string };
+
+export const agentOwner = (id: string): EvalOwner => ({ kind: "agent", id });
+export const skillOwner = (id: string): EvalOwner => ({ kind: "skill", id });
+
+/** API path of an owner: `/agents/:id` or `/skills/:id`. */
+export function evalOwnerPath(owner: EvalOwner): string {
+  return `/${owner.kind === "agent" ? "agents" : "skills"}/${encodeURIComponent(owner.id)}`;
+}
 
 /** How often the runs and dashboard lists refetch while a run is still `running`. */
 export const EVAL_POLL_MS = 2000;
@@ -38,31 +51,46 @@ export const evalQueries = {
       staleTime: 0,
     }),
 
-  casesAll: (agentId: string) => [...evalQueries.all(), "cases", agentId] as const,
+  /** Prefix of an owner's case list and case details. */
+  casesAll: (owner: EvalOwner) => [...evalQueries.all(), "cases", owner.kind, owner.id] as const,
 
   /**
-   * The agent's cases with their latest outcome. The latest finished run id is part of the key, so
+   * The owner's cases with their latest outcome. The latest finished suite run id is part of the key, so
    * the outcomes refetch by themselves when a run finishes; the old list stays on screen meanwhile.
    */
-  cases: (agentId: string, latestFinishedRunId: string | null) =>
+  ownerCases: (owner: EvalOwner, latestFinishedRunId: string | null) =>
     queryOptions({
-      queryKey: [...evalQueries.casesAll(agentId), latestFinishedRunId ?? "none"] as const,
-      queryFn: () => api.get<EvalCaseSummary[]>(`/agents/${agentId}/eval-cases`),
+      queryKey: [...evalQueries.casesAll(owner), "list", latestFinishedRunId ?? "none"] as const,
+      queryFn: () => api.get<EvalCaseSummary[]>(`${evalOwnerPath(owner)}/eval-cases`),
       placeholderData: keepPreviousData,
     }),
 
-  runsAll: (agentId: string) => [...evalQueries.all(), "runs", agentId] as const,
+  /** An agent's cases (EvalAgentView). */
+  cases: (agentId: string, latestFinishedRunId: string | null) =>
+    evalQueries.ownerCases(agentOwner(agentId), latestFinishedRunId),
 
-  runs: (agentId: string) =>
+  /** One case with its frozen input, for the case editor. */
+  caseDetail: (owner: EvalOwner, caseId: string) =>
     queryOptions({
-      queryKey: [...evalQueries.runsAll(agentId), "list"] as const,
-      queryFn: () => api.get<EvalRunList>(`/agents/${agentId}/eval-runs`),
+      queryKey: [...evalQueries.casesAll(owner), "detail", caseId] as const,
+      queryFn: () => api.get<EvalCase>(`${evalOwnerPath(owner)}/eval-cases/${encodeURIComponent(caseId)}`),
+    }),
+
+  runsAll: (owner: EvalOwner) => [...evalQueries.all(), "runs", owner.kind, owner.id] as const,
+
+  /** The owner's suite runs, newest first; refetches every EVAL_POLL_MS while one is running. */
+  ownerRuns: (owner: EvalOwner) =>
+    queryOptions({
+      queryKey: [...evalQueries.runsAll(owner), "list"] as const,
+      queryFn: () => api.get<EvalRunList>(`${evalOwnerPath(owner)}/eval-runs`),
       refetchInterval: (query) => pollWhileRunning(query.state.data),
     }),
 
+  runs: (agentId: string) => evalQueries.ownerRuns(agentOwner(agentId)),
+
   compare: (agentId: string, base: string, head: string) =>
     queryOptions({
-      queryKey: [...evalQueries.runsAll(agentId), "compare", base, head] as const,
+      queryKey: [...evalQueries.runsAll(agentOwner(agentId)), "compare", base, head] as const,
       queryFn: () =>
         api.get<EvalRunComparison>(
           `/agents/${agentId}/eval-runs/compare?base=${encodeURIComponent(base)}&head=${encodeURIComponent(head)}`,
