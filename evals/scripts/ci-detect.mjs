@@ -6,7 +6,7 @@
  *
  *   .claude/skills/<name>/**   OR  evals/skills/<name>/**   → run evals/skills/<name>  (content tier)
  *   .claude/agents/<name>.md   OR  evals/agents/<name>/**   → run evals/agents/<name>  (tool tier)
- *   CLAUDE.md / AGENTS.md / .mcp.json / anything under .claude/ / workflow cases / engine
+ *   any CLAUDE.md / AGENTS.md / .mcp.json / anything under .claude/ / workflow cases / engine
  *                                                          → run the workflow tier
  *   anything else (server/, client/, docs …)               → nothing runs
  *
@@ -64,13 +64,14 @@ const skippedSkills = skillNames.filter((n) => !hasEvals("skills", n));
 const agents = agentNames.filter((n) => hasEvals("agents", n));
 const skippedAgents = agentNames.filter((n) => !hasEvals("agents", n));
 
-// The workflow tier measures the LIVE harness, so anything that changes it re-triggers it: the
-// root CLAUDE.md / AGENTS.md, .mcp.json, anything under .claude/ (agent definitions decide dispatch,
-// skill descriptions decide activation, settings and rules shape the session), the workflow cases,
-// and the engine itself (src/, its package manifest and lockfile).
+// The workflow tier measures the LIVE harness, so anything that changes it re-triggers it: any
+// CLAUDE.md (the root one routes package work to the nested ones, e.g. server/CLAUDE.md), AGENTS.md,
+// .mcp.json, anything under .claude/ (agent definitions decide dispatch, skill descriptions decide
+// activation, settings and rules shape the session), the workflow cases, and the engine itself
+// (src/, its package manifest and lockfile).
 const runWorkflow = changed.some(
   (f) =>
-    f === "CLAUDE.md" ||
+    /(^|\/)CLAUDE\.md$/.test(f) ||
     f === "AGENTS.md" ||
     f === ".mcp.json" ||
     /^\.claude\//.test(f) ||

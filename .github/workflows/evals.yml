@@ -5,14 +5,17 @@
 #   skills   - content tier, one matrix entry per CHANGED skill that has evals. Blocks the PR.
 #   agents   - tool tier, one matrix entry per CHANGED agent that has evals. Blocks the PR.
 #   workflow - live harness (dispatch, skill activation, CLAUDE.md routing). Informational: never blocks.
+#   evals-gate - fixed-name check over changes/skills/agents; make THIS the required check in branch
+#              protection (matrix job names change with the skills and agents a PR touches).
 #
 # Only the evals of what changed run; the full `pnpm eval` never runs here. A manual run
 # (workflow_dispatch) treats every tracked harness file as changed, so all suites with evals run.
 #
 # Security (model jobs read a PR, so their input is untrusted):
 #   - the workflow token is read-only (permissions: contents: read) and is not kept in .git/config;
-#   - OPENROUTER_API_KEY is set only on the model jobs, and those jobs run only for same-repo PRs or
-#     a manual run. Fork PRs get no secrets and run only the `changes` job;
+#   - OPENROUTER_API_KEY is set only on the steps that call the model (not on install or setup steps),
+#     and those jobs run only for same-repo PRs or a manual run. Fork PRs get no secrets and run only
+#     the `changes` job;
 #   - model jobs take everything that can EXECUTE (.claude/settings*.json, .claude/hooks/, .mcp.json)
 #     from the base commit, and refuse a PR that adds `hooks:` / `mcpServers:` to an agent or skill;
 #     the PR's skill/agent text is still what gets evaluated;
@@ -26,6 +29,7 @@ on:
     paths:
       - '.claude/**'
       - 'CLAUDE.md'
+      - '**/CLAUDE.md'
       - '.mcp.json'
       - 'evals/**'
       - '.github/workflows/evals.yml'
@@ -96,7 +100,6 @@ jobs:
         name: ${{ fromJSON(needs.changes.outputs.skills) }}
     env:
       EVAL_BACKEND: openrouter
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       EVAL_MODEL: deepseek/deepseek-chat
       EVAL_JUDGE_MODEL: deepseek/deepseek-chat
       EVAL_MAX_TURNS_CAP: '15'
@@ -140,6 +143,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Require the OpenRouter secret
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           if [ -z "$OPENROUTER_API_KEY" ]; then
             echo "::error::Repository secret OPENROUTER_API_KEY is not set (Settings → Secrets and variables → Actions)."
@@ -150,6 +155,8 @@ jobs:
         run: pnpm eval:quality "$EVAL_NAME"
 
       - name: Skill evals
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: pnpm exec vitest run "skills/$EVAL_NAME"
 
       - name: Summary
@@ -172,7 +179,6 @@ jobs:
         name: ${{ fromJSON(needs.changes.outputs.agents) }}
     env:
       EVAL_BACKEND: openrouter
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       EVAL_MODEL: anthropic/claude-haiku-4.5
       EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
       # Ceiling, not a behaviour change: the largest agent case asks for maxTurns 25.
@@ -217,6 +223,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Require the OpenRouter secret
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           if [ -z "$OPENROUTER_API_KEY" ]; then
             echo "::error::Repository secret OPENROUTER_API_KEY is not set (Settings → Secrets and variables → Actions)."
@@ -224,6 +232,8 @@ jobs:
           fi
 
       - name: Agent evals
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: pnpm exec vitest run "agents/$EVAL_NAME"
 
       - name: Summary
@@ -243,7 +253,6 @@ jobs:
     continue-on-error: true
     env:
       EVAL_BACKEND: openrouter
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       EVAL_MODEL: anthropic/claude-haiku-4.5
       EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
       EVAL_MAX_TURNS_CAP: '25'
@@ -288,6 +297,8 @@ jobs:
       - name: Workflow evals (informational)
         id: run
         continue-on-error: true
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           if [ -z "$OPENROUTER_API_KEY" ]; then
             echo "::warning::OPENROUTER_API_KEY is not set; workflow evals skipped."
@@ -302,3 +313,27 @@ jobs:
       - name: Summary
         if: always()
         run: node scripts/ci-summary.mjs "workflow"
+
+  evals-gate:
+    # The one check to mark as required in branch protection: the skills/agents matrix job names change
+    # with the skills and agents a PR touches, so they cannot be required by name. Passes when the
+    # blocking jobs succeeded or were skipped (nothing to evaluate, or a fork PR); fails when one failed
+    # or was cancelled. The workflow job is informational and is not part of the gate.
+    needs: [changes, skills, agents]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail if a blocking eval job failed or was cancelled
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          SKILLS: ${{ needs.skills.result }}
+          AGENTS: ${{ needs.agents.result }}
+        run: |
+          echo "changes=$CHANGES skills=$SKILLS agents=$AGENTS"
+          for r in "$CHANGES" "$SKILLS" "$AGENTS"; do
+            case "$r" in
+              success|skipped) ;;
+              *) echo "::error::A blocking eval job ended with '$r'."; exit 1 ;;
+            esac
+          done

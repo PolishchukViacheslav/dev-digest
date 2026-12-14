@@ -28,7 +28,7 @@ Next.js 15 + React 19 · TanStack Query 5 · Vitest 2
   series: `pnpm eval:repeat <path> -n 5 --label <l>` → `pnpm eval:delta <a> <b>` · `pnpm eval:benchmark <path> -n 5` (with vs without).
   Never run the full `pnpm eval` for a single change.
 - Changed `.claude/skills/<s>/` → `eval:quality` + `skills/<s>` · changed `.claude/agents/<a>.md` → `agents/<a>` ·
-  changed `CLAUDE.md`, a skill/agent description or other routing → `eval:workflow`. No `evals/skills/<s>/` or
+  changed `CLAUDE.md` (any level), a skill/agent description or other routing → `eval:workflow`. No `evals/skills/<s>/` or
   `evals/agents/<a>/` yet → `pnpm eval:scaffold <s>` / `--agent <a>` first. CI (`.github/workflows/evals.yml`) runs the same mapping on PRs.
 
 ## Cross-package gotchas
