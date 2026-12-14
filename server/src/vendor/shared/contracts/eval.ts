@@ -51,16 +51,28 @@ export type EvalExpectation = z.infer<typeof EvalExpectation>;
 
 // ---- Frozen input + source ----
 
-/** Frozen file diff and PR text stored on a case. */
+const EvalPrText = z.object({
+  title: z.string().max(300),
+  description: z.string().max(4_000),
+});
+
+/**
+ * Frozen diff and PR text stored on a case. A case built from a finding holds ONE file; a manual or
+ * curated case may hold up to 20 (the files of its diff).
+ */
 export const EvalFrozenInput = z.object({
   diff: z.string().min(1).max(65_536),
-  files: z.array(z.string().min(1).max(500)).length(1),
-  pr: z.object({
-    title: z.string().max(300),
-    description: z.string().max(4_000),
-  }),
+  files: z.array(z.string().min(1).max(500)).min(1).max(20),
+  pr: EvalPrText,
 });
 export type EvalFrozenInput = z.infer<typeof EvalFrozenInput>;
+
+/** Input typed in the case editor: a unified diff and PR text. The server derives `files` from the diff headers. */
+export const EvalCaseInputDraft = z.object({
+  diff: z.string().min(1).max(65_536),
+  pr: EvalPrText,
+});
+export type EvalCaseInputDraft = z.infer<typeof EvalCaseInputDraft>;
 
 /** Where a case came from (the triaged finding). */
 export const EvalCaseSource = z.object({
@@ -87,24 +99,34 @@ export type EvalErrorReason = z.infer<typeof EvalErrorReason>;
 
 // ---- Cases ----
 
-/** Item of GET /agents/:id/eval-cases. */
+/**
+ * Latest outcome of a case: the newer of its result in the owner's latest finished suite run and its
+ * latest single-case run. `matches` = kept findings at the expected location.
+ */
+export const EvalCaseLastResult = z.object({
+  run_id: z.string(),
+  status: EvalCaseStatus,
+  error: EvalErrorReason.nullable(),
+  matches: z.number().int().min(0),
+  findings: z.number().int().min(0),
+  duration_ms: z.number().int().min(0),
+  cost_usd: z.number().nullable(),
+  finished_at: z.string(),
+});
+export type EvalCaseLastResult = z.infer<typeof EvalCaseLastResult>;
+
+/** Item of GET /agents/:id/eval-cases and GET /skills/:id/eval-cases. Exactly one of agent_id / skill_id is set. */
 export const EvalCaseSummary = z.object({
   id: z.string(),
-  agent_id: z.string(),
+  agent_id: z.string().nullable(),
+  skill_id: z.string().nullable(),
   name: z.string().min(1).max(80),
   expectation: EvalExpectation,
   source: EvalCaseSource.nullable(),
   notes: z.string().max(2_000).nullable(),
   created_at: z.string(),
   updated_at: z.string(),
-  last_result: z
-    .object({
-      run_id: z.string(),
-      status: EvalCaseStatus,
-      matches: z.number().int().min(0),
-      findings: z.number().int().min(0),
-    })
-    .nullable(),
+  last_result: EvalCaseLastResult.nullable(),
 });
 export type EvalCaseSummary = z.infer<typeof EvalCaseSummary>;
 
@@ -136,15 +158,49 @@ export const EvalCaseCreate = z.object({
 });
 export type EvalCaseCreate = z.infer<typeof EvalCaseCreate>;
 
-/** Body of PATCH /agents/:id/eval-cases/:caseId (at least one key). */
+/** Body of POST /agents/:id/eval-cases and POST /skills/:id/eval-cases (New eval case). */
+export const EvalManualCaseCreate = z.object({
+  name: z.string().min(1).max(80),
+  expectation: EvalExpectation,
+  input: EvalCaseInputDraft,
+  notes: z.string().max(2_000).nullable().optional(),
+});
+export type EvalManualCaseCreate = z.infer<typeof EvalManualCaseCreate>;
+
+/**
+ * Body of PATCH /agents/:id/eval-cases/:caseId and PATCH /skills/:id/eval-cases/:caseId (at least one key).
+ * `input` is accepted only for manual and curated cases; the input of a case built from a finding stays frozen.
+ */
 export const EvalCasePatch = z
   .object({
     name: z.string().min(1).max(80).optional(),
     expectation: EvalExpectation.optional(),
     notes: z.string().max(2_000).nullable().optional(),
+    input: EvalCaseInputDraft.optional(),
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'at least one field is required' });
 export type EvalCasePatch = z.infer<typeof EvalCasePatch>;
+
+/** Optional executing agent of a skill run (default: the agent of the skill's latest run, else the first enabled agent). */
+export const EvalRunAgentChoice = z.object({
+  agent_id: z.string().uuid().optional(),
+});
+export type EvalRunAgentChoice = z.infer<typeof EvalRunAgentChoice>;
+
+/** Body of POST /agents/:id/eval-case-runs and POST /skills/:id/eval-case-runs: run a case that is not stored. */
+export const EvalCaseDraft = EvalRunAgentChoice.extend({
+  name: z.string().min(1).max(80),
+  expectation: EvalExpectation,
+  input: EvalCaseInputDraft,
+});
+export type EvalCaseDraft = z.infer<typeof EvalCaseDraft>;
+
+/** Body of POST /findings/:id/eval-case-run: the preview's draft; the input is rebuilt from the finding. */
+export const EvalFindingCaseDraft = z.object({
+  name: z.string().min(1).max(80),
+  expectation: EvalExpectation,
+});
+export type EvalFindingCaseDraft = z.infer<typeof EvalFindingCaseDraft>;
 
 // ---- Runs ----
 
@@ -210,6 +266,24 @@ export const EvalCaseResult = z.object({
   duration_ms: z.number().int().min(0),
 });
 export type EvalCaseResult = z.infer<typeof EvalCaseResult>;
+
+/**
+ * Response of every single-case run (Run case). `run_id` is null for a draft: nothing is stored. A saved case's
+ * run is stored as a `case` run, which never appears in a run history, trend, callout, compare or dashboard.
+ */
+export const EvalCaseRun = z.object({
+  run_id: z.string().nullable(),
+  case_id: z.string().nullable(),
+  agent_id: z.string(),
+  agent_name: z.string(),
+  agent_version: z.number().int(),
+  provider: Provider,
+  model: z.string(),
+  started_at: z.string(),
+  finished_at: z.string(),
+  result: EvalCaseResult,
+});
+export type EvalCaseRun = z.infer<typeof EvalCaseRun>;
 
 export const EvalRunStatus = z.enum(['running', 'completed', 'failed']);
 export type EvalRunStatus = z.infer<typeof EvalRunStatus>;

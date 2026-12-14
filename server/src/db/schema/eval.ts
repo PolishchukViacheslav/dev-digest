@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  check,
   pgTable,
   uuid,
   text,
@@ -16,8 +17,9 @@ import { pullRequests } from './pulls';
 // ============================================================ Eval / Conformance / Compose
 
 /**
- * Agent-owned eval cases. No FK on agent_id / source_finding_id: a case outlives
- * its agent, finding, review and PR (frozen input lives on the case itself).
+ * Eval cases owned by an agent (agent_id) or a skill (skill_id); exactly one is set. No FK on
+ * agent_id / skill_id / source_finding_id: a case outlives its owner, finding, review and PR (frozen input
+ * lives on the case itself).
  * jsonb shapes mirror the EvalExpectation / EvalFrozenInput / EvalCaseSource
  * contracts; typed locally because drizzle-kit loads this file outside the TS
  * path aliases (cannot import @devdigest/shared).
@@ -29,7 +31,8 @@ export const evalCases = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
-    agentId: uuid('agent_id').notNull(),
+    agentId: uuid('agent_id'),
+    skillId: uuid('skill_id'),
     name: text('name').notNull(),
     expectation: jsonb('expectation').$type<unknown>().notNull(),
     input: jsonb('input').$type<unknown>().notNull(),
@@ -43,12 +46,15 @@ export const evalCases = pgTable(
     // NULL source_finding_id (curated cases) stay distinct.
     uniqueIndex('eval_cases_agent_source_uq').on(t.agentId, t.sourceFindingId),
     index('eval_cases_ws_agent_idx').on(t.workspaceId, t.agentId),
+    index('eval_cases_ws_skill_idx').on(t.workspaceId, t.skillId),
+    check('eval_cases_one_owner_ck', sql`(${t.agentId} is null) <> (${t.skillId} is null)`),
   ],
 );
 
 /**
- * One eval run of an agent over a frozen snapshot of its cases + config.
- * `results` is appended per case with a single SQL statement (jsonb concat).
+ * One eval run over a frozen snapshot of cases + config. `agent_id` is the executing agent; `skill_id` is set
+ * when the run belongs to a skill's case set. `kind`: 'suite' = every case of the owner, 'case' = one saved
+ * case (never listed in histories). `results` is appended per case with a single SQL statement (jsonb concat).
  */
 export const evalRuns = pgTable(
   'eval_runs',
@@ -59,6 +65,10 @@ export const evalRuns = pgTable(
       .references(() => workspaces.id, { onDelete: 'cascade' }),
     agentId: uuid('agent_id').notNull(),
     agentName: text('agent_name').notNull(),
+    skillId: uuid('skill_id'),
+    kind: text('kind', { enum: ['suite', 'case'] })
+      .notNull()
+      .default('suite'),
     status: text('status', { enum: ['running', 'completed', 'failed'] })
       .notNull()
       .default('running'),
@@ -82,6 +92,7 @@ export const evalRuns = pgTable(
   },
   (t) => [
     index('eval_runs_ws_agent_started_idx').on(t.workspaceId, t.agentId, t.startedAt.desc()),
+    index('eval_runs_ws_skill_started_idx').on(t.workspaceId, t.skillId, t.startedAt.desc()),
     // Race-safe "1 running run per agent".
     uniqueIndex('eval_runs_one_running_uq')
       .on(t.agentId)
