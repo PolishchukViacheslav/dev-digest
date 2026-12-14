@@ -3,7 +3,7 @@ import { Verdict, Finding } from './findings.js';
 import { Conformance, Provider, CiFailOn } from './knowledge.js';
 
 /**
- * A4 — CI / Compose / Conformance API contracts (L06).
+ * A4 — CI / Compose / Conformance API contracts.
  *
  * These EXTEND the barrel; they do not modify existing contract files. The base
  * `Conformance` lives in `knowledge.ts`; here we add the *API-facing*
@@ -147,7 +147,7 @@ export type CiRun = z.infer<typeof CiRun>;
 
 /**
  * The artifact shape uploaded by the CI action (`devdigest-result.json`).
- * Ingested back on refresh to populate `ci_runs` (L06).
+ * Ingested back on refresh to populate `ci_runs`.
  */
 export const CiResultArtifact = z.object({
   findings_count: z.number().int(),
