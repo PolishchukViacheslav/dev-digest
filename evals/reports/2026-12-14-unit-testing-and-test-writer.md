@@ -21,7 +21,7 @@ Every number below comes from persisted run records and can be recomputed:
 | agent evals: the isReviewStale case | `evals/agents/test-writer/` |
 | workflow tier: 6th case (test-writer dispatch); the 5 bundled cases re-pointed at this repo's real routing targets | `evals/workflow/review-workflow.cases.ts` |
 | Covers rule in the agent's Hard rules | `.claude/agents/test-writer.md` |
-| CI: changed-only skill/agent/workflow evals on OpenRouter | `.github/workflows/evals.yml`, `evals/scripts/ci-detect.mjs`, `evals/scripts/ci-summary.mjs` |
+| CI: changed-only skill/agent/workflow evals on OpenRouter, plus a fixed-name `evals-gate` job. **Branch protection should require `evals-gate`**: the skills/agents matrix job names change with each PR, so they cannot be required by name. | `.github/workflows/evals.yml`, `evals/scripts/ci-detect.mjs`, `evals/scripts/ci-summary.mjs` |
 | CLAUDE.md: eval commands, `evals/` map row, change → eval rule | `CLAUDE.md`, `evals/CLAUDE.md` |
 
 Engine fixes found while running (all in `evals/src/`, covered by `pnpm exec vitest run src`):
@@ -73,9 +73,10 @@ statement that a regex can decide became a `type: regex` grader (statement kept 
 (`grade.mjs` and `grade.mjs --llm-only`). Code and LLM agreed on **36 of 36** code-graded verdicts (46/46
 overall). The LLM-only pass cost $0.043 on Haiku for 6 runs, the code checks $0.
 
-Remaining skill gap seen by skill-creator: `no-real-uuid-uniqueness` fails with the skill in both iterations
-(the model asserts two real `randomUUID()` values differ). The skill says ids must not decide a result but does
-not name this case: a candidate for the next skill edit.
+`no-real-uuid-uniqueness` fails with the skill in both skill-creator iterations, but each of those is a single
+run per configuration, graded by the regex on the file the subagent wrote. The 5-run series in §4 (evals package,
+LLM judge on the answer text) gives **5/5 with the skill and 0/5 without**. So no conclusion about a skill gap is
+drawn from the two single runs; the series is the measurement.
 
 ## 2. Own case: isReviewStale
 
@@ -279,26 +280,80 @@ Trace (from `results/h10-workflow-test-writer.log`, same facts in the row's `tra
 ```
 
 The whole workflow tier was run once after the 5 bundled cases were re-pointed at this repo's routing targets
-(`pnpm eval:workflow`, `run_id 20261214T143755`): 6/6 passed.
+(`pnpm eval:workflow`, `run_id 20261214T143755`): **6/6 vitest tests passed; 5/6 outcomes true; the activation
+case missed (indicative, not a gate)**.
 - `server/CLAUDE.md` read and `architecture-reviewer` dispatched;
 - `docs/agent-prompts/README.md` read;
 - `reviewer-core/INSIGHTS.md` read;
 - the near-miss negative stayed negative;
 - test-writer dispatched again (22 turns);
-- the activation-positive case hit its 15-turn cap without invoking the Skill tool. That case is `indicative`
-  (logged as a warning, not a failure), as the package README defines for activation cases.
+- the activation-positive case hit its 15-turn cap without invoking the Skill tool: its row has `outcome: false`.
+  The case is `indicative`, so vitest logs a warning instead of failing, as the package README defines for
+  activation cases.
 
 
 ## 7. Spend
 
-All evals-package rows from this session (`node scripts/practice-table.mjs --from 20261214T130000 --to
-20261214T235959`, infrastructure rows excluded): task 163,029 input → 476,766 output tokens, judge 157,914 output
-tokens, SDK cost estimate **$6.73**. The subscription bills nothing per token, so this is the size of the work at API
-list prices. The first two smoke rows predate the provenance fields, so they show no model.
+Subscription runs (Claude Code login), every row from the first smoke run to the break simulation. Command and
+its exact output:
+
+```
+$ node scripts/practice-table.mjs --from 20261214T130000 --to 20261214T145326 | sed -n '1p;$p'
+rows: 94 (excluded as infrastructure failures: 21) · run_id 20261214T130133 … 20261214T145326 · configs: candidate, baseline
+tokens: task 187708 in → 531742 out · judge 170 in → 173407 out · SDK cost estimate $7.41 · models: , claude-haiku-4-5 / judge claude-sonnet-5
+```
+
+The subscription bills nothing per token, so $7.41 is the size of the work at API list prices. The 21 excluded rows
+are the invalid benchmark. The empty model name is the first two smoke rows, which predate the provenance fields.
+OpenRouter runs (§8) are listed there with their own window.
 
 Skill-creator: 12 Haiku subagent runs, 387,710 + 358,628 tokens (iteration-1 / iteration-2, from `timing.json`).
 Grading: Haiku judge $0.0203 (iteration-1), $0.0426 (iteration-1, LLM-only cross-check), $0.0209 (iteration-2).
 
+
+## 8. The same gates on the CI backend (OpenRouter)
+
+CI runs skills on `deepseek/deepseek-chat` and agents on `anthropic/claude-haiku-4.5`, but everything above was
+measured on Haiku through the Claude Code login. So the gates were re-run locally with the CI settings
+(`EVAL_BACKEND=openrouter`, the models from `evals.yml`, `EVAL_MAX_TURNS_CAP` 15 for skills and 25 for agents),
+using the OpenRouter key from `server/.env`. Rows `20261214T151347`–`20261214T152612`, 23 rows, 0 infrastructure
+failures.
+
+| run | rows | own case (threshold 1.0) | review-summary | session | comment practice, judge = regex? |
+|---|---|---|---|---|---|
+| full skill (`ba9bb119`), `pnpm eval:repeat skills/unit-testing -n 3 --label or-skill-full` | `151347`–`151802` | **3/3 pass** (scores 1, 1, 1) | 3/3 pass | 3/3 pass | yes, 9/9 rows |
+| `break-pr.patch` applied (`4e511dcd`), `--label or-skill-break`; file restored to `ba9bb119` afterwards | `152012`–`152305` | **0/3 pass** (0.75 each) | 3/3 pass | 3/3 pass | yes; comment practice 0/3 in every case |
+| test-writer v2, `pnpm exec vitest run agents/test-writer` on `anthropic/claude-haiku-4.5` | `152445` | — | — | — | agent case 1/1 pass, score 1.0 (4/4 practices incl. Covers) |
+| architecture-reviewer (its eval folder is new in this PR, so PR #15's agents job runs it too), `pnpm exec vitest run agents/architecture-reviewer` on `anthropic/claude-haiku-4.5` | `152612` | — | — | — | 4/4 cases pass, score 1.0 each (threshold 1.0) |
+
+**Decision: keep the own case at threshold 1.0 on DeepSeek.** With the full skill it passed every run on both
+backends (Haiku 5/5, DeepSeek 3/3). With the two rules removed it failed every run on both (Haiku 0/3,
+DeepSeek 0/3). So on PR #15 the `skills` job is expected green, and on the break PR red.
+
+Spend at OpenRouter prices:
+
+```
+$ node scripts/practice-table.mjs --from 20261214T151347 --to 20261214T152612 | sed -n '1p;$p'
+rows: 23 (excluded as infrastructure failures: 0) · run_id 20261214T151347 … 20261214T152612 · configs: candidate
+tokens: task 25457 in → 37681 out · judge 29553 in → 9383 out · SDK cost estimate $0.38 · models: deepseek/deepseek-chat, anthropic/claude-haiku-4.5 / judge deepseek/deepseek-chat, anthropic/claude-haiku-4.5
+```
+
+DeepSeek rows carry OpenRouter's real `usage.cost`. The agent row's task cost is the Agent SDK's estimate. A
+whole `skills` job on DeepSeek costs about $0.007 (one run of 3 cases, task + judge).
+
+## UI evidence (eval pipeline product screens)
+
+Screenshots of the running app next to the mockup each one implements. The product work and its tests are
+described in `specs/eval-pipeline.md`; this table only points at the evidence.
+
+| Screen | Screenshot | Mockup |
+|---|---|---|
+| Turn into eval case → Run case result in the modal | [`screens/turn-into-eval-case-run-result.png`](../../specs/assets/eval-pipeline/screens/turn-into-eval-case-run-result.png) | [mockup 6](../../specs/assets/eval-pipeline/mockup-6-case-modal.jpg) |
+| Agent → Evals tab: N / M passing, Run all evals, New eval case, per-row actions | [`screens/agent-evals-tab.png`](../../specs/assets/eval-pipeline/screens/agent-evals-tab.png) | [mockup 5](../../specs/assets/eval-pipeline/mockup-5-evals-tab.jpg) |
+| Case editor: new case (Diff / Files / PR meta, expected output JSON, Finding skeleton) | [`screens/case-editor-new.png`](../../specs/assets/eval-pipeline/screens/case-editor-new.png) | [mockup 6](../../specs/assets/eval-pipeline/mockup-6-case-modal.jpg) |
+| Case editor: edit with the last run result | [`screens/case-editor-edit-last-run.png`](../../specs/assets/eval-pipeline/screens/case-editor-edit-last-run.png) | [mockup 6](../../specs/assets/eval-pipeline/mockup-6-case-modal.jpg) |
+| Skill → Evals tab | [`screens/skill-evals-tab.png`](../../specs/assets/eval-pipeline/screens/skill-evals-tab.png) | [mockup 7](../../specs/assets/eval-pipeline/mockup-7-skill-evals.jpg) |
+| Compare two runs | [`screens/compare-two-runs.png`](../../specs/assets/eval-pipeline/screens/compare-two-runs.png) | [mockup 4](../../specs/assets/eval-pipeline/mockup-4-compare.jpg) |
 
 ## Reproduce
 
