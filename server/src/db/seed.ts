@@ -7,6 +7,7 @@ import {
   SECURITY_REVIEWER_PROMPT,
   PERFORMANCE_REVIEWER_PROMPT,
 } from './seed-prompts.js';
+import { SECURITY_EVAL_FIXTURES } from './seed-eval-fixtures.js';
 
 /** Default provider/model for the built-in reviewer agents. */
 const DEFAULT_PROVIDER = 'openrouter' as const;
@@ -252,6 +253,32 @@ export async function seed(db: Db): Promise<{ workspaceId: string; userId: strin
       .from(t.agents)
       .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.name, a.name)));
     if (!existing) await db.insert(t.agents).values(a);
+  }
+
+  // ---- curated eval cases for the Security Reviewer (fixed ids → idempotent) ----
+  const [securityAgent] = await db
+    .select({ id: t.agents.id })
+    .from(t.agents)
+    .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.name, 'Security Reviewer')));
+  if (!securityAgent) {
+    console.warn('seed: agent "Security Reviewer" not found, skipping curated eval cases');
+  } else {
+    await db
+      .insert(t.evalCases)
+      .values(
+        SECURITY_EVAL_FIXTURES.map((f) => ({
+          id: f.id,
+          workspaceId,
+          agentId: securityAgent.id,
+          name: f.name,
+          expectation: f.expectation,
+          input: f.input,
+          source: null,
+          sourceFindingId: null,
+          notes: f.notes,
+        })),
+      )
+      .onConflictDoNothing({ target: t.evalCases.id });
   }
 
   return { workspaceId, userId };

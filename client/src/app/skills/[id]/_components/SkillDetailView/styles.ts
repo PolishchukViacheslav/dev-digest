@@ -46,7 +46,7 @@ export const s = {
     display: "flex",
     alignItems: "center",
     gap: 12,
-    padding: "16px 28px 0",
+    padding: "16px 24px 0 28px",
     flexShrink: 0,
   } satisfies CSSProperties,
   headIcon: { color: "var(--accent)", flexShrink: 0 } satisfies CSSProperties,
@@ -58,5 +58,7 @@ export const s = {
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   } satisfies CSSProperties,
+  headActions: { marginLeft: "auto", display: "flex", alignItems: "center", gap: 10, flexShrink: 0 } satisfies CSSProperties,
+  headError: { fontSize: 12, color: "var(--crit)", maxWidth: 320 } satisfies CSSProperties,
   editorBody: { flex: 1, minHeight: 0, overflow: "auto" } satisfies CSSProperties,
 } as const;

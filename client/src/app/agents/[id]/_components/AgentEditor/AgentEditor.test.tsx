@@ -82,5 +82,6 @@ describe("Agent Editor — Config form", () => {
   it("lists the Context tab next to Config and Skills", () => {
     renderWithIntl(<AgentEditor agent={AGENT} tab="config" onTab={() => {}} />);
     expect(screen.getByText("Context")).toBeInTheDocument();
+    expect(screen.getByText("Evals")).toBeInTheDocument();
   });
 });

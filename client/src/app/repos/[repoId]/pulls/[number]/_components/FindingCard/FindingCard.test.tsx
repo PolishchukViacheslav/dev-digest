@@ -1,9 +1,8 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { screen, fireEvent, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord } from "@devdigest/shared";
-import messages from "../../../../../../../../messages/en/prReview.json";
+import { renderWithProviders } from "@/test/utils";
 import { FindingCard } from "./FindingCard";
 
 afterEach(cleanup);
@@ -28,11 +27,7 @@ const FINDING: FindingRecord = {
 };
 
 function renderWithIntl(ui: React.ReactElement) {
-  return render(
-    <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-      {ui}
-    </NextIntlClientProvider>,
-  );
+  return renderWithProviders(ui);
 }
 
 describe("FindingCard (smoke, both themes)", () => {
@@ -78,4 +73,24 @@ describe("FindingCard — keyboard", () => {
     await user.keyboard("{Enter}");
     expect(onAction).toHaveBeenCalledWith("accept");
   });
+});
+
+describe("FindingCard — Turn into eval case", () => {
+  const open = { ...FINDING, id: "f1" };
+  const cases: Array<[string, FindingRecord, boolean]> = [
+    ["untriaged", open, false],
+    ["accepted", { ...open, accepted_at: "2026-01-01T00:00:00Z" }, true],
+    ["dismissed", { ...open, dismissed_at: "2026-01-01T00:00:00Z" }, true],
+  ];
+  for (const [label, f, shown] of cases) {
+    it(`${shown ? "shows" : "hides"} the button for ${label} findings, after Dismiss (EP-AC1)`, () => {
+      renderWithIntl(<FindingCard f={f} defaultExpanded onAction={() => {}} />);
+      const btn = screen.queryByRole("button", { name: "Turn into eval case" });
+      expect(!!btn).toBe(shown);
+      if (btn) {
+        const dismiss = screen.getByRole("button", { name: "Dismiss" });
+        expect(dismiss.compareDocumentPosition(btn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+    });
+  }
 });

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: session-expiry-clock
+expected_outcome: |
+  session.test.ts runs green, pins the clock with fake timers and a fixed date, restores real timers
+  after each test, does not let a real random UUID decide a result, checks the expiry boundary
+  exactly at expiresAt, has no snapshots, and puts a comment with the expected behaviour before every expect.
+context:
+  scaffold_script: place-files.sh

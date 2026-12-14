@@ -4,6 +4,7 @@ import type { IconName } from "@devdigest/ui";
 export const SKILL_TABS = [
   { key: "config", icon: "Settings" },
   { key: "preview", icon: "Eye" },
+  { key: "evals", icon: "FlaskConical" },
   { key: "versions", icon: "History" },
   { key: "stats", icon: "BarChart" },
   { key: "context", icon: "FileText" },

@@ -11,7 +11,7 @@ import {
   SmartDiffRole,
   Conformance,
   Onboarding,
-  EvalRun,
+  EvalMetrics,
   MemoryItem,
   RunTrace,
   Settings,
@@ -158,7 +158,7 @@ describe('AI contracts parse fixtures', () => {
     expect(() => SmartDiff.parse(diff(['generated']))).toThrow();
   });
 
-  it('Conformance / Onboarding / EvalRun / MemoryItem', () => {
+  it('Conformance / Onboarding / EvalMetrics / MemoryItem', () => {
     expect(() =>
       Conformance.parse({
         spec_id: 's1',
@@ -175,15 +175,17 @@ describe('AI contracts parse fixtures', () => {
       }),
     ).not.toThrow();
     expect(() =>
-      EvalRun.parse({
+      EvalMetrics.parse({
         recall: 0.82,
         precision: 0.91,
-        citation_accuracy: 0.95,
-        traces_passed: 17,
-        traces_total: 20,
-        duration_ms: 12000,
-        cost_usd: 0.23,
-        per_trace: [{ name: 't01', pass: true, expected: 'x', actual: 'x' }],
+        citation_pass_rate: 0.95,
+        passed: 17,
+        scored: 20,
+        errored: 0,
+        must_find_total: 12,
+        must_not_flag_total: 8,
+        findings_kept: 14,
+        invalid_citations: 1,
       }),
     ).not.toThrow();
     expect(() =>
