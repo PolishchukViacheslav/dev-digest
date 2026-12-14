@@ -1,6 +1,6 @@
 ---
 name: unit-testing
-description: Rules for hermetic unit tests in DevDigest — plain `*.test.ts` files in server/ and reviewer-core/ (not `*.it.test.ts`). Fixed clock, cleanup after every test, mock only I/O boundaries, LLM through a fake provider checked by structure, no snapshots of dynamic output, and a comment with the expected behaviour before every assertion. Use when writing, extending or reviewing a unit test.
+description: Rules for hermetic unit tests in DevDigest — plain `*.test.ts` files in server/ and reviewer-core/ (not `*.it.test.ts`). Fixed clock, cleanup after every test, mock only I/O boundaries, LLM through a fake provider, and no snapshots of dynamic output. Use when writing, extending or reviewing a unit test.
 ---
 
 # Unit testing
@@ -59,9 +59,6 @@ are out of scope here.
   (`server/src/vendor/shared/adapters.ts`), typed against it so the compiler catches drift:
   `const llm: LLMProvider = { ... }` or `class FakeLlmProvider implements LLMProvider`. It returns
   canned responses.
-- Check LLM output by its **parsed structure** — fields, types, counts — never by raw text or exact
-  model-generated strings. To check what went into a prompt, use `toContain(<input>)`, not an exact
-  match.
 - Prompt quality belongs in the eval harness (`evals/`), not in vitest.
 
 ## 5. No snapshots of dynamic output
@@ -70,30 +67,6 @@ are out of scope here.
   random ids.
 - Use `toMatchObject()` with `expect.any(String)` / `expect.any(Number)` for the dynamic parts, or
   compare timestamps against the fixed clock.
-
-## 6. A comment with the expected behaviour before every assertion
-
-The comment states the behavioural contract, so a reader can tell intent from what the code happens
-to do today, and a tautological test becomes visible.
-
-- Put the comment on the line directly above each `expect` (e.g.
-  `// creating two users with the same email must fail`). Setup code goes above the comment, never
-  between the comment and the `expect`: a comment at the top of the test does not cover an `expect`
-  further down.
-- Consecutive `expect` lines that check one contract may share one comment; an `expect` after a new
-  action (moving the clock, a second call) gets its own.
-
-  ```ts
-  it('expires a token after its TTL', () => {
-    const token = issueToken({ ttlMs: 60_000 });
-    // a fresh token is valid
-    expect(isValid(token)).toBe(true);
-
-    vi.advanceTimersByTime(60_000);
-    // at the TTL the token is no longer valid
-    expect(isValid(token)).toBe(false);
-  });
-  ```
 
 - If the contract is unclear, write `// TODO: contract unclear — skipping assertion` instead of
   asserting current behaviour. If a test exposes a suspected bug, leave
