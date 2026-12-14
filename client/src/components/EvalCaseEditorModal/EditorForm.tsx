@@ -55,6 +55,18 @@ export function EditorForm({ owner, ownerName, initial, runAgentId, onClose }: E
   const [runOnSave, setRunOnSave] = useState(false);
   const [lastRun, setLastRun] = useState<"saved" | "draft" | null>(null);
 
+  // A draft's Run case result belongs to the draft that ran: any edit clears it. The saved case's stored
+  // last run (and a run of the saved case) stays, because it still describes the stored case.
+  function edited<T>(set: (value: T) => void) {
+    return (value: T) => {
+      set(value);
+      runDraft.reset();
+      setLastRun((current) => (current === "draft" ? null : current));
+    };
+  }
+  const editName = edited(setName);
+  const editText = edited(setText);
+
   // A case built from a finding keeps the input it was frozen with.
   const frozen = initial && initial.source !== null ? initial.input : null;
   const input: EvalCaseInputDraft = frozen
@@ -170,7 +182,7 @@ export function EditorForm({ owner, ownerName, initial, runAgentId, onClose }: E
       <div style={s.grid}>
         <div style={s.left}>
           <FormField label={t("editor.nameLabel")} required>
-            <TextInput value={name} onChange={setName} maxLength={NAME_MAX} mono />
+            <TextInput value={name} onChange={editName} maxLength={NAME_MAX} mono />
           </FormField>
           <p style={s.sectionLabel}>{t("editor.inputLabel")}</p>
           {frozen ? (
@@ -184,9 +196,9 @@ export function EditorForm({ owner, ownerName, initial, runAgentId, onClose }: E
               prTitle={prTitle}
               prDescription={prDescription}
               files={files}
-              onDiffChange={setDiff}
-              onPrTitleChange={setPrTitle}
-              onPrDescriptionChange={setPrDescription}
+              onDiffChange={edited(setDiff)}
+              onPrTitleChange={edited(setPrTitle)}
+              onPrDescriptionChange={edited(setPrDescription)}
             />
           )}
         </div>
@@ -194,15 +206,15 @@ export function EditorForm({ owner, ownerName, initial, runAgentId, onClose }: E
           <ExpectationJsonField
             label={t("editor.expectedOutput")}
             text={text}
-            onTextChange={setText}
+            onTextChange={editText}
             rows={12}
             action={
-              <Button size="sm" icon="Plus" onClick={() => setText(skeletonText(input.diff))}>
+              <Button size="sm" icon="Plus" onClick={() => editText(skeletonText(input.diff))}>
                 {t("editor.skeleton")}
               </Button>
             }
           />
-          <ExpectationControls text={text} files={files} onTextChange={setText} />
+          <ExpectationControls text={text} files={files} onTextChange={editText} />
           {expectation && !touches && <p style={s.hint}>{t("editor.rangeHint", { file: expectation.file })}</p>}
           {saveErrorText && (
             <div role="alert" style={s.alert}>

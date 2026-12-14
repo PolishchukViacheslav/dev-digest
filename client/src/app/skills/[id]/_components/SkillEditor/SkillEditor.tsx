@@ -18,10 +18,15 @@ export function SkillEditor({
   skill,
   tab,
   onTab,
+  evalAgentId,
+  onEvalAgent,
 }: {
   skill: Skill;
   tab: SkillTab;
   onTab: (tab: SkillTab) => void;
+  /** Agent picked for the skill's eval runs (shared with the header "Run on evals"); null = default. */
+  evalAgentId: string | null;
+  onEvalAgent: (agentId: string) => void;
 }) {
   const t = useTranslations("skills");
   const tabs = SKILL_TABS.map((tb) => ({
@@ -38,7 +43,15 @@ export function SkillEditor({
         {/* Keyed by skill: opening another skill starts the form from that skill's values. */}
         {tab === "config" && <ConfigTab key={skill.id} skill={skill} />}
         {tab === "preview" && <PreviewTab body={skill.body} />}
-        {tab === "evals" && <EvalsTab key={skill.id} skillId={skill.id} skillName={skill.name} />}
+        {tab === "evals" && (
+          <EvalsTab
+            key={skill.id}
+            skillId={skill.id}
+            skillName={skill.name}
+            pickedAgentId={evalAgentId}
+            onPickAgent={onEvalAgent}
+          />
+        )}
         {tab === "versions" && <VersionsTab skillId={skill.id} currentVersion={skill.version} />}
         {tab === "stats" && <StatsTab skillId={skill.id} />}
         {tab === "context" && <ContextTab key={skill.id} skillId={skill.id} />}

@@ -114,6 +114,16 @@ function PreviewForm({
     );
   }
 
+  // A Run case result belongs to the draft that ran; once the name or expectation changes it no longer applies.
+  function editName(next: string) {
+    setName(next);
+    runDraft.reset();
+  }
+  function editText(next: string) {
+    setText(next);
+    runDraft.reset();
+  }
+
   function handleRun() {
     if (!expectation || !runnable) return;
     runDraft.mutate({ findingId, body: { name: trimmed, expectation } });
@@ -132,7 +142,7 @@ function PreviewForm({
       <div style={s.grid}>
         <div style={s.left}>
           <FormField label={t("nameLabel")} required>
-            <TextInput value={name} onChange={setName} maxLength={80} />
+            <TextInput value={name} onChange={editName} maxLength={80} />
           </FormField>
           <FrozenInputTabs input={draft.input} />
         </div>
@@ -145,7 +155,7 @@ function PreviewForm({
               </Badge>
             )}
           </div>
-          <ExpectationJsonField text={text} onTextChange={setText} />
+          <ExpectationJsonField text={text} onTextChange={editText} />
           {expectation && !touches && <div style={s.hint}>{t("reason.invalid_expectation")}</div>}
           {mustNotFlag && <Checkbox checked={confirmed} onChange={setConfirmed} label={t("confirm")} />}
           {preview.warnings.length > 0 && (

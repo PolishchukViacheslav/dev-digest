@@ -194,6 +194,30 @@ describe("EvalCasePreviewModal", () => {
     );
   });
 
+  it("editing the expectation clears the last Run case result", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      init?.method === "POST" && isRunCall(url) ? jsonResponse(caseRun()) : jsonResponse(preview()),
+    );
+    renderWithProviders(<EvalCasePreviewModal findingId="f1" onClose={() => {}} />);
+    await user.click(await screen.findByRole("button", { name: "Run case" }));
+    // the result of the draft that ran is shown
+    expect(await screen.findByText(/Last run passed/)).toBeInTheDocument();
+
+    const json = screen.getByRole("textbox", { name: /Expectation/ });
+    await user.type(json, " ");
+    // once the expectation text changes, that result no longer describes the draft, so it disappears
+    expect(screen.queryByText(/Last run passed/)).not.toBeInTheDocument();
+    // Run case is available again for the edited draft
+    expect(runCase()).toBeEnabled();
+
+    await user.click(runCase());
+    expect(await screen.findByText(/Last run passed/)).toBeInTheDocument();
+    await user.type(screen.getByRole("textbox", { name: /^Name/ }), "-x");
+    // editing the name clears it too
+    expect(screen.queryByText(/Last run passed/)).not.toBeInTheDocument();
+  });
+
   it("Run case is disabled for invalid JSON or a range off the diff, and a 500 config_error shows as an alert", async () => {
     const user = userEvent.setup();
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>

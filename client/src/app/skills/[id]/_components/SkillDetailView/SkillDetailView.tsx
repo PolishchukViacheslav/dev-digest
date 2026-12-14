@@ -3,6 +3,7 @@
    "Run on evals" in its header. */
 "use client";
 
+import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Badge, ErrorState, Icon, Skeleton } from "@devdigest/ui";
@@ -28,6 +29,11 @@ export function SkillDetailView({ skillId }: { skillId: string }) {
   const { data: skill, isLoading, isError, error, refetch } = useGetSkill(skillId);
 
   const tab = toSkillTab(search.get("tab"));
+  // The agent picked in the Evals tab, kept here so the header "Run on evals" runs with the same one.
+  // Tied to the skill: opening another skill starts from its default again.
+  const [evalPick, setEvalPick] = useState<{ skillId: string; agentId: string } | null>(null);
+  const evalAgentId = evalPick?.skillId === skillId ? evalPick.agentId : null;
+  const pickEvalAgent = (agentId: string) => setEvalPick({ skillId, agentId });
   const setTab = (next: SkillTab) => {
     const sp = new URLSearchParams(search.toString());
     sp.set("tab", next);
@@ -105,10 +111,10 @@ export function SkillDetailView({ skillId }: { skillId: string }) {
                 {t("detail.version", { version: skill.version })}
               </Badge>
               {!skill.enabled && <Badge color="var(--text-muted)">{t("detail.disabled")}</Badge>}
-              <RunSkillEvalsButton skillId={skill.id} onStarted={() => setTab("evals")} />
+              <RunSkillEvalsButton skillId={skill.id} pickedAgentId={evalAgentId} onStarted={() => setTab("evals")} />
             </div>
             <div style={s.editorBody}>
-              <SkillEditor skill={skill} tab={tab} onTab={setTab} />
+              <SkillEditor skill={skill} tab={tab} onTab={setTab} evalAgentId={evalAgentId} onEvalAgent={pickEvalAgent} />
             </div>
           </div>
         )}

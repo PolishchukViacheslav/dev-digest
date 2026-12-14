@@ -132,6 +132,10 @@ describe("EvalCaseEditorModal", () => {
       input: { diff: DIFF, pr: { title: "Add query", description: "" } },
     });
     expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+
+    fireEvent.change(within(dialog).getByRole("spinbutton", { name: "End line" }), { target: { value: "12" } });
+    // editing the expectation clears the draft's result: it described the draft that ran, not this one
+    expect(within(dialog).queryByText(/Last run failed/)).toBeNull();
   });
 
   it("shows a case built from a finding as frozen input and names the field of a 422 on save", async () => {

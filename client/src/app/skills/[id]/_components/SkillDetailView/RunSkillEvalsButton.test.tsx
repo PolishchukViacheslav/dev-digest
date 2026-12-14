@@ -43,14 +43,14 @@ describe("Skill Editor header — Run on evals", () => {
     mockApi(state);
     const onStarted = vi.fn();
     const user = userEvent.setup();
-    renderWithProviders(<RunSkillEvalsButton skillId="s1" onStarted={onStarted} />);
+    renderWithProviders(<RunSkillEvalsButton skillId="s1" pickedAgentId={null} onStarted={onStarted} />);
 
     const button = screen.getByRole("button", { name: "Run on evals" });
     await waitFor(() => expect(state.calls.some((c) => c.method === "GET")).toBe(true));
     await user.click(button);
     expect(onStarted).toHaveBeenCalledOnce();
     await waitFor(() => expect(button).toBeDisabled());
-    // The server picks the agent (latest run's, else the first enabled one).
+    // With no agent known to the client, the body is empty and the server picks the agent (same rule).
     expect(state.calls.find((c) => c.method === "POST")).toEqual({ method: "POST", path: "/skills/s1/eval-runs", body: {} });
   });
 
@@ -61,7 +61,7 @@ describe("Skill Editor header — Run on evals", () => {
       post: () => jsonResponse({ error: { code: "no_agent", message: "no agent" } }, 422),
     });
     const user = userEvent.setup();
-    renderWithProviders(<RunSkillEvalsButton skillId="s1" onStarted={() => {}} />);
+    renderWithProviders(<RunSkillEvalsButton skillId="s1" pickedAgentId={null} onStarted={() => {}} />);
 
     await user.click(screen.getByRole("button", { name: "Run on evals" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(

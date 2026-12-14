@@ -1,9 +1,16 @@
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { EvalCase, EvalCaseLastResult, EvalCaseSummary, EvalRunSummary } from "@devdigest/shared";
 import { jsonResponse, renderWithProviders } from "@/test/utils";
 import { EvalsTab } from "./EvalsTab";
+
+/** The page view owns the picked agent (shared with the header button); the harness stands in for it. */
+function Harness() {
+  const [picked, setPicked] = useState<string | null>(null);
+  return <EvalsTab skillId={SKILL_ID} skillName="pr-quality-rubric" pickedAgentId={picked} onPickAgent={setPicked} />;
+}
 
 const SKILL_ID = "s1";
 const SEC = "11111111-1111-4111-8111-111111111111";
@@ -147,7 +154,7 @@ describe("Skill Editor — Evals tab", () => {
     };
     mockApi(state);
     const user = userEvent.setup();
-    renderWithProviders(<EvalsTab skillId={SKILL_ID} skillName="pr-quality-rubric" />);
+    renderWithProviders(<Harness />);
 
     expect(await screen.findByText("stripe-key-leak")).toBeInTheDocument();
     expect(screen.getByText("1 / 2 passing")).toBeInTheDocument();
@@ -171,7 +178,7 @@ describe("Skill Editor — Evals tab", () => {
     const state = { cases: [] as EvalCaseSummary[], runs: [] as EvalRunSummary[], calls: [] as Call[] };
     mockApi(state);
     const user = userEvent.setup();
-    renderWithProviders(<EvalsTab skillId={SKILL_ID} skillName="pr-quality-rubric" />);
+    renderWithProviders(<Harness />);
 
     expect(await screen.findByText(/No eval cases for this skill yet/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Run all evals" })).toBeDisabled();
