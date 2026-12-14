@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Status | Approved 2026-12-13 by the product owner: all five proposed defaults accepted; delivered in two phases (see Delivery phases). |
+| Status | Approved 2026-12-13 by the product owner: all five proposed defaults accepted; delivered in two phases (see Delivery phases). Amended 2026-12-14 after the PR review: Phase 3 brings Run case, Run all evals, New eval case (case editor), per-row run/edit/delete and the Skill Editor Evals tab into scope (EP-AC34…EP-AC47, decisions A15–A20). |
 | Owner | Product owner (decisions relayed by the main session) |
-| Date | 2026-12-13 · updated 2026-12-13 |
+| Date | 2026-12-13 · updated 2026-12-14 |
 | Packages | server · client · shared contracts (`@devdigest/shared`: server source + client manual copy). reviewer-core is used as is (consumer only). |
 | Related | Reference implementation on branch `upstream/full-functionality` (`specs/12-eval-pipeline.md`, `server/src/modules/eval/*`), used for decisions only. Plan to come: `docs/plans/eval-pipeline.md`. Design: mockups 1–7 in `specs/assets/eval-pipeline/mockup-N-*.jpg` (D5). |
 | AC prefix | EP |
@@ -25,15 +25,18 @@ Goals (observable):
 3. Every run shows recall, precision, citation pass rate, the number of invalid citations, pass x/y, model, agent (prompt) version, dataset version, cost and duration.
 4. Two runs can be compared by metric deltas and by the diff of their system prompts.
 5. A prompt change visibly moves a metric (Sensitivity test). `cd server && pnpm verify:l06` proves the mechanics without calling a model.
+6. One case can be run on its own, saved or not, and its result (pass/fail, expected vs got, duration, cost) is shown where the case is edited (Phase 3).
+7. Cases can be written by hand (pasted diff, expectation, file and line range), and a skill has its own case set and runs, executed by a chosen agent (Phase 3).
 
 ## Non-goals (Won't for now)
 
 - An LLM judge for matching, or any score of explanation quality. That would be a separate metric.
-- Skill-owned cases, the skill editor's Evals tab (mockup 7) and `evals/skills/`. Cases belong to agents only.
-- A manual case editor (mockup 6): "New eval case", pasting arbitrary diffs, editing the frozen diff, "Finding skeleton", "Run case" (a single-case run) and "Run on save".
+- The harness eval package at the repo root (`evals/`, skills and agents of Claude Code itself). It is a separate feature with its own docs; this spec covers the product's reviewer agents and skills only.
+- Editing the frozen input of a case built from a finding (its diff stays as captured; EP-AC40). Manual and curated cases may be edited.
 - "Run all agents" (mockup 2), "Promote v7" (mockup 4), and the agent switcher and "30 days" filter (mockup 3).
 - Trend tooltips with trials, repeated trials or significance tests. No git-push gate, and no CI or merge gating on metrics.
-- Automatic runs (on prompt save, after a review, on a schedule). Eval executions do not appear in PR timelines, agent statistics or cost views.
+- Automatic runs (on prompt save, after a review, on a schedule). "Run on save" is a user-chosen single-case run, not an automatic one. Eval executions do not appear in PR timelines, agent statistics or cost views.
+- A run history page, trend or Compare for skills. A skill's runs are listed only to show progress and the latest outcomes.
 - "Learn" and "Reply to author" on FindingCard. Mockup 1 shows them, but they do not exist today (`client/src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/FindingCard.tsx:113-134`).
 - MCP tools and e2e browser flows for evals.
 
@@ -57,6 +60,15 @@ Goals (observable):
 3. The owner edits the system prompt, which creates a new agent version, and runs again.
 4. In the run history, the owner ticks two runs and clicks **Compare** (mockup 4). The view shows metric and cost deltas, the system prompt diff, and any dataset or config difference (EP-AC17, EP-AC27).
 5. The **Eval Dashboard** (sidebar, mockup 2) lists each agent's latest run and the recent runs. Clicking an agent opens its eval page (mockup 3) with a callout, a trend chart and the history (EP-AC28 to EP-AC30).
+
+**Flow C: one case, edited and run on its own (Phase 3)**
+1. In the "Turn into eval case" preview, the footer is Cancel · **Run case** · Save. Run case runs the current draft (the edited name and expectation, the frozen fragment) once against the producing agent and stores nothing. The preview shows "Last run passed · expected ≥ 1 finding at src/config.ts:12, got 1 · 1.8s · $0.02", a running state while it executes, or the error (EP-AC34).
+2. On the agent Evals tab the cases header reads "Eval cases · N / M passing" with **Run all evals** and **New eval case** (EP-AC36). Each row has run, edit and delete (EP-AC35, EP-AC41).
+3. New eval case and Edit open the **case editor** (mockup 6): Name, Input tabs Diff · Files · PR meta, an expectation editor (type, file, start and end line) kept in sync with the Expected output JSON ("valid JSON", "Finding skeleton"), a "Run on save" toggle, and Cancel · Run case · Save (EP-AC37 to EP-AC40, EP-AC45).
+
+**Flow D: skill evals (Phase 3)**
+1. The Skill Editor has an **Evals** tab (mockup 7) with the same case list, an agent picker, Run all evals and New eval case; the header has **Run on evals** (EP-AC41, EP-AC46).
+2. A skill's cases run with the chosen agent's config and only that skill attached, and are stored under the skill (EP-AC42, EP-AC43).
 
 UI states:
 - Loading: skeleton.
@@ -97,7 +109,7 @@ sequenceDiagram
 | Mockup 4, Compare v6 → v7 | Recall, precision, citation and cost as old → new with a delta; the system prompt diff; Close and Promote. |
 | Mockup 5, AgentEditor Evals tab | Four tiles (traces passed 17/20). "Eval cases 3/5 passing". Rows with status, "expected 1 finding, got 1", a severity · category tag, and run/edit/delete. |
 | Mockup 6, case modal | Name; input tabs Diff/Files/PR meta; expected output JSON with "valid JSON"; Cancel / Run case / Save; "Run on save". |
-| Mockup 7, skill Evals tab | Out of scope. |
+| Mockup 7, skill Evals tab | Skill editor header with "Run on evals"; Evals tab: "Eval cases 17 / 20 passing", Run all evals, New eval case, the same rows as mockup 5. |
 | `server/src/db/schema/eval.ts:7-34` | `eval_cases` (owner_kind/owner_id, input_*, expected_output) and `eval_runs`. `eval_runs` holds **one row per case execution**: no run grouping, snapshot, dataset version, agent version, model or status. No code reads or writes either table. |
 | `server/src/vendor/shared/contracts/eval-ci.ts:19-91`, `knowledge.ts:109-141` | Reserved `EvalCaseInput`, `EvalRunRecord`, `EvalRunResult`, `EvalTrendPoint`, `EvalDashboard`, `EvalRun`, `EvalCase`. Nothing outside the two `vendor/shared` copies uses them, and the copies are identical today. |
 | `reviewer-core/src/grounding.ts:52-80`, `review/run.ts:269-303` | The grounding gate keeps a finding only if its file is in the diff and its lines touch a hunk; full-file kinds only need the file (`grounding.ts:16`). The engine returns kept findings, `dropped[]`, tokens, and `costUsd` (null if any price is unknown). |
@@ -113,7 +125,12 @@ Gaps and how each is closed:
 - **G7.** Cost can be unknown → shown as "—", with a null delta (EP-AC17).
 - **G8.** Comparing runs over different datasets is not designed → EP-AC27.
 - **G9.** The mockups say "Citation accuracy", but the request asks for the grounding pass rate and the invalid-citation count → the tile shows both (EP-AC15).
-- **G10.** Run all agents, Promote, Run case, Run on save, New eval case, Learn and Reply → Non-goals.
+- **G10.** Run all agents, Promote, Learn and Reply → Non-goals. (Run case, Run on save and New eval case moved into scope in Phase 3.)
+- **G11.** Mockups 5–7 count "expected 1 finding, got 1", but a case is one location → the row and the run banner read "expected ≥ 1 finding at file:lines, got N" (`must_find`) or "expected 0 findings at file:lines, got N" (`must_not_flag`), N = kept findings at that location (EP-AC34, EP-AC41).
+- **G12.** No mockup says what Run case does with an unsaved draft → it runs without storing anything (A15).
+- **G13.** Mockup 7 does not say which agent executes a skill's cases → a chosen agent with only that skill attached (A16).
+- **G14.** Single-case and skill runs would mix with agent runs in histories and dataset versions → runs carry a kind and an owner (A17, EP-AC43).
+- **G15.** Mockup 6's Files tab has no defined content for a pasted diff → it lists the files found in the diff headers; the server derives them the same way (A19).
 
 ## Inputs & provenance
 
@@ -131,6 +148,9 @@ Gaps and how each is closed:
 | Model output per case | LLM, through the review engine | Run time | **untrusted** | Error, or still invalid after retries → case errored (EP-AC23) |
 | Kept and dropped findings, tokens, cost | Review engine | Run time | computed | Unknown cost → null (EP-AC25) |
 | Stored runs | This feature | Finished runs | own data | None → empty states (EP-AC32) |
+| Manual case input: pasted unified diff, PR title and description | User (case editor) | New eval case, edit of a manual case, Run case on a draft | **untrusted** | Invalid → 422 `invalid_input` naming the field (EP-AC38) |
+| Skill under test: id, name, version, body | Skills module | Skill run start (snapshot) | trusted (user-authored) | Unknown skill → 404 |
+| Executing agent of a skill run | User choice, else the agent of the skill's latest run, else the first enabled agent | Skill run start | trusted | None → 422 `no_agent` (EP-AC42) |
 
 ## Contracts (shape level)
 
@@ -207,7 +227,35 @@ EvalRunComparison — NEW { base, head: EvalRunSummary,
 EvalDashboard — CHANGED { agents: { id, name, model, enabled, cases: int, latest: EvalRunSummary | null,
   trend: { run_id, started_at, recall, precision, citation_pass_rate }[] ≤ 10 (oldest → newest) }[],
   recent_runs: EvalRunSummary[] ≤ 20 }
+
+Phase 3:
+EvalFrozenInput — CHANGED files: 1..20 paths (a case built from a finding still holds one)
+EvalCaseInputDraft — NEW { diff: string 1..65 536 (unified diff, ≥ 1 file section), pr: { title ≤ 300, description ≤ 4 000 } }
+  // files are derived from the `+++ b/<path>` headers; `---`/`+++` headers without `diff --git` are accepted
+EvalCaseSummary — CHANGED agent_id: string | null, skill_id: string | null (exactly one is set),
+  last_result: { run_id, status, error, matches, findings, duration_ms, cost_usd | null, finished_at } | null
+EvalManualCaseCreate — NEW { name, expectation, input: EvalCaseInputDraft, notes? }
+EvalCasePatch — CHANGED + input?: EvalCaseInputDraft (manual and curated cases only)
+EvalRunAgentChoice — NEW { agent_id?: uuid }        // skill runs; omitted → default agent (A16)
+EvalCaseDraft — NEW EvalRunAgentChoice + { name, expectation, input: EvalCaseInputDraft }
+EvalFindingCaseDraft — NEW { name, expectation }    // the input is rebuilt from the finding
+EvalCaseRun — NEW { run_id: string | null (null = draft, nothing stored), case_id: string | null, agent_id,
+  agent_name, agent_version, provider, model, started_at, finished_at, result: CaseResult }
 ```
+
+**Run kinds and owners (Phase 3).** Every stored run has an owner and a kind:
+- owner = an agent, or a skill plus the agent that executed it;
+- kind `suite` = every case of the owner (Run all evals), kind `case` = one saved case (Run case);
+- a draft (unsaved case) run is never stored.
+
+Agent reads (history, tiles, trend, callout, compare, dashboard) see only the agent's own `suite` runs. Skill reads see
+only that skill's `suite` runs. `case` runs feed only the case's `last_result`: the newer (by finish time) of the case's
+result in the owner's latest finished `suite` run and its latest `case` run. A dataset version is therefore only ever
+compared between two `suite` runs of one owner.
+
+**Skill run config (A16).** The executing agent's version, provider, model, system prompt and strategy, with exactly
+one skill attached: the skill under test with its current body and version, even if it is disabled or not linked to
+that agent. The snapshot records it like an agent run (`skills: [{ id, name, version }]`).
 
 Each new or changed shape is written in the server `vendor/shared` first, then copied byte for byte to the client copy (EP-AC19). The reserved shapes have no consumers, so they may be replaced.
 
@@ -222,6 +270,17 @@ Each new or changed shape is written in the server `vendor/shared` first, then c
 | `GET /agents/:id/eval-runs/:runId` | 200 `EvalRunDetail` | 404 | 0 |
 | `GET /agents/:id/eval-runs/compare?base=&head=` | 200 `EvalRunComparison` | 404 · 422 (same run, or not both finished) | 0 |
 | `GET /eval/dashboard` | 200 `EvalDashboard` | — | 0 |
+| `POST /findings/:id/eval-case-run` + `EvalFindingCaseDraft` | 200 `EvalCaseRun` (`run_id` null, stores nothing) | 404 · 422 (preview reasons, invalid expectation) · 429 · 500 `config_error` | 1 engine review |
+| `POST /agents/:id/eval-cases` + `EvalManualCaseCreate` | 201 `EvalCase` | 404 · 422 (`invalid_input`, `invalid_expectation`, `case_limit`) | 0 |
+| `POST /agents/:id/eval-case-runs` + `EvalCaseDraft` | 200 `EvalCaseRun` (draft, stores nothing) | 404 · 422 · 429 · 500 `config_error` | 1 engine review |
+| `POST /agents/:id/eval-cases/:caseId/runs` | 200 `EvalCaseRun` (stored `case` run) | 404 · 429 · 500 `config_error` | 1 engine review |
+| `GET` · `POST` (+ `EvalManualCaseCreate`) `/skills/:id/eval-cases` | 200 `EvalCaseSummary[]` · 201 `EvalCase` | 404 · 422 | 0 |
+| `GET` · `PATCH` (+ `EvalCasePatch`) · `DELETE /skills/:id/eval-cases/:caseId` | 200 `EvalCase` · 200 `EvalCase` · 204 | 404 · 422 (`input_frozen` never applies: skill cases are manual) | 0 |
+| `POST /skills/:id/eval-case-runs` + `EvalCaseDraft` | 200 `EvalCaseRun` (draft) | 404 · 422 (`no_agent`, invalid draft) · 429 · 500 | 1 engine review |
+| `POST /skills/:id/eval-cases/:caseId/runs` + `EvalRunAgentChoice` | 200 `EvalCaseRun` (stored `case` run) | 404 · 422 `no_agent` · 429 · 500 | 1 engine review |
+| `POST /skills/:id/eval-runs` + `EvalRunAgentChoice` | 202 `EvalRunSummary` (`running`) | 404 · 409 · 422 (`no_cases`, `no_agent`) · 429 · 500 | 1 engine review per case, in the background |
+| `GET /skills/:id/eval-runs` | 200 `EvalRunList` (`callout` always null) | 404 | 0 |
+| `GET /skills/:id/eval-runs/:runId` | 200 `EvalRunDetail` | 404 | 0 |
 
 **Callout rule.** Compare the agent's two latest finished runs and name the metric with the largest absolute delta (ties: recall, then precision, then citation). The callout is null when every absolute delta is under 1 pt. `transitions` lists the cases common to both runs whose outcome changed.
 
@@ -274,6 +333,20 @@ The mocked variant uses a provider scripted on the prompt:
 | EP-AC31 | Should | WHILE a run of the agent is `running`, the system SHALL show its progress as done/total (refreshed at least every 3 s), disable Run for that agent, and show the finished run without a page reload. | client component test + UI check |
 | EP-AC32 | Should | IF an agent has no cases or no finished run, THEN its eval surfaces SHALL show an empty state explaining the next step (turn a triaged finding into a case, or run) and no metric values. | client component test |
 | EP-AC33 | Should | IF a finding, agent, case or run belongs to another workspace, THEN every eval endpoint SHALL answer 404 and act on nothing. | integration test |
+| EP-AC34 | Must | WHEN the user activates "Run case" in the "Turn into eval case" preview, the system SHALL run the current draft (edited name and expectation, frozen fragment) once against the producing agent's live config, store neither a case nor a run, and show in the preview "Last run passed / failed / errored · expected … got N · duration · cost", with a running state while it executes and an inline `role="alert"` error when it fails. | service test (0 rows written, 1 engine review) + route test + client component test + screenshot vs mockup 6 |
+| EP-AC35 | Must | WHEN the user runs one saved case (row action, or Run case in the case editor without unsaved changes), the system SHALL execute only that case from a frozen snapshot of the case and the owner's config, store it as a `case` run with its config snapshot, dataset version, tokens, cost and duration, and show it as the case's latest outcome. | service test + store integration test + client component test |
+| EP-AC36 | Must | WHEN the user opens an agent's Evals tab, the system SHALL show "Eval cases · N / M passing" (M = every case of the agent, N = cases whose latest outcome passed), "Run all evals", which starts a `suite` run over every case (EP-AC8) and shows done/total and then the result (EP-AC31), and "New eval case", which opens the case editor. | client component test + screenshot vs mockup 5 |
+| EP-AC37 | Must | WHEN the user activates "New eval case" or Edit on a case, the system SHALL open the case editor with Name (required), Input tabs Diff · Files · PR meta, an expectation editor (type `must_find` / `must_not_flag`, file from the input files, start and end line) kept in sync with an Expected output JSON editor marked "valid JSON" or "invalid JSON", a "Finding skeleton" action that fills a template expectation on the first changed line, a "Run on save" toggle, and Cancel · Run case · Save. Run case on unsaved changes runs the draft and stores nothing (A15). | client component tests + screenshot vs mockup 6 |
+| EP-AC38 | Must | IF a manual case or a draft has a diff without any file section, a diff over 65 536 chars, more than 20 files, a name outside 1..80 chars, or an expectation that fails EP-AC5 against that input, THEN the system SHALL answer 422 naming the field, store nothing and call no model. | `verify:l06` domain + service tests + route test |
+| EP-AC39 | Must | WHEN a valid manual case is saved, the system SHALL store it under its owner (agent or skill) with `source` null and the input normalised (file headers completed, files derived from the diff), counted against that owner's 50-case cap. | service test + store integration test |
+| EP-AC40 | Must | IF a PATCH changes the input of a case built from a finding, THEN the system SHALL answer 422 `input_frozen` and change nothing; the input of a manual or curated case MAY be changed, and the next `suite` run gets a new dataset version. | service test |
+| EP-AC41 | Must | WHERE a case is listed (agent or skill Evals tab), its row SHALL show the latest outcome (passed / failed / errored / never run, or running while a run of it is in flight), "expected ≥ 1 finding at file:lines, got N" or "expected 0 findings at file:lines, got N", the severity · category tag, and run, edit and delete actions. | client component test + screenshot vs mockups 5 and 7 |
+| EP-AC42 | Must | WHEN a skill run (`suite` or `case`, or a skill draft) starts, the system SHALL execute it with the chosen agent's config (A16; default: the agent of the skill's latest run, else the first enabled agent; 422 `no_agent` when there is none) with only the skill under test attached, snapshot it like an agent run, and store a `suite` or `case` run under the skill. | service test (snapshot holds the one skill; its body, and no other skill body, reaches the model input) |
+| EP-AC43 | Must | The system SHALL keep runs apart by owner and kind: an agent's history, tiles, trend, callout, compare and the dashboard read only its own `suite` runs; a skill's run list reads only that skill's `suite` runs; `case` runs never appear in any history, trend, callout, compare or dashboard. | service tests with fakes + store integration test |
+| EP-AC44 | Should | IF 3 single-case runs of one executing agent are already in flight, or a client sends more than 10 single-case runs per minute, THEN the system SHALL answer 429 without a model call; IF the provider has no API key, THEN 500 `config_error` before any model call. | service test (in-flight cap, missing key) + route registration test |
+| EP-AC45 | Should | WHERE "Run on save" is on, Save SHALL store the case and then run it once as in EP-AC35; its row shows the running state until the result arrives. | client component test |
+| EP-AC46 | Should | WHERE a skill is open in the Skill Editor, the system SHALL show an Evals tab (mockup 7) with the skill's cases (EP-AC41), "N / M passing", an agent picker, Run all evals and New eval case, and a "Run on evals" header action that starts a `suite` run of the skill with the picked (or default) agent and shows its progress on the Evals tab. | client component tests + screenshot vs mockup 7 |
+| EP-AC47 | Must | WHEN `cd server && pnpm verify:l06` runs, it SHALL also cover EP-AC34, EP-AC35, EP-AC38 to EP-AC40 and EP-AC42 to EP-AC44 without calling a model. | command output |
 
 ## Delivery checks
 
@@ -303,6 +376,12 @@ These are not acceptance criteria. The plan-verifier confirms them before merge.
 | A12 | Caps: $1.00 cost per run and 50 cases per agent. An unknown cost stays null and does not count toward the cost cap. | A run on an unpriced model is bounded only by the time limit (EP-AC26). |
 | A13 | The curated set comes from seed fixtures for the Security Reviewer. Their PR descriptions are neutral and never name the planted defect (root `INSIGHTS.md` 2026-11-22). | Tests and the demo get a deterministic set; live cases add to it. |
 | A14 | The reserved eval tables have no writer (git grep), so they are assumed empty and are reshaped by new migrations. The reserved Eval contracts are replaced in both copies. | The plan checks the row count in the dev DB before migrating. |
+| A15 | **Run case on an unsaved draft runs it without persisting anything** (no case row, no run row). A saved case's Run case is stored as a `case` run. Why: the preview already stores nothing (A3), so an unconfirmed `must_not_flag` never enters storage; saving a draft first would need a draft state, a cleanup rule and a way to hide drafts from runs and the 50-case cap. The response carries the full result (pass/fail, matches, findings, tokens, cost, duration) and the `eval.case_run` log line records the cost. | A draft's result is gone when the modal closes; saving with "Run on save" keeps one. |
+| A16 | **A skill's cases run with one agent the user picks** in the skill Evals tab (default: the agent of the skill's latest run, else the first enabled agent). The run snapshots that agent's version, provider, model, system prompt and strategy with **only the skill under test** attached (current body and version, also when disabled or not linked). Why: the skill's metrics move only when the skill or the chosen agent changes, never because another skill was edited. | Results can differ from a live review, which attaches every enabled linked skill. |
+| A17 | **Runs are kept apart by owner and kind** (Contracts, "Run kinds and owners"). Single-case runs never enter a history, trend, callout, compare or the dashboard, and skill runs never enter an agent's. | One dataset version per owner's suite; a single-case result still updates its row. |
+| A18 | Single-case runs answer synchronously (one engine review, bounded by the 150 s case timeout), at most 3 in flight per executing agent and 10 per minute per client. | No polling for one case; a long model call keeps the request open. |
+| A19 | A manual case's input is a pasted unified diff (one or more files, ≤ 64 KB) plus PR title and description; the files come from the diff headers, `---`/`+++` headers without `diff --git` are completed, and no `must_not_flag` confirmation is asked (the type is chosen explicitly in the editor). Skill cases are manual only. | Curated and manual inputs stay editable; finding inputs stay frozen (EP-AC40). |
+| A20 | "1 running run per agent" counts `suite` runs of every owner executed by that agent: a skill suite running on agent X makes Run all evals on X answer 409. | The agent's provider never sees more than 3 eval cases at once from suites. |
 
 ## Non-functional
 
@@ -347,6 +426,14 @@ These are not acceptance criteria. The plan-verifier confirms them before merge.
 | Markup in a case name, notes or model text | Rendered as plain text | Non-functional · Security |
 | Agent deleted | Its cases and runs remain but cannot be reached, because every read goes through an existing agent. Accepted for now (Q5). | accepted |
 | Another workspace's finding, agent, case or run | 404 | EP-AC33 |
+| Run case on a draft whose JSON is invalid or whose range touches no changed line | Run case disabled in the client; the server answers 422 | EP-AC37, EP-AC38 |
+| Pasted diff with `---`/`+++` headers only (no `diff --git`), or `+++ path` without `b/` | Headers completed; files derived | EP-AC39 |
+| Pasted diff that is not a diff (no `+++` header or no hunk) | 422 `invalid_input`, field `input.diff` | EP-AC38 |
+| Edit of the diff of a case built from a finding | 422 `input_frozen` | EP-AC40 |
+| Single-case run while the agent's suite is running | Allowed (≤ 3 single-case runs in flight per agent) | EP-AC44 |
+| Skill with no agent in the workspace | 422 `no_agent` | EP-AC42 |
+| Executing agent deleted after a skill run | The skill's runs keep the agent name; the default falls back to the first enabled agent | EP-AC42 |
+| Skill deleted | Its cases and runs remain but cannot be reached (as for agents, Q5) | accepted |
 
 ## Decisions (formerly open questions)
 
@@ -360,16 +447,19 @@ The owner accepted every proposed default on 2026-12-13.
 
 ## Delivery phases
 
-All 33 ACs are in scope, shipped in two phases.
+All 47 ACs are in scope, shipped in three phases.
 
 - **Phase 1** (first pull request and demo video): every Must AC (EP-AC1…EP-AC20) plus EP-AC21, EP-AC22, EP-AC23,
   EP-AC24, EP-AC28, EP-AC29, EP-AC31, EP-AC32 and EP-AC33.
 - **Phase 2** (follow-up on the same branch): EP-AC25 (cost cap), EP-AC26 (run timeout), EP-AC27 (compare warnings and
   change lists) and EP-AC30 (computed callout).
+- **Phase 3** (after the PR review, same branch): EP-AC34…EP-AC47 — Run case (draft and saved), Run all evals, New eval
+  case and the case editor, per-row run/edit/delete, the Skill Editor Evals tab and skill runs.
 
 ## Traceability
 
-Filled from the plan-verifier's final matrix (2026-12-13): 33 of 33 ACs closed, gate PASS.
+Filled from the plan-verifier's final matrix (2026-12-13): 33 of 33 ACs closed, gate PASS. Phase 3 rows (EP-AC34…EP-AC47)
+added 2026-12-14; their commit column is filled when the Phase 3 commits land.
 
 | AC-ID | Plan task | Test / check | Commit |
 |---|---|---|---|
@@ -406,6 +496,20 @@ Filled from the plan-verifier's final matrix (2026-12-13): 33 of 33 ACs closed, 
 | EP-AC31 | T8, T10, T11 | `evalQueries.test.ts` polls every 2 s; `EvalsTab.test.tsx` progress, Run disabled | eedeedd, b1b260a |
 | EP-AC32 | T8, T10, T11, T12 | empty-state tests in tiles, Evals tab, agent page, dashboard | eedeedd, b1b260a, 2df8930 |
 | EP-AC33 | T4, T5, T7 | another-workspace tests in `eval.it`, `eval-store.it`, case and report services | 6a7edba, ce27a14, e721421 |
+| EP-AC34 | Q2, Q3, Q6 | `eval-case-runs.test.ts` "runs the preview draft once … stores neither a case nor a run"; `eval-case-runs.it.test.ts` "Run case on a … draft answers the result and stores nothing"; `EvalCasePreviewModal.test.tsx` "Run case runs the draft without saving and shows the outcome line…", "Run case is disabled for invalid JSON … a 500 config_error shows as an alert"; live run + screenshot | Phase 3 |
+| EP-AC35 | Q2, Q4, Q5 | `eval-case-runs.test.ts` "stores a case run that becomes the case latest outcome…", "runs from a frozen snapshot…"; `eval-owners.it.test.ts` "a case run feeds latestCaseRuns…"; agent `EvalsTab.test.tsx` "a row's Run case posts to …/eval-cases/c1/runs…" | Phase 3 |
+| EP-AC36 | Q4, Q6 | agent `EvalsTab.test.tsx` "lists cases … N / M passing over all cases…", "Run all evals starts a run, shows progress…", "shows the empty state…"; screenshot vs mockup 5 | Phase 3 |
+| EP-AC37 | Q3, Q6 | `EvalCaseEditorModal.test.tsx` (3 tests); agent `EvalsTab.test.tsx` "New eval case: a pasted diff lists its file, the skeleton fills the expectation…"; `evalDiff.test.ts`; screenshots vs mockup 6 | Phase 3 |
+| EP-AC38 | Q2 | `eval-manual-input.test.ts` "rejects a diff with %s, naming input.diff", "the shared Zod shapes bound the name and the diff size"; `eval-case-runs.test.ts` "an unusable pasted diff is a 422 on input.diff…"; `eval-route.test.ts` "validates case-editor bodies…" | Phase 3 |
+| EP-AC39 | Q2, Q5 | `eval-case-runs.test.ts` "stores a manual case under its owner…", "counts against the owner 50-case cap…"; `eval-owners.it.test.ts`; `eval-case-runs.it.test.ts` "New eval case, then Run case…" | Phase 3 |
+| EP-AC40 | Q2 | `eval-case-runs.test.ts` "keeps a finding case input frozen; a manual input may change and gives a new dataset version", "rejects a new input that no longer fits…" | Phase 3 |
+| EP-AC41 | Q4 | agent `EvalsTab.test.tsx` (rows, run/edit/delete); skill `EvalsTab.test.tsx` "lists the skill's cases with N / M passing…"; screenshots vs mockups 5 and 7 | Phase 3 |
+| EP-AC42 | Q2, Q5 | `eval-case-runs.test.ts` "a skill suite runs with the chosen agent and only the skill under test…", "defaults to the agent of the skill latest run…", "a skill single-case run is stored under the skill…", "no enabled agent → 422 no_agent…"; `eval-case-runs.it.test.ts` "skill cases run with the chosen agent and only that skill…"; live skill suite run | Phase 3 |
+| EP-AC43 | Q2, Q5 | `eval-case-runs.test.ts` "agent history, skill history and the dashboard each see only their own suite runs", "a skill suite running on an agent blocks…409 (A20)"; `eval-owners.it.test.ts` | Phase 3 |
+| EP-AC44 | Q2 | `eval-case-runs.test.ts` "at most 3 single-case runs of one agent are in flight; the 4th is a 429…", "a provider without an API key answers 500 config_error…" | Phase 3 |
+| EP-AC45 | Q3, Q4 | agent `EvalsTab.test.tsx` "Edit loads the case … Save PATCHes and Run on save runs the saved case" | Phase 3 |
+| EP-AC46 | Q4, Q6 | skill `EvalsTab.test.tsx`; `RunSkillEvalsButton.test.tsx` (2 tests); screenshot vs mockup 7 | Phase 3 |
+| EP-AC47 | Q5 | `pnpm verify:l06`: 20 files, 137 tests, no model call | Phase 3 |
 
 ## Self-check
 

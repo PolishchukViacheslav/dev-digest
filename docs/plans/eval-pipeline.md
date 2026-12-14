@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Approved 2026-12-13 by the owner (Wave 3 runs 5 implementers in parallel) |
+| Status | Approved 2026-12-13 by the owner (Wave 3 runs 5 implementers in parallel). Amended 2026-12-14: Phase 3 (Q1–Q6) after the PR review, for spec EP-AC34…EP-AC47. |
 | Spec | `specs/eval-pipeline.md` (Approved 2026-12-13, commit 9575843) |
 | Execution mode | multi-agent — chosen by the owner (relayed by the main session) on 2026-12-13: the main session runs waves of `implementer` subagents (parallel only where Owned paths do not overlap), commits after every task, and runs typecheck + unit tests between waves |
 | Author | implementation-planner agent |
@@ -1096,6 +1096,99 @@ Waves: **W5** P1 ∥ P3 → **W6** P2. The same execution brief and wave gate ap
 
     `pnpm typecheck` passes.
 
+## Phase 3 — Run case, case editor, skill evals (after the PR review, same branch)
+
+The PR review found that mockups 5–7 were only half built: the "Turn into eval case" modal had no Run case, the
+agent Evals tab had no Run all evals or New eval case, and the Skill Editor had no Evals tab. The spec moved them out
+of Non-goals (EP-AC34…EP-AC47, decisions A15–A20). Waves: **W7** Q1 → **W8** Q2 ∥ Q5 → **W9** Q3 ∥ Q4 → **W10** Q6.
+The same execution brief, forbidden-operations list and wave gate apply.
+
+- **Q1 — Contracts and schema (main session)**
+  - **Satisfies:** EP-AC19 (kept), EP-AC39, EP-AC42, EP-AC43
+  - **Action:**
+    - In `server/src/vendor/shared/contracts/eval.ts` add `EvalCaseInputDraft`, `EvalManualCaseCreate`,
+      `EvalRunAgentChoice`, `EvalCaseDraft`, `EvalFindingCaseDraft`, `EvalCaseLastResult`, `EvalCaseRun`.
+      Change `EvalFrozenInput.files` to 1..20, `EvalCaseSummary.agent_id` to nullable plus `skill_id`, and
+      `EvalCasePatch` to accept `input`. Copy the file byte for byte to the client.
+    - In `server/src/db/schema/eval.ts`: `eval_cases.agent_id` nullable, new `skill_id` and the check
+      `eval_cases_one_owner_ck`; `eval_runs.skill_id` and `kind` ('suite' | 'case', default 'suite'); two indexes.
+      `pnpm db:generate` → `0016_*.sql` (additive: DROP NOT NULL, ADD COLUMN with default, indexes, check). Review the
+      SQL, then `pnpm db:migrate` on the dev DB.
+  - **Owned paths:** both `vendor/shared/contracts/eval.ts`, `server/src/db/schema/eval.ts`, new files in `server/src/db/migrations/`
+  - **Depends-on:** P1–P3 · **Risk:** medium (the client copy must stay identical)
+  - **Acceptance:** `diff -r server/src/vendor/shared client/src/vendor/shared` is empty; `eval-contract.test.ts`
+    passes; `pnpm typecheck` in server shows only the errors Q2 fixes.
+
+- **Q2 — Owners, manual input, single-case runs, skill runs (server)**
+  - **Satisfies:** EP-AC34, EP-AC35, EP-AC38, EP-AC39, EP-AC40, EP-AC42, EP-AC43, EP-AC44
+  - **Action:**
+    - Domain: `domain/owner.ts` (`toOwner`, `skillRunConfig`, `defaultSkillAgent`), `domain/manual-input.ts`
+      (`normalizeDiff`, `filesInDiff`, `buildManualInput`), `domain/last-result.ts` (`latestResults`). Constants:
+      `MAX_CASE_FILES`, `CASE_RUNS_IN_FLIGHT_PER_AGENT`, `CASE_RUN_RATE_PER_MINUTE`, `CASE_RUN_LOOKBACK`, `DRAFT_CASE_ID`.
+    - Ports: `EvalOwner` / `EvalOwnerRef` (a bare string stays an agent id, so the agent routes and their tests keep
+      their signatures), `EvalSkill` + `EvalSkillSource`, `EvalDraftSource`, `NewEvalCaseRun`, `StoredCaseRunResult`;
+      store methods take an owner; `EvalRunStore.insertCaseRun` and `latestCaseRuns`; owner reads list only `suite` runs.
+    - Stores: owner scopes in `repository.ts` (an agent's own runs are `skill_id IS NULL`; `hasRunning` and the unique
+      index stay per executing agent, A20); `infrastructure/skill-source.ts` over `c.skillStore`.
+    - Services: `EvalCaseService.createManual`, owner-aware `list` (latest outcome = newer of suite result and case
+      run), `update` with `input` (422 `input_frozen` for finding cases), `manualDraft` / `findingDraft`.
+      `EvalRunService.startSkill`, `runSavedCase`, `runDraft`, `runFindingDraft` — the single-case paths reuse
+      `runCase` (executor), the frozen snapshot, and the config snapshot; a saved case's run is one `insertCaseRun`;
+      at most 3 in flight per executing agent (429). `EvalReportService` reads per owner; skills get no callout;
+      compare refuses `case` runs.
+    - Routes: the 14 Phase 3 routes in the spec's Calls table; single-case runs rate limited 10/min.
+  - **Owned paths:** `server/src/modules/eval/**`, `server/test/helpers/eval-fakes.ts`, `server/test/eval-*.test.ts`
+  - **Depends-on:** Q1 · **Risk:** medium
+  - **Acceptance:** `cd server && pnpm typecheck && pnpm arch:check` clean; `pnpm exec vitest run
+    test/eval-manual-input.test.ts test/eval-case-runs.test.ts test/eval-route.test.ts` passes with:
+    - "runs the preview draft once against the producing agent and stores neither a case nor a run" (EP-AC34)
+    - "stores a case run that becomes the case latest outcome and never enters the history" (EP-AC35, EP-AC43)
+    - "rejects a diff with … naming input.diff" and "validates case-editor bodies with the shared Zod shapes" (EP-AC38)
+    - "stores a manual case under its owner with source null and the normalised input" (EP-AC39)
+    - "keeps a finding case input frozen; a manual input may change and gives a new dataset version" (EP-AC40)
+    - "a skill suite runs with the chosen agent and only the skill under test, stored under the skill" (EP-AC42)
+    - "agent history, skill history and the dashboard each see only their own suite runs" (EP-AC43)
+    - "at most 3 single-case runs of one agent are in flight; the 4th is a 429" and the missing-key test (EP-AC44)
+
+- **Q5 — Store and HTTP integration (server)**
+  - **Satisfies:** EP-AC35, EP-AC39, EP-AC42, EP-AC43, EP-AC47
+  - **Action:** `test/eval-owners.it.test.ts` (owner scopes, the check constraint, `case` runs never listed, a skill
+    suite blocks its agent) and `test/eval-case-runs.it.test.ts` (the Phase 3 routes over HTTP with `MockLLMProvider`).
+    Append the four new test files to `verify:l06`.
+  - **Owned paths:** the two `.it.test.ts` files, `server/package.json` (`verify:l06` only)
+  - **Depends-on:** Q1 (runs with Q2) · **Risk:** low
+  - **Acceptance:** `cd server && pnpm verify:l06` passes with no model call.
+
+- **Q3 — Case editor, run banner, Run case in the preview (client)**
+  - **Satisfies:** EP-AC34, EP-AC37, EP-AC45 (UI)
+  - **Action:** data layer (owner-generic queries and mutations: manual create, saved and draft runs, finding draft
+    run, skill cases and runs); shared `EvalCaseRunBanner` ("Last run passed · expected ≥ 1 finding at file:lines,
+    got N · 1.8s · $0.02", running and error states) and `EvalCaseEditorModal` (mockup 6: Name, Diff · Files · PR meta,
+    expectation controls synced with the JSON, "valid JSON", Finding skeleton, Run on save, Cancel · Run case · Save);
+    the "Turn into eval case" preview gets Run case and the banner.
+  - **Owned paths:** `client/src/components/Eval*/**`, `client/src/components/ExpectationJsonField/**`,
+    `client/src/components/FrozenInputTabs/**`, `client/src/lib/queries/eval*.ts`, `client/src/lib/hooks/use*Eval*.ts`,
+    `client/src/app/repos/[repoId]/pulls/[number]/_components/EvalCasePreviewModal/**`, `client/messages/en/eval.json`
+  - **Depends-on:** Q1 · **Risk:** medium
+  - **Acceptance:** `cd client && pnpm typecheck && pnpm lint && pnpm test` pass, with component tests for Run case in
+    the preview (result, running, error, nothing saved) and the editor (New → POST, Edit → PATCH, skeleton, sync).
+
+- **Q4 — Agent Evals tab and Skill Editor Evals tab (client)**
+  - **Satisfies:** EP-AC36, EP-AC41, EP-AC45, EP-AC46
+  - **Action:** the agent tab gets "Eval cases · N / M passing", Run all evals, New eval case and the shared row with
+    run / edit / delete; the Skill Editor gets an `evals` tab (agent picker, the same panel) and a "Run on evals"
+    header action.
+  - **Owned paths:** `client/src/app/agents/[id]/_components/EvalsTab/**`, `client/src/app/skills/**`,
+    `client/messages/en/skills.json`
+  - **Depends-on:** Q3 (runs with it when one implementer owns both) · **Risk:** low
+  - **Acceptance:** `cd client && pnpm exec vitest run "src/app/agents" "src/app/skills"` passes; `pnpm lint` 0 errors.
+
+- **Q6 — Live check and screenshots (main session)**
+  - **Satisfies:** EP-AC34, EP-AC36, EP-AC46 (UI checks vs mockups 5–7)
+  - **Action:** after the server files settle, at most one real single-case run and one real Run all evals; headless
+    Chrome (CDP) screenshots of the preview with a Run case result, the agent Evals tab and the skill Evals tab.
+  - **Depends-on:** Q2–Q5 · **Risk:** low
+
 ## AC coverage
 | AC-ID | Priority | Verification (spec) | Tasks | Planned test / check |
 |---|---|---|---|---|
@@ -1132,8 +1225,22 @@ Waves: **W5** P1 ∥ P3 → **W6** P2. The same execution brief and wave gate ap
 | EP-AC31 | Should | client component test + UI check | T8, T10, T11 | `evalQueries.test.ts` › "…poll every 2 s while a run is running…"; `EvalsTab.test.tsx` › "Run evals shows done/total progress…" |
 | EP-AC32 | Should | client component test | T8, T10, T11, T12 | `EvalMetricTiles.test.tsx` › "no finished run → …"; `EvalsTab.test.tsx` › "no cases → empty state…"; `EvalAgentView.test.tsx` › "an agent with no runs…"; `EvalDashboardView.test.tsx` › "an agent without runs…" |
 | EP-AC33 | Should | integration test | T4, T5, T7 | `eval.it.test.ts` › "another workspace's finding, agent, case and run → 404"; `eval-store.it.test.ts` › "another workspace's case and run…"; `eval-case-service.test.ts` › "…→ 404, nothing changes" |
+| EP-AC34 | Must | service + route + client test + screenshot | Q2, Q3, Q6 | `eval-case-runs.test.ts` › "runs the preview draft once…stores neither a case nor a run"; `eval-case-runs.it.test.ts` › "Run case on a … draft…stores nothing"; `EvalCasePreviewModal.test.tsx` Run case tests |
+| EP-AC35 | Must | service + store it + client test | Q2, Q5, Q4 | `eval-case-runs.test.ts` › "stores a case run that becomes the case latest outcome…", "runs from a frozen snapshot…"; `eval-owners.it.test.ts` › "a case run feeds latestCaseRuns…"; row run test in `EvalsTab.test.tsx` |
+| EP-AC36 | Must | client test + screenshot | Q4, Q6 | `EvalsTab.test.tsx` (Run all evals, N / M passing, New eval case) |
+| EP-AC37 | Must | client tests + screenshot | Q3 | `EvalCaseEditorModal.test.tsx` |
+| EP-AC38 | Must | domain + service + route | Q2 | `eval-manual-input.test.ts` › "rejects a diff with …"; `eval-case-runs.test.ts` › "an unusable pasted diff is a 422…"; `eval-route.test.ts` › "validates case-editor bodies…" |
+| EP-AC39 | Must | service + store it | Q2, Q5 | `eval-case-runs.test.ts` › "stores a manual case under its owner…", "counts against the owner 50-case cap…"; `eval-owners.it.test.ts` |
+| EP-AC40 | Must | service | Q2 | `eval-case-runs.test.ts` › "keeps a finding case input frozen…", "rejects a new input that no longer fits…" |
+| EP-AC41 | Must | client test + screenshots | Q4 | shared row tests in `EvalsTab.test.tsx` and the skill tab test |
+| EP-AC42 | Must | service | Q2, Q5 | `eval-case-runs.test.ts` › "a skill suite runs with the chosen agent and only the skill under test…", "defaults to the agent…", "no enabled agent → 422 no_agent…"; `eval-case-runs.it.test.ts` › "skill cases run with the chosen agent…" |
+| EP-AC43 | Must | service + store it | Q2, Q5 | `eval-case-runs.test.ts` › "agent history, skill history and the dashboard each see only their own suite runs"; `eval-owners.it.test.ts` |
+| EP-AC44 | Should | service + route | Q2 | `eval-case-runs.test.ts` › "at most 3 single-case runs…429", "a provider without an API key…500 config_error" |
+| EP-AC45 | Should | client test | Q3, Q4 | Run on save test in `EvalCaseEditorModal.test.tsx` |
+| EP-AC46 | Should | client tests + screenshot | Q4, Q6 | skill Evals tab and header "Run on evals" tests |
+| EP-AC47 | Must | command output | Q5 | `pnpm verify:l06` |
 
-Uncovered ACs: none. Every Phase 1 AC (EP-AC1…AC24, AC28, AC29, AC31…AC33) is covered by a Phase 1 task. EP-AC25,
+Phase 3 ACs (EP-AC34…EP-AC47) map to Q1–Q6. Uncovered ACs: none. Every Phase 1 AC (EP-AC1…AC24, AC28, AC29, AC31…AC33) is covered by a Phase 1 task. EP-AC25,
 AC26, AC27 and AC30 are covered by Phase 2 tasks P1–P3, as the spec's Delivery phases set out. Delivery checks
 D1–D5 are in V0–V2.
 
