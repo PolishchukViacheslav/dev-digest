@@ -341,6 +341,18 @@ tokens: task 25457 in → 37681 out · judge 29553 in → 9383 out · SDK cost e
 DeepSeek rows carry OpenRouter's real `usage.cost`. The agent row's task cost is the Agent SDK's estimate. A
 whole `skills` job on DeepSeek costs about $0.007 (one run of 3 cases, task + judge).
 
+## 9. On GitHub Actions
+
+Both predictions from §8 held on GitHub, with the `OPENROUTER_API_KEY` repository secret:
+
+| PR | Change | `changes` | `skills (unit-testing)` | `agents` | `workflow` | `evals-gate` | Run |
+|---|---|---|---|---|---|---|---|
+| #15 (this branch, `66e9d67`) | skill, agents, CLAUDE.md, evals | `unit-testing`; `test-writer`, `architecture-reviewer`; workflow on | success | success (both) | success | success | [49323620595](https://github.com/PolishchukViacheslav/dev-digest/actions/runs/49323620595) |
+| #16 (throwaway, closed, branch deleted) | `break-pr.patch` only: 2 rules removed from the skill | `unit-testing` only; workflow on | **failure**: own case 75% < 100%, comment practice FAIL; the other two cases pass | skipped | success (informational) | **failure** | [49325261505](https://github.com/PolishchukViacheslav/dev-digest/actions/runs/49325261505) |
+
+So a PR runs only the evals of what it changed, and a skill that loses its rules blocks the PR through
+`evals-gate`. To make the block binding, mark `evals-gate` as a required check in the branch protection of `main`.
+
 ## UI evidence (eval pipeline product screens)
 
 Screenshots of the running app next to the mockup each one implements. The product work and its tests are
