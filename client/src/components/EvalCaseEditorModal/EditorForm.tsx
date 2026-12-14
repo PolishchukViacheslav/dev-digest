@@ -55,12 +55,12 @@ export function EditorForm({ owner, ownerName, initial, runAgentId, onClose }: E
   const [runOnSave, setRunOnSave] = useState(false);
   const [lastRun, setLastRun] = useState<"saved" | "draft" | null>(null);
 
-  // A draft's Run case result belongs to the draft that ran: any edit clears it. The saved case's stored
-  // last run (and a run of the saved case) stays, because it still describes the stored case.
+  // A draft's Run case result belongs to the draft that ran: any edit hides it. The mutation itself is not
+  // reset, so a run still in flight keeps Run case disabled until it settles (no second paid call).
+  // The saved case's stored last run (and a run of the saved case) stays, because it still describes the stored case.
   function edited<T>(set: (value: T) => void) {
     return (value: T) => {
       set(value);
-      runDraft.reset();
       setLastRun((current) => (current === "draft" ? null : current));
     };
   }

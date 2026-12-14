@@ -218,6 +218,31 @@ describe("EvalCasePreviewModal", () => {
     expect(screen.queryByText(/Last run passed/)).not.toBeInTheDocument();
   });
 
+  it("editing during a running draft keeps Run case disabled until it settles", async () => {
+    const user = userEvent.setup();
+    let settle: (value: Response) => void = () => {};
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      init?.method === "POST" && isRunCall(url)
+        ? new Promise<Response>((resolve) => {
+            settle = resolve;
+          })
+        : jsonResponse(preview()),
+    );
+    renderWithProviders(<EvalCasePreviewModal findingId="f1" onClose={() => {}} />);
+    await user.click(await screen.findByRole("button", { name: "Run case" }));
+    await user.type(screen.getByRole("textbox", { name: /^Name/ }), "-x");
+    // the run is still in flight, so the button stays disabled and no second paid run can start
+    expect(screen.getByRole("button", { name: "Running…" })).toBeDisabled();
+    // exactly one run request went out
+    expect(posts().filter(([url]) => isRunCall(url))).toHaveLength(1);
+
+    settle(await jsonResponse(caseRun()));
+    // once it settles Run case is available again for the edited draft
+    await waitFor(() => expect(runCase()).toBeEnabled());
+    // and the result of the old draft is not shown for the edited one
+    expect(screen.queryByText(/Last run passed/)).not.toBeInTheDocument();
+  });
+
   it("Run case is disabled for invalid JSON or a range off the diff, and a 500 config_error shows as an alert", async () => {
     const user = userEvent.setup();
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>

@@ -78,6 +78,8 @@ function PreviewForm({
   const [text, setText] = React.useState(() => formatExpectation(draft.expectation));
   const [confirmed, setConfirmed] = React.useState(false);
   const [error, setError] = React.useState<CaseError | null>(null);
+  const [draftVersion, setDraftVersion] = React.useState(0);
+  const [ranVersion, setRanVersion] = React.useState<number | null>(null);
 
   const parsed = parseExpectationJson(text);
   const expectation = parsed.ok ? parsed.value : null;
@@ -115,19 +117,23 @@ function PreviewForm({
   }
 
   // A Run case result belongs to the draft that ran; once the name or expectation changes it no longer applies.
+  // Each edit bumps the draft version and the result shows only for the version that ran. The mutation is not
+  // reset, so a run still in flight keeps Run case disabled until it settles (no second paid call).
   function editName(next: string) {
     setName(next);
-    runDraft.reset();
+    setDraftVersion((v) => v + 1);
   }
   function editText(next: string) {
     setText(next);
-    runDraft.reset();
+    setDraftVersion((v) => v + 1);
   }
 
   function handleRun() {
     if (!expectation || !runnable) return;
+    setRanVersion(draftVersion);
     runDraft.mutate({ findingId, body: { name: trimmed, expectation } });
   }
+  const runIsCurrent = ranVersion === draftVersion;
 
   const errorText = error
     ? error.reason === "invalid_expectation" && error.field
@@ -183,7 +189,7 @@ function PreviewForm({
           )}
           {runDraft.isPending ? (
             <EvalCaseRunBanner view={{ state: "running" }} />
-          ) : runDraft.isError ? (
+          ) : !runIsCurrent ? null : runDraft.isError ? (
             <EvalCaseRunBanner view={{ state: "error", error: runDraft.error }} />
           ) : runDraft.data ? (
             <EvalCaseRunBanner view={{ state: "result", outcome: outcomeFromRun(runDraft.data) }} />
