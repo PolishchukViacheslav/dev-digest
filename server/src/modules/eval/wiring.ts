@@ -7,6 +7,8 @@ import { EvalRunService } from './application/run-service.js';
 import { RUN_TIMEOUT_MS } from './constants.js';
 import { AgentsEvalSource } from './infrastructure/agent-source.js';
 import { GitOrPatchDiffSource } from './infrastructure/diff-source.js';
+import { SkillsEvalSource } from './infrastructure/skill-source.js';
+import type { ReconcileStale } from './ports.js';
 import { DrizzleEvalCaseStore, DrizzleEvalFindingSource, DrizzleEvalRunStore } from './repository.js';
 
 export interface EvalServices {
@@ -19,11 +21,15 @@ export interface EvalLogger {
   error(obj: Record<string, unknown>, msg: string): void;
 }
 
-/** Builds the three eval services. `logger` receives failures of fire-and-forget background runs. */
+/**
+ * Builds the three eval services. `logger` receives failures of fire-and-forget background runs.
+ * The case service also builds the drafts that Run case executes without storing them.
+ */
 export function createEvalServices(c: Container, logger?: EvalLogger): EvalServices {
   const caseStore = new DrizzleEvalCaseStore(c.db);
   const runStore = new DrizzleEvalRunStore(c.db);
   const agents = new AgentsEvalSource(c.agentsRepo);
+  const skills = new SkillsEvalSource(c.skillStore);
   const diffs = new GitOrPatchDiffSource({
     gitDiff: (repo, base, head) => c.git.diff(repo, base, head),
     prFilePatch: async (prId, path) => {
@@ -33,23 +39,27 @@ export function createEvalServices(c: Container, logger?: EvalLogger): EvalServi
   });
   const now = () => new Date();
   // Finishes runs older than RUN_TIMEOUT_MS: overdue ones and ones orphaned by an API restart (EP-AC26).
-  const reconcileStale = (workspaceId: string, agentId: string) =>
-    runStore.finishStale(workspaceId, agentId, new Date(now().getTime() - RUN_TIMEOUT_MS));
+  const reconcileStale: ReconcileStale = (workspaceId, owner) =>
+    runStore.finishStale(workspaceId, owner, new Date(now().getTime() - RUN_TIMEOUT_MS));
+  const cases = new EvalCaseService({
+    cases: caseStore,
+    runs: runStore,
+    agents,
+    skills,
+    findings: new DrizzleEvalFindingSource(c.db),
+    diffs,
+    now,
+  });
 
   return {
-    cases: new EvalCaseService({
-      cases: caseStore,
-      runs: runStore,
-      agents,
-      findings: new DrizzleEvalFindingSource(c.db),
-      diffs,
-      now,
-    }),
-    reports: new EvalReportService({ cases: caseStore, runs: runStore, agents, reconcileStale }),
+    cases,
+    reports: new EvalReportService({ cases: caseStore, runs: runStore, agents, skills, reconcileStale }),
     runs: new EvalRunService({
       cases: caseStore,
       runs: runStore,
       agents,
+      skills,
+      drafts: cases,
       getLlm: async (provider) => c.llm(provider),
       parseDiff: parseUnifiedDiff,
       now,

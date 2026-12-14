@@ -11,7 +11,7 @@ import {
 } from '@devdigest/shared';
 import type { EvalCase, EvalCaseSummary, EvalRunSummary } from '@devdigest/shared';
 import type * as t from '../../db/schema.js';
-import type { RunCaseRef, StoredEvalRun } from './ports.js';
+import type { RunCaseRef, StoredCaseRunResult, StoredEvalRun } from './ports.js';
 
 export type EvalCaseRow = typeof t.evalCases.$inferSelect;
 export type EvalRunRow = typeof t.evalRuns.$inferSelect;
@@ -27,6 +27,7 @@ export function toEvalCaseSummary(row: EvalCaseRow): EvalCaseSummary {
   return {
     id: row.id,
     agent_id: row.agentId,
+    skill_id: row.skillId,
     name: row.name,
     expectation: EvalExpectation.parse(row.expectation),
     source: row.source === null ? null : EvalCaseSource.parse(row.source),
@@ -70,9 +71,17 @@ export function toEvalRunSummary(row: EvalRunRow): EvalRunSummary {
 export function toStoredEvalRun(row: EvalRunRow): StoredEvalRun {
   const cases: RunCaseRef[] = z.array(RunCaseRefSchema).parse(row.cases);
   return {
+    kind: row.kind,
     summary: toEvalRunSummary(row),
     config: EvalConfigSnapshot.parse(row.config),
     cases,
     results: z.array(EvalCaseResult).parse(row.results),
   };
+}
+
+/** The single result of a finished `case` run. */
+export function toStoredCaseRunResult(row: Pick<EvalRunRow, 'id' | 'startedAt' | 'finishedAt' | 'results'>): StoredCaseRunResult | null {
+  const [result] = z.array(EvalCaseResult).parse(row.results);
+  if (!result) return null;
+  return { runId: row.id, finishedAt: (row.finishedAt ?? row.startedAt).toISOString(), result };
 }

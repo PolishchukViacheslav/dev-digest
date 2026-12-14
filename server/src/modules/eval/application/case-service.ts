@@ -2,20 +2,38 @@
 import type {
   EvalCase,
   EvalCaseCreate,
+  EvalCaseInputDraft,
   EvalCasePatch,
   EvalCasePreview,
   EvalCaseSummary,
+  EvalFindingCaseDraft,
+  EvalFrozenInput,
+  EvalManualCaseCreate,
 } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../../platform/errors.js';
-import { MAX_CASES_PER_AGENT } from '../constants.js';
+import { CASE_RUN_LOOKBACK, DRAFT_CASE_ID, MAX_CASES_PER_AGENT } from '../constants.js';
 import { validateExpectationAgainstInput } from '../domain/expectation.js';
 import { buildFrozenInput, draftExpectation, proposeCaseName } from '../domain/fragment.js';
-import { lastResultOf } from '../domain/matching.js';
-import type { EvalCaseServiceDeps, EvalFinding } from '../ports.js';
+import { latestResults } from '../domain/last-result.js';
+import { buildManualInput } from '../domain/manual-input.js';
+import { toOwner } from '../domain/owner.js';
+import type {
+  EvalCaseServiceDeps,
+  EvalDraftInput,
+  EvalDraftSource,
+  EvalFinding,
+  EvalOwner,
+  EvalOwnerRef,
+  SnapshotCase,
+} from '../ports.js';
 
 type Prepared = Omit<EvalCasePreview, 'existing_case_id'> & { decision: 'accepted' | 'dismissed' };
 
-export class EvalCaseService {
+/**
+ * Eval cases of an owner (agent or skill; a bare string is an agent id). Also builds the validated drafts that
+ * Run case executes without storing them (EvalDraftSource, A15).
+ */
+export class EvalCaseService implements EvalDraftSource {
   constructor(private readonly deps: EvalCaseServiceDeps) {}
 
   /** Nothing is written. */
@@ -37,7 +55,7 @@ export class EvalCaseService {
         existing_case_id: existing,
       });
     }
-    if ((await this.deps.cases.countByAgent(workspaceId, agentId)) >= MAX_CASES_PER_AGENT) {
+    if ((await this.deps.cases.countByOwner(workspaceId, agentId)) >= MAX_CASES_PER_AGENT) {
       throw new AppError('case_limit', `An agent can have at most ${MAX_CASES_PER_AGENT} eval cases.`, 422);
     }
     if (body.expectation.type === 'must_not_flag' && body.confirm_must_not_flag !== true) {
@@ -70,38 +88,104 @@ export class EvalCaseService {
     return result;
   }
 
-  async list(workspaceId: string, agentId: string): Promise<EvalCaseSummary[]> {
-    await this.requireAgent(workspaceId, agentId);
-    const [cases, latest] = await Promise.all([
-      this.deps.cases.list(workspaceId, agentId),
-      this.deps.runs.latestFinished(workspaceId, agentId),
-    ]);
-    if (!latest) return cases.map((c) => ({ ...c, last_result: null }));
-    const byCase = new Map(latest.results.map((r) => [r.case_id, r]));
-    return cases.map((c) => {
-      const r = byCase.get(c.id);
-      return { ...c, last_result: r ? { run_id: latest.summary.id, ...lastResultOf(r) } : null };
-    });
+  /** New eval case typed in the case editor (EP-AC39): source null, input normalised, files from the diff. */
+  async createManual(workspaceId: string, ownerRef: EvalOwnerRef, body: EvalManualCaseCreate): Promise<EvalCase> {
+    const owner = toOwner(ownerRef);
+    await this.requireOwner(workspaceId, owner);
+    const input = this.manualInput(body.input);
+    this.assertValid(body.expectation, input);
+    if ((await this.deps.cases.countByOwner(workspaceId, owner)) >= MAX_CASES_PER_AGENT) {
+      throw new AppError('case_limit', `An owner can have at most ${MAX_CASES_PER_AGENT} eval cases.`, 422);
+    }
+    const result = await this.deps.cases.insert(
+      {
+        workspaceId,
+        agentId: owner.kind === 'agent' ? owner.id : null,
+        skillId: owner.kind === 'skill' ? owner.id : null,
+        name: body.name,
+        expectation: body.expectation,
+        input,
+        notes: body.notes ?? null,
+        source: null,
+        sourceFindingId: null,
+        now: this.deps.now(),
+      },
+      MAX_CASES_PER_AGENT,
+    );
+    if ('limitReached' in result || 'conflictCaseId' in result) {
+      throw new AppError('case_limit', `An owner can have at most ${MAX_CASES_PER_AGENT} eval cases.`, 422);
+    }
+    return result;
   }
 
-  async get(workspaceId: string, agentId: string, caseId: string): Promise<EvalCase> {
-    await this.requireAgent(workspaceId, agentId);
-    const found = await this.deps.cases.get(workspaceId, agentId, caseId);
+  /** Cases with their latest outcome: suite result or single-case run, whichever finished last (EP-AC35). */
+  async list(workspaceId: string, ownerRef: EvalOwnerRef): Promise<EvalCaseSummary[]> {
+    const owner = toOwner(ownerRef);
+    await this.requireOwner(workspaceId, owner);
+    const [cases, outcomes] = await Promise.all([
+      this.deps.cases.list(workspaceId, owner),
+      this.outcomes(workspaceId, owner),
+    ]);
+    return cases.map((c) => ({ ...c, last_result: outcomes.get(c.id) ?? null }));
+  }
+
+  /** One case with its frozen input and its latest outcome (the case editor's "Last run" banner). */
+  async get(workspaceId: string, ownerRef: EvalOwnerRef, caseId: string): Promise<EvalCase> {
+    const owner = toOwner(ownerRef);
+    const found = await this.find(workspaceId, owner, caseId);
+    const outcomes = await this.outcomes(workspaceId, owner);
+    return { ...found, last_result: outcomes.get(found.id) ?? null };
+  }
+
+  private async find(workspaceId: string, owner: EvalOwner, caseId: string): Promise<EvalCase> {
+    await this.requireOwner(workspaceId, owner);
+    const found = await this.deps.cases.get(workspaceId, owner, caseId);
     if (!found) throw new NotFoundError('Eval case not found');
     return found;
   }
 
-  async update(workspaceId: string, agentId: string, caseId: string, patch: EvalCasePatch): Promise<EvalCase> {
-    const current = await this.get(workspaceId, agentId, caseId);
-    if (patch.expectation) this.assertValid(patch.expectation, current.input);
+  /** Case id → latest outcome: suite result or single-case run, whichever finished last. */
+  private async outcomes(workspaceId: string, owner: EvalOwner) {
+    const [latest, caseRuns] = await Promise.all([
+      this.deps.runs.latestFinished(workspaceId, owner),
+      this.deps.runs.latestCaseRuns(workspaceId, owner, CASE_RUN_LOOKBACK),
+    ]);
+    return latestResults(
+      latest
+        ? {
+            runId: latest.summary.id,
+            finishedAt: latest.summary.finished_at ?? latest.summary.started_at,
+            results: latest.results,
+          }
+        : null,
+      caseRuns,
+    );
+  }
+
+  /** The input of a case built from a finding stays frozen (EP-AC40); manual and curated inputs may change. */
+  async update(workspaceId: string, ownerRef: EvalOwnerRef, caseId: string, patch: EvalCasePatch): Promise<EvalCase> {
+    const owner = toOwner(ownerRef);
+    const current = await this.find(workspaceId, owner, caseId);
+    let input: EvalFrozenInput | undefined;
+    if (patch.input !== undefined) {
+      if (current.source !== null) {
+        throw new AppError('input_frozen', 'The input of a case built from a finding cannot be edited.', 422, {
+          field: 'input',
+        });
+      }
+      input = this.manualInput(patch.input);
+    }
+    // The expectation must fit the input the case will have after the patch.
+    if (patch.expectation || input) this.assertValid(patch.expectation ?? current.expectation, input ?? current.input);
     const updated = await this.deps.cases.update(
       workspaceId,
-      agentId,
+      owner,
       caseId,
       {
         ...(patch.name !== undefined ? { name: patch.name } : {}),
         ...(patch.expectation !== undefined ? { expectation: patch.expectation } : {}),
         ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
+        ...(input !== undefined ? { input } : {}),
       },
       this.deps.now(),
     );
@@ -109,15 +193,48 @@ export class EvalCaseService {
     return updated;
   }
 
-  async remove(workspaceId: string, agentId: string, caseId: string): Promise<void> {
-    await this.requireAgent(workspaceId, agentId);
-    if (!(await this.deps.cases.remove(workspaceId, agentId, caseId))) {
+  async remove(workspaceId: string, ownerRef: EvalOwnerRef, caseId: string): Promise<void> {
+    const owner = toOwner(ownerRef);
+    await this.requireOwner(workspaceId, owner);
+    if (!(await this.deps.cases.remove(workspaceId, owner, caseId))) {
       throw new NotFoundError('Eval case not found');
     }
   }
 
-  private async requireAgent(workspaceId: string, agentId: string): Promise<void> {
-    if (!(await this.deps.agents.get(workspaceId, agentId))) throw new NotFoundError('Agent not found');
+  /** A manual draft for Run case (A15): validated like a save, never stored. */
+  async manualDraft(workspaceId: string, owner: EvalOwner, draft: EvalDraftInput): Promise<SnapshotCase> {
+    await this.requireOwner(workspaceId, owner);
+    const input = this.manualInput(draft.input);
+    this.assertValid(draft.expectation, input);
+    return { id: DRAFT_CASE_ID, name: draft.name, expectation: draft.expectation, input };
+  }
+
+  /** The preview's draft with the edited name and expectation (EP-AC34). Nothing is stored. */
+  async findingDraft(
+    workspaceId: string,
+    findingId: string,
+    draft: EvalFindingCaseDraft,
+  ): Promise<{ agentId: string; snapshot: SnapshotCase }> {
+    const { prepared } = await this.prepare(workspaceId, findingId);
+    this.assertValid(draft.expectation, prepared.draft.input);
+    return {
+      agentId: prepared.agent.id,
+      snapshot: { id: DRAFT_CASE_ID, name: draft.name, expectation: draft.expectation, input: prepared.draft.input },
+    };
+  }
+
+  private async requireOwner(workspaceId: string, owner: EvalOwner): Promise<void> {
+    if (owner.kind === 'agent') {
+      if (!(await this.deps.agents.get(workspaceId, owner.id))) throw new NotFoundError('Agent not found');
+      return;
+    }
+    if (!(await this.deps.skills?.get(workspaceId, owner.id))) throw new NotFoundError('Skill not found');
+  }
+
+  private manualInput(draft: EvalCaseInputDraft): EvalFrozenInput {
+    const built = buildManualInput(draft);
+    if (!built.ok) throw new AppError('invalid_input', built.reason, 422, { field: built.field });
+    return built.input;
   }
 
   private assertValid(expectation: EvalCase['expectation'], input: EvalCase['input']): void {

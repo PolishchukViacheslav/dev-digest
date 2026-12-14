@@ -1,36 +1,160 @@
-import type { EvalCaseResult, EvalConfigSnapshot, EvalMetrics, EvalRunSummary, LLMProvider } from '@devdigest/shared';
+import type {
+  EvalCaseDraft,
+  EvalCaseResult,
+  EvalCaseRun,
+  EvalConfigSnapshot,
+  EvalFindingCaseDraft,
+  EvalMetrics,
+  EvalRunSummary,
+  LLMProvider,
+} from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../../platform/errors.js';
-import { RUN_CONCURRENCY, RUN_COST_CAP_USD, RUN_TIMEOUT_MS } from '../constants.js';
+import { CASE_RUNS_IN_FLIGHT_PER_AGENT, RUN_CONCURRENCY, RUN_COST_CAP_USD, RUN_TIMEOUT_MS } from '../constants.js';
 import { datasetVersion, inputFingerprint } from '../domain/dataset.js';
 import { erroredCase } from '../domain/matching.js';
 import { computeMetrics, runCost, runStatus } from '../domain/metrics.js';
+import { defaultSkillAgent, skillRunConfig, toOwner } from '../domain/owner.js';
 import type { CaseCounts, ErrorReason } from '../domain/types.js';
 import type {
   EvalAgentConfig,
   EvalCallContext,
+  EvalOwner,
+  EvalOwnerRef,
   EvalRunServiceDeps,
   RunCaseRef,
   SnapshotCase,
 } from '../ports.js';
 import { runCase, type RunCaseOutcome } from './executor.js';
 
-/** Starts eval runs and executes them in the background over an in-memory snapshot. */
+/** The config a run executes and the skill it belongs to (null for an agent's own run). */
+interface Resolved {
+  config: EvalAgentConfig;
+  skillId: string | null;
+}
+
+/**
+ * Starts eval runs: `suite` runs of an owner's whole case set in the background over an in-memory snapshot, and
+ * synchronous single-case runs of a saved case (stored as a `case` run) or of a draft (stored nowhere, A15).
+ */
 export class EvalRunService {
+  /** Single-case runs in flight per executing agent (A18; one API process, as for reviews). */
+  private readonly caseRunsInFlight = new Map<string, number>();
+
   constructor(private readonly deps: EvalRunServiceDeps) {}
 
+  /** Run all evals of an agent (EP-AC8). */
   async start(workspaceId: string, agentId: string, ctx: EvalCallContext): Promise<EvalRunSummary> {
+    return this.startSuite(workspaceId, { kind: 'agent', id: agentId }, undefined, ctx);
+  }
+
+  /** Run all evals of a skill with the chosen (or default) agent (EP-AC42). */
+  async startSkill(
+    workspaceId: string,
+    skillId: string,
+    agentId: string | undefined,
+    ctx: EvalCallContext,
+  ): Promise<EvalRunSummary> {
+    return this.startSuite(workspaceId, { kind: 'skill', id: skillId }, agentId, ctx);
+  }
+
+  /** Run one saved case; the result is stored as a `case` run (EP-AC35). */
+  async runSavedCase(
+    workspaceId: string,
+    ownerRef: EvalOwnerRef,
+    caseId: string,
+    agentId: string | undefined,
+    ctx: EvalCallContext,
+  ): Promise<EvalCaseRun> {
+    const owner = toOwner(ownerRef);
+    const resolved = await this.resolve(workspaceId, owner, agentId);
+    const found = await this.deps.cases.get(workspaceId, owner, caseId);
+    if (!found) throw new NotFoundError('Eval case not found');
+    // Deep copy: an edit of the case while it runs must not reach this run (EP-AC9).
+    const snapshot: SnapshotCase = structuredClone({
+      id: found.id,
+      name: found.name,
+      expectation: found.expectation,
+      input: found.input,
+    });
+    return this.executeSingle(workspaceId, resolved, snapshot, true, ctx);
+  }
+
+  /** Run an unsaved case typed in the case editor; nothing is stored (A15). */
+  async runDraft(workspaceId: string, ownerRef: EvalOwnerRef, draft: EvalCaseDraft, ctx: EvalCallContext): Promise<EvalCaseRun> {
+    const owner = toOwner(ownerRef);
+    const drafts = this.requireDrafts();
+    const snapshot = await drafts.manualDraft(workspaceId, owner, draft);
+    const resolved = await this.resolve(workspaceId, owner, draft.agent_id);
+    return this.executeSingle(workspaceId, resolved, snapshot, false, ctx);
+  }
+
+  /** Run the "Turn into eval case" preview's draft against the producing agent; nothing is stored (EP-AC34). */
+  async runFindingDraft(
+    workspaceId: string,
+    findingId: string,
+    draft: EvalFindingCaseDraft,
+    ctx: EvalCallContext,
+  ): Promise<EvalCaseRun> {
+    const { agentId, snapshot } = await this.requireDrafts().findingDraft(workspaceId, findingId, draft);
+    const resolved = await this.resolve(workspaceId, { kind: 'agent', id: agentId }, undefined);
+    return this.executeSingle(workspaceId, resolved, snapshot, false, ctx);
+  }
+
+  private requireDrafts() {
+    if (!this.deps.drafts) throw new NotFoundError('Draft runs are not available');
+    return this.deps.drafts;
+  }
+
+  /**
+   * The executing config: the agent's own, or for a skill the chosen agent (default: the agent of the skill's
+   * latest run, else the first enabled agent) with only the skill under test attached (A16).
+   */
+  private async resolve(workspaceId: string, owner: EvalOwner, agentChoice: string | undefined): Promise<Resolved> {
     const { deps } = this;
-    const live = await deps.agents.getConfig(workspaceId, agentId);
-    if (!live) throw new NotFoundError('Agent not found');
-    // Deep copies: later edits to the agent or its cases must never reach this run (EP-AC9).
-    const config = structuredClone(live);
+    if (owner.kind === 'agent') {
+      const config = await deps.agents.getConfig(workspaceId, owner.id);
+      if (!config) throw new NotFoundError('Agent not found');
+      return { config, skillId: null };
+    }
+    const skill = await deps.skills?.get(workspaceId, owner.id);
+    if (!skill) throw new NotFoundError('Skill not found');
+    let agentId = agentChoice ?? null;
+    if (!agentId) {
+      const [latest] = await deps.runs.list(workspaceId, owner, 1);
+      agentId = defaultSkillAgent(latest?.agent_id ?? null, await deps.agents.list(workspaceId));
+    }
+    const agent = agentId ? await deps.agents.getConfig(workspaceId, agentId) : null;
+    if (!agent) {
+      if (agentChoice) throw new NotFoundError('Agent not found');
+      throw new AppError('no_agent', 'Create or enable an agent to run this skill’s eval cases.', 422);
+    }
+    const config = skillRunConfig(agent, {
+      id: skill.id,
+      name: skill.name,
+      version: skill.version,
+      type: skill.type,
+      body: skill.body,
+    });
+    return { config, skillId: skill.id };
+  }
 
-    const snapshot = structuredClone(await deps.cases.snapshot(workspaceId, agentId));
-    if (snapshot.length === 0) throw new AppError('no_cases', 'The agent has no eval cases', 422);
+  private async startSuite(
+    workspaceId: string,
+    owner: EvalOwner,
+    agentChoice: string | undefined,
+    ctx: EvalCallContext,
+  ): Promise<EvalRunSummary> {
+    const { deps } = this;
+    const resolved = await this.resolve(workspaceId, owner, agentChoice);
+    // Deep copies: later edits to the agent, the skill or the cases must never reach this run (EP-AC9).
+    const config = structuredClone(resolved.config);
 
-    // A run orphaned by a restart (or overdue) must not block a new one (EP-AC26).
-    await deps.reconcileStale?.(workspaceId, agentId);
-    if (await deps.runs.hasRunning(workspaceId, agentId)) {
+    const snapshot = structuredClone(await deps.cases.snapshot(workspaceId, owner));
+    if (snapshot.length === 0) throw new AppError('no_cases', 'There are no eval cases to run', 422);
+
+    // A run orphaned by a restart (or overdue) must not block a new one (EP-AC26). One running run per executing agent (A20).
+    await deps.reconcileStale?.(workspaceId, config.id);
+    if (await deps.runs.hasRunning(workspaceId, config.id)) {
       throw new AppError('run_in_progress', 'An eval run is already in progress for this agent', 409);
     }
 
@@ -44,21 +168,14 @@ export class EvalRunService {
       fingerprint: inputFingerprint(c.input),
     }));
     const dataset = datasetVersion(refs);
-    const configSnapshot: EvalConfigSnapshot = {
-      agent_version: config.version,
-      provider: config.provider,
-      model: config.model,
-      system_prompt: config.systemPrompt,
-      strategy: config.strategy,
-      skills: config.skills.map((s) => ({ id: s.id, name: s.name, version: s.version })),
-    };
     const startedAt = deps.now();
     const summary = await deps.runs.insertRunning({
       workspaceId,
-      agentId,
+      agentId: config.id,
       agentName: config.name,
+      skillId: resolved.skillId,
       startedAt,
-      config: configSnapshot,
+      config: toConfigSnapshot(config),
       datasetVersion: dataset.version,
       cases: refs,
     });
@@ -66,6 +183,112 @@ export class EvalRunService {
 
     deps.background(() => this.execute(summary, config, snapshot, llm, startedAt, ctx));
     return summary;
+  }
+
+  /** One case through the same executor as a suite; at most CASE_RUNS_IN_FLIGHT_PER_AGENT at once per agent. */
+  private async executeSingle(
+    workspaceId: string,
+    resolved: Resolved,
+    snapshot: SnapshotCase,
+    store: boolean,
+    ctx: EvalCallContext,
+  ): Promise<EvalCaseRun> {
+    const { deps } = this;
+    const config = structuredClone(resolved.config);
+    const key = `${workspaceId}:${config.id}`;
+    const inFlight = this.caseRunsInFlight.get(key) ?? 0;
+    if (inFlight >= CASE_RUNS_IN_FLIGHT_PER_AGENT) {
+      throw new AppError('case_run_busy', 'Too many single-case runs of this agent are in flight; try again shortly.', 429);
+    }
+    this.caseRunsInFlight.set(key, inFlight + 1);
+    try {
+      // ConfigError (no API key) propagates as 500 before any model call.
+      const llm = await deps.getLlm(config.provider);
+      const startedAt = deps.now();
+      const out = await runCase(
+        snapshot,
+        config,
+        llm,
+        {
+          parseDiff: deps.parseDiff,
+          verbose: deps.verbose,
+          ...(deps.caseTimeoutMs !== undefined ? { timeoutMs: deps.caseTimeoutMs } : {}),
+        },
+        {
+          runId: store ? `case:${snapshot.id}` : 'draft',
+          correlationId: ctx.correlationId,
+          ...(ctx.logger ? { logger: ctx.logger } : {}),
+        },
+      );
+      const finishedAt = deps.now();
+      const configSnapshot = toConfigSnapshot(config);
+      let runId: string | null = null;
+      if (store) {
+        const refs: RunCaseRef[] = [
+          { id: snapshot.id, name: snapshot.name, expectation: snapshot.expectation, fingerprint: inputFingerprint(snapshot.input) },
+        ];
+        const status = runStatus([out.counts]);
+        const stored = await deps.runs.insertCaseRun({
+          workspaceId,
+          agentId: config.id,
+          agentName: config.name,
+          skillId: resolved.skillId,
+          startedAt,
+          config: configSnapshot,
+          datasetVersion: datasetVersion(refs).version,
+          cases: refs,
+          result: out.result,
+          finish: {
+            status,
+            error: status === 'failed' ? (out.result.error ?? 'case errored') : null,
+            finishedAt,
+            metrics: status === 'failed' ? null : computeMetrics([out.counts]),
+            costUsd: runCost([out.result]),
+            tokensIn: out.result.tokens_in,
+            tokensOut: out.result.tokens_out,
+            durationMs: Math.max(0, finishedAt.getTime() - startedAt.getTime()),
+          },
+        });
+        runId = stored.id;
+      }
+      // Counts and ids only: never prompt, diff, PR or finding text.
+      ctx.logger?.info(
+        {
+          event: 'eval.case_run',
+          runId,
+          stored: store,
+          agentId: config.id,
+          agentVersion: config.version,
+          skillId: resolved.skillId,
+          status: out.result.status,
+          error: out.result.error,
+          matches: out.result.findings.filter((f) => f.matches).length,
+          findings: out.counts.kept,
+          invalidCitations: out.counts.dropped,
+          tokensIn: out.result.tokens_in,
+          tokensOut: out.result.tokens_out,
+          costUsd: out.result.cost_usd,
+          durationMs: out.result.duration_ms,
+        },
+        'eval case run finished',
+      );
+      return {
+        run_id: runId,
+        case_id: store ? snapshot.id : null,
+        agent_id: config.id,
+        agent_name: config.name,
+        agent_version: config.version,
+        provider: config.provider,
+        model: config.model,
+        started_at: startedAt.toISOString(),
+        finished_at: finishedAt.toISOString(),
+        result: out.result,
+      };
+    } finally {
+      const left = (this.caseRunsInFlight.get(key) ?? 1) - 1;
+      if (left <= 0) this.caseRunsInFlight.delete(key);
+      else this.caseRunsInFlight.set(key, left);
+    }
   }
 
   private async execute(
@@ -159,6 +382,18 @@ export class EvalRunService {
       'eval run finished',
     );
   }
+}
+
+/** The stored config of a run (skills without bodies). */
+function toConfigSnapshot(config: EvalAgentConfig): EvalConfigSnapshot {
+  return {
+    agent_version: config.version,
+    provider: config.provider,
+    model: config.model,
+    system_prompt: config.systemPrompt,
+    strategy: config.strategy,
+    skills: config.skills.map((s) => ({ id: s.id, name: s.name, version: s.version })),
+  };
 }
 
 /** A case that never started because a run limit was hit. */
