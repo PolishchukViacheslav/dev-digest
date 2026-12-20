@@ -1,10 +1,5 @@
-/**
- * useGetAgentStats — fetch per-agent statistics.
- */
+import { useQuery } from "@tanstack/react-query";
+import { agentStatsQueries } from "../queries/agentStatsQueries";
 
-import { useSuspenseQuery } from '@tanstack/react-query';
-import { agentStatsQueries } from '../queries/agentStatsQueries.js';
-
-export function useGetAgentStats(agentId: string, days: number = 30) {
-  return useSuspenseQuery(agentStatsQueries.byAgent(agentId, days));
-}
+/** One agent's stats over the last 30 days (the agent editor's Stats tab). */
+export const useGetAgentStats = (agentId: string) => useQuery(agentStatsQueries.agent(agentId));

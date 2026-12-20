@@ -1,32 +1,118 @@
 {
-  "title": "Agent Performance",
-  "subtitle": "Accept-rate is the headline quality signal · cost shown as a breakdown",
-  "loadError": "Could not load agent performance.",
-  "summary": {
-    "totalRuns": "Total runs",
-    "avgAcceptRate": "Avg accept-rate",
-    "totalCost": "Total cost",
-    "mostActive": "Most active"
+  "page": {
+    "crumb": "Agent Performance",
+    "title": "Agent Performance",
+    "subtitle": "Which agents earn their keep — accept rate is the quality signal",
+    "loading": "Loading agent performance",
+    "loadError": "Could not load agent performance.",
+    "emptyTitle": "No agent runs yet",
+    "emptyBody": "Run an agent on a pull request, or add it to CI, to see how it performs in this period."
   },
-  "costByAgent": "Cost by agent",
-  "costByModel": "Cost by model",
-  "noCost": "No cost recorded yet.",
-  "sort": {
-    "acceptRate": "accept-rate",
-    "runs": "runs",
-    "cost": "cost"
+  "period": {
+    "days": "{days} days",
+    "button": "Period: {days} days"
+  },
+  "summary": {
+    "totalRuns": "TOTAL RUNS ({days}D)",
+    "totalCost": "TOTAL COST ({days}D)",
+    "avgAcceptRate": "AVG ACCEPT RATE",
+    "mostActive": "MOST-ACTIVE AGENT",
+    "runsByDay": "Runs per day over the last {days} days, oldest first: {values}",
+    "costDelta": "{delta} against the previous {days} days",
+    "noAgent": "No runs in this period"
   },
   "table": {
     "agent": "Agent",
-    "accept": "Accept",
-    "runs": "Runs",
-    "findings": "Findings",
-    "cost": "Cost",
-    "trend": "Trend"
+    "runs": "Runs {days}d",
+    "avgCost": "Avg cost",
+    "avgDuration": "Avg dur.",
+    "accept": "Accept ↓",
+    "lastRun": "Last run",
+    "view": "View",
+    "viewLabel": "View {name} stats",
+    "seconds": "{seconds}s",
+    "disabled": "disabled"
   },
-  "empty": {
-    "title": "No agent runs yet",
-    "body": "Run a review (manually) to populate per-agent performance."
+  "trend": {
+    "up": "up from {prev}% in the previous period",
+    "down": "down from {prev}% in the previous period",
+    "flat": "same as the previous period"
   },
-  "perAgent": "Per-agent"
+  "expanded": {
+    "lastRuns": "last {count, plural, one {run} other {# runs}}",
+    "averages": "avg {duration} · {cost}",
+    "sources": "{local} local · {ci} CI",
+    "spark": "Duration of the last runs in seconds, oldest first: {values}",
+    "noRuns": "No runs in this period"
+  },
+  "caveat": {
+    "title": "Accept rates are not directly comparable",
+    "body": "These agents reviewed different pull requests in this period. {shared, plural, =0 {None was} one {# was} other {# were}} reviewed by all of them.",
+    "agentTasks": "{name}: {count, plural, one {# pull request} other {# pull requests}}"
+  },
+  "cost": {
+    "title": "Cost breakdown",
+    "byAgent": "By agent",
+    "byModel": "By model",
+    "deletedAgent": "Deleted agent",
+    "unknownModel": "Unknown model",
+    "none": "No cost recorded in this period.",
+    "unknownRuns": "{count, plural, one {# run} other {# runs}} of unknown cost, not counted as $0"
+  },
+  "acceptRate": {
+    "denominator": "{accepted}/{triaged} triaged in studio",
+    "untriaged": "{count} untriaged",
+    "none": "no triaged findings",
+    "accept": "accept"
+  },
+  "agentCard": {
+    "runs": "{count, plural, one {# run} other {# runs}}",
+    "avgCost": "{cost} avg"
+  },
+  "statsTab": {
+    "loading": "Loading agent stats",
+    "loadError": "Could not load this agent’s stats.",
+    "emptyTitle": "No agent runs yet",
+    "emptyBody": "Run this agent on a pull request, or add it to CI, to see its stats here.",
+    "totalRuns": "TOTAL RUNS (30D)",
+    "runsByDay": "Runs per day over the last 30 days, oldest first: {values}",
+    "runSources": "{local} local · {ci} CI",
+    "avgCost": "AVG COST / RUN",
+    "costDelta": "{delta} against the previous 30 days",
+    "avgDuration": "AVG DURATION",
+    "acceptRate": "ACCEPT RATE",
+    "topSkills": "Most-used skills",
+    "noSkills": "No skills recorded yet",
+    "topMemory": "Most-pulled memory",
+    "noMemory": "No memory pulled yet",
+    "bySeverity": "Findings by severity",
+    "bySeveritySummary": "Findings per week, oldest first: {values}",
+    "weekValues": "{week}: {critical} critical, {warning} warning, {suggestion} suggestion",
+    "segment": "{severity}: {count}",
+    "severity": {
+      "CRITICAL": "Critical",
+      "WARNING": "Warning",
+      "SUGGESTION": "Suggestion"
+    },
+    "byCategory": "Findings by category",
+    "noFindings": "No findings in this period",
+    "history": "Run history",
+    "historyEmpty": "No runs yet",
+    "columns": {
+      "timestamp": "Timestamp",
+      "pr": "PR",
+      "tokens": "Tokens",
+      "cost": "Cost",
+      "findings": "Findings",
+      "source": "Source",
+      "trace": "Trace"
+    },
+    "source": {
+      "local": "local",
+      "ci": "CI"
+    },
+    "prNumber": "#{number}",
+    "viewTrace": "View trace",
+    "traceUnavailable": "No trace link: this repository is not imported in the studio"
+  }
 }

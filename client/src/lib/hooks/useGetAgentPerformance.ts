@@ -1,10 +1,6 @@
-/**
- * useGetAgentPerformance — fetch agent performance comparison.
- */
+import { useQuery } from "@tanstack/react-query";
+import type { StatsPeriod } from "../agentStats";
+import { agentStatsQueries } from "../queries/agentStatsQueries";
 
-import { useSuspenseQuery } from '@tanstack/react-query';
-import { agentStatsQueries } from '../queries/agentStatsQueries.js';
-
-export function useGetAgentPerformance(days: number = 30) {
-  return useSuspenseQuery(agentStatsQueries.performance(days));
-}
+/** Every agent's runs, cost, duration and accept rate over the period (Agent Performance). */
+export const useGetAgentPerformance = (days: StatsPeriod) => useQuery(agentStatsQueries.performance(days));

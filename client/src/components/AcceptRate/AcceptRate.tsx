@@ -1,58 +1,55 @@
-'use client';
+import type React from "react";
+import { AcceptRateDenominator } from "./AcceptRateDenominator";
+import { AcceptRateValue } from "./AcceptRateValue";
+import { s } from "./styles";
 
-import { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
-
-interface AcceptRateProps {
+type AcceptRateProps = {
   accepted: number;
   dismissed: number;
-  pending?: number;
-  compact?: boolean;
-}
+  untriaged: number;
+  /** `inline`: "78% · 39/50 triaged in studio · 12 untriaged" on one line; `stacked`: the
+   *  denominator on a second line (table cells). */
+  layout?: "inline" | "stacked";
+  /** Word after the percent ("accept"). */
+  suffix?: string;
+  /** Shown right after the rate, e.g. a trend arrow. */
+  trailing?: React.ReactNode;
+};
 
-export function AcceptRate({ accepted, dismissed, pending = 0, compact = false }: AcceptRateProps) {
-  const t = useTranslations('agentPerformance');
-
-  const triaged = accepted + dismissed;
-  const rate = triaged === 0 ? null : accepted / triaged;
-
-  const ratePercent = rate === null ? null : Math.round(rate * 100);
-  const ratioText = rate === null ? '—' : `${ratePercent}%`;
-
-  const colorClass = rate === null ? '' : rate >= 0.6 ? 'text-green-600' : 'text-amber-600';
-
-  if (rate === null) {
+/** An agent's accept rate, accepted ÷ (accepted + dismissed) over findings triaged in the studio,
+ *  always with its denominator and the untriaged count (CI-AC26). Every screen shows it through this. */
+export function AcceptRate({
+  accepted,
+  dismissed,
+  untriaged,
+  layout = "inline",
+  suffix,
+  trailing,
+}: AcceptRateProps) {
+  const value = (
+    <span style={s.valueRow}>
+      <AcceptRateValue accepted={accepted} dismissed={dismissed} suffix={suffix} />
+      {trailing}
+    </span>
+  );
+  const denominator = (
+    <AcceptRateDenominator accepted={accepted} dismissed={dismissed} untriaged={untriaged} />
+  );
+  if (layout === "stacked") {
     return (
-      <div className={compact ? 'text-sm' : ''}>
-        <span className="font-medium">—</span>
-        <span className="text-muted-foreground ml-1">{t('noTriagedFindings')}</span>
-      </div>
+      <span style={s.stacked}>
+        {value}
+        {denominator}
+      </span>
     );
   }
-
-  if (compact) {
-    return (
-      <div className="text-sm">
-        <span className={`font-medium ${colorClass}`}>{ratioText}</span>
-        <span className="text-muted-foreground ml-1">
-          · {accepted}/{triaged} {t('triaged')}
-        </span>
-        {pending > 0 && (
-          <span className="text-muted-foreground ml-1">
-            · {pending} {t('untriaged')}
-          </span>
-        )}
-      </div>
-    );
-  }
-
   return (
-    <div>
-      <div className={`text-lg font-semibold ${colorClass}`}>{ratePercent}%</div>
-      <div className="text-sm text-muted-foreground">
-        {accepted}/{triaged} {t('triaged')}
-        {pending > 0 && ` · ${pending} untriaged`}
-      </div>
-    </div>
+    <span style={s.inline}>
+      {value}
+      <span aria-hidden="true" style={s.separator}>
+        ·
+      </span>
+      {denominator}
+    </span>
   );
 }

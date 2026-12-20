@@ -1,12 +1,8 @@
-import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
-import { NextIntlClientProvider } from "next-intl";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { Agent } from "@devdigest/shared";
-import messages from "../../../../../messages/en/agents.json";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { screen } from "@testing-library/react";
+import type { Agent, AgentPerformance, AgentStatsRow } from "@devdigest/shared";
+import { jsonResponse, renderWithProviders } from "@/test/utils";
 import { AgentCard } from "./AgentCard";
-
-afterEach(cleanup);
 
 const AGENT: Agent = {
   id: "ag1",
@@ -23,34 +19,62 @@ const AGENT: Agent = {
   version: 1,
 };
 
-function renderWithIntl(ui: React.ReactElement) {
-  const qc = new QueryClient();
-  return render(
-    <QueryClientProvider client={qc}>
-      <NextIntlClientProvider locale="en" messages={{ agents: messages }}>
-        {ui}
-      </NextIntlClientProvider>
-    </QueryClientProvider>,
-  );
-}
-
-describe("AgentCard (smoke)", () => {
-  it("renders the agent name, model chip and skill count", () => {
-    renderWithIntl(<AgentCard ag={AGENT} skillCount={3} />);
-    expect(screen.getByText("Security Reviewer")).toBeInTheDocument();
-    expect(screen.getByText("gpt-4.1")).toBeInTheDocument();
-    expect(screen.getByText("3 skills")).toBeInTheDocument();
-  });
-
-  it("falls back to a translated placeholder when description is empty", () => {
-    renderWithIntl(<AgentCard ag={{ ...AGENT, description: "" }} />);
-    expect(screen.getByText("No description")).toBeInTheDocument();
-  });
+const row = (over: Partial<AgentStatsRow>): AgentStatsRow => ({
+  agent_id: "ag1",
+  name: "Security Reviewer",
+  enabled: true,
+  runs: 0,
+  runs_local: 0,
+  runs_ci: 0,
+  avg_cost_usd: null,
+  avg_duration_ms: null,
+  accepted: 0,
+  dismissed: 0,
+  pending: 0,
+  accept_rate: null,
+  accept_rate_prev: null,
+  cost_usd_prev: null,
+  task_count: 0,
+  last_run_at: null,
+  recent: [],
+  ...over,
 });
 
-describe("AgentCard — link and controls", () => {
+/** GET /agent-performance?days=30 with the given agent rows (the cards read the last 30 days). */
+function stubPerformance(agents: AgentStatsRow[]) {
+  const body: Partial<AgentPerformance> = { window_days: 30, agents };
+  const fetchMock = vi.fn(async (url: string) =>
+    url.endsWith("/agent-performance?days=30")
+      ? jsonResponse(body)
+      : jsonResponse({ error: { message: "not found" } }, 404),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+beforeEach(() => {
+  stubPerformance([]);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("AgentCard", () => {
+  it("renders the agent name, model chip and skill count, with a placeholder for an empty description", () => {
+    renderWithProviders(
+      <>
+        <AgentCard ag={AGENT} skillCount={3} />
+        <AgentCard ag={{ ...AGENT, id: "ag2", description: "" }} />
+      </>,
+    );
+    expect(screen.getAllByText("Security Reviewer")).toHaveLength(2);
+    expect(screen.getAllByText("gpt-4.1")).toHaveLength(2);
+    expect(screen.getByText("3 skills")).toBeInTheDocument();
+    expect(screen.getByText("No description")).toBeInTheDocument();
+  });
+
   it("links the agent name to its editor and names the enabled switch", () => {
-    renderWithIntl(<AgentCard ag={AGENT} href="/agents/ag1?tab=config" active onToggle={() => {}} />);
+    renderWithProviders(<AgentCard ag={AGENT} href="/agents/ag1?tab=config" active onToggle={() => {}} />);
     const link = screen.getByRole("link", { name: "Security Reviewer" });
     expect(link).toHaveAttribute("href", "/agents/ag1?tab=config");
     expect(link).toHaveAttribute("aria-current", "page");
@@ -59,26 +83,49 @@ describe("AgentCard — link and controls", () => {
   });
 });
 
-describe("AgentCard — CI-AC35: Stats line with runs, accept rate and cost", () => {
-  it("CI-AC35 specifies that where an agent has runs in 30 days, card shows '<n> runs · <x>% accept · $<avg> avg'", () => {
-    // This test is a placeholder for the future implementation.
-    // The component will need to accept stats props and display them.
-    // Once AgentCard is extended with stats, this test should verify:
-    // 1. The stats line is displayed below the model chip
-    // 2. Accept rate is green at ≥60% and amber below
-    // 3. The denominator is shown as "triaged in studio"
-    // 4. Untriaged count is shown when present
+describe("AgentCard — CI-AC35 stats line", () => {
+  it("shows '<n> runs · <x>% accept · $<avg> avg' with the denominator; green at ≥ 60 %, amber below; nothing without runs", async () => {
+    stubPerformance([
+      row({
+        agent_id: "ag1",
+        runs: 142,
+        avg_cost_usd: 0.04,
+        accepted: 39,
+        dismissed: 11,
+        pending: 12,
+        accept_rate: 0.78,
+      }),
+      row({
+        agent_id: "ag2",
+        name: "Custom Mentor",
+        runs: 24,
+        avg_cost_usd: 0.03,
+        accepted: 7,
+        dismissed: 10,
+        accept_rate: 0.41,
+      }),
+      row({ agent_id: "ag3", name: "Idle Agent", runs: 0 }),
+    ]);
+    renderWithProviders(
+      <>
+        <AgentCard ag={AGENT} />
+        <AgentCard ag={{ ...AGENT, id: "ag2", name: "Custom Mentor" }} />
+        <AgentCard ag={{ ...AGENT, id: "ag3", name: "Idle Agent" }} />
+      </>,
+    );
 
-    renderWithIntl(<AgentCard ag={AGENT} skillCount={3} />);
+    // 39 / 50 = 78 % → green, with the CI-AC26 denominator under the line
+    const good = await screen.findByText("78% accept");
+    expect(good).toHaveStyle({ color: "var(--ok)" });
+    expect(good.parentElement).toHaveTextContent("142 runs · 78% accept · $0.04 avg");
+    expect(screen.getByText("39/50 triaged in studio · 12 untriaged")).toBeInTheDocument();
 
-    // For now, verify the card renders without stats
-    expect(screen.getByText("Security Reviewer")).toBeInTheDocument();
-    expect(screen.getByText("3 skills")).toBeInTheDocument();
-  });
+    // 7 / 17 = 41 % → amber
+    const low = screen.getByText("41% accept");
+    expect(low).toHaveStyle({ color: "var(--warn)" });
+    expect(low.parentElement).toHaveTextContent("24 runs · 41% accept · $0.03 avg");
 
-  it("displays model chip as before when no stats are available", () => {
-    renderWithIntl(<AgentCard ag={AGENT} skillCount={3} />);
-
-    expect(screen.getByText("gpt-4.1")).toBeInTheDocument();
+    // no runs in the last 30 days → no stats line at all
+    expect(screen.getAllByText(/ runs · /)).toHaveLength(2);
   });
 });

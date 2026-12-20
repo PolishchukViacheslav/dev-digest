@@ -1,17 +1,15 @@
-import { Suspense } from 'react';
-import { AgentPerformanceView } from './_components/AgentPerformanceView';
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { AgentPerformanceView } from "./_components/AgentPerformanceView/AgentPerformanceView";
 
-/**
- * Agent Performance page — compares agents by quality and cost metrics.
- * T4: Render period selector, summary cards, agent rows with toggle, cost breakdown.
- */
+/* Route: /agent-performance. Thin server entry; the view reads `?days=` (useSearchParams), so it
+   renders inside a Suspense boundary. */
+export const metadata: Metadata = { title: "Agent Performance — DevDigest" };
 
 export default function AgentPerformancePage() {
   return (
-    <main className="flex flex-col gap-8 p-6">
-      <Suspense fallback={<div>Loading Agent Performance...</div>}>
-        <AgentPerformanceView />
-      </Suspense>
-    </main>
+    <Suspense fallback={null}>
+      <AgentPerformanceView />
+    </Suspense>
   );
 }
