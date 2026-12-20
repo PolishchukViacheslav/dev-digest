@@ -4,6 +4,7 @@ import type { MemoryPulled, Provider, Review, RunTrace, UnifiedDiff } from '@dev
 import {
   reviewPullRequest,
   countBlockers,
+  gateTriggered,
   renderIntentSection,
   estimateTokens,
   scoreFromFindings,
@@ -364,6 +365,16 @@ export class ReviewRunExecutor {
         runLog.info(`Suppressed ${suppressed.length} finding(s) matching a learned dismissal`);
       }
       const score = scoreFromFindings(keptFindings);
+      // The model's verdict was given for the findings before suppression; when some were dropped it is
+      // recomputed from what is stored, by the same rule as the review event (none → approve, gate → request_changes).
+      const verdict: Review['verdict'] =
+        suppressed.length === 0
+          ? outcome.review.verdict
+          : keptFindings.length === 0
+            ? 'approve'
+            : gateTriggered(keptFindings, agent.ciFailOn)
+              ? 'request_changes'
+              : 'comment';
 
       // ---- Persist review + findings ----------------------------------------
       const review = await this.repo.insertReview({
@@ -372,7 +383,7 @@ export class ReviewRunExecutor {
         agentId: agent.id,
         runId,
         kind: 'review',
-        verdict: outcome.review.verdict,
+        verdict,
         summary: outcome.review.summary,
         score,
         model: agent.model,
