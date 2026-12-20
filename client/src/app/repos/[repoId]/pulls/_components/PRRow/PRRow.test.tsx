@@ -28,7 +28,7 @@ const PR: PrMeta = {
 };
 
 describe("PRRow", () => {
-  it("is one link per PR, reached by Tab, plus the findings counts", async () => {
+  it("is one link per PR, reached by Tab, plus the run picker and the findings counts", async () => {
     const user = userEvent.setup();
     renderWithProviders(
       <>
@@ -42,10 +42,14 @@ describe("PRRow", () => {
     expect(title).toHaveFocus();
     expect(title).toHaveAttribute("href", "/repos/repo-1/pulls/482");
 
+    // The run picker sits right after the title, above the stretched link.
+    await user.tab();
+    expect(screen.getAllByRole("button", { name: "Run agents" })[0]).toHaveFocus();
+
     await user.tab();
     expect(screen.getByRole("link", { name: /1 Critical, 1 Warning/ })).toHaveFocus();
 
-    // A PR without findings has nothing but its title link.
+    // A PR without findings has nothing but its title link and its picker.
     await user.tab();
     expect(screen.getByRole("link", { name: "Bump deps" })).toHaveFocus();
   });

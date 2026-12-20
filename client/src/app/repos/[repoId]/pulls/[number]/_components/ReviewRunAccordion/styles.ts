@@ -25,6 +25,16 @@ export const s = {
     textAlign: "left",
     cursor: "pointer",
   } satisfies CSSProperties,
+  /** Above the stretched toggle (its overlay has z-index 1). */
+  multiRunLink: {
+    position: "relative",
+    zIndex: 2,
+    fontSize: 12,
+    fontWeight: 500,
+    color: "var(--accent-text)",
+    textDecoration: "underline",
+    textUnderlineOffset: 3,
+  } satisfies CSSProperties,
   mutedIcon: { color: "var(--text-muted)" } satisfies CSSProperties,
   agentName: { fontWeight: 600, fontSize: 14 } satisfies CSSProperties,
   counts: { fontSize: 12.5, color: "var(--text-muted)" } satisfies CSSProperties,

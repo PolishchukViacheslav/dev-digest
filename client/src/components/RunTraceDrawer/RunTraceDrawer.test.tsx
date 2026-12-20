@@ -19,10 +19,13 @@ const TRACE: RunTrace = {
   ],
 };
 
-const { useRunTrace, useRunEvents, refetchTrace } = vi.hoisted(() => {
+const { useRunTrace, useRunEvents, useCancelRun, cancelMutate, refetchTrace } = vi.hoisted(() => {
   const refetchTrace = vi.fn();
+  const cancelMutate = vi.fn();
   return {
     refetchTrace,
+    cancelMutate,
+    useCancelRun: vi.fn(() => ({ mutate: cancelMutate, isPending: false })),
     useRunTrace: vi.fn((_runId: string, _enabled: boolean): unknown => ({
       data: undefined,
       isLoading: false,
@@ -32,9 +35,9 @@ const { useRunTrace, useRunEvents, refetchTrace } = vi.hoisted(() => {
   };
 });
 vi.mock("@/lib/hooks/trace", () => ({ useRunTrace }));
-vi.mock("@/lib/hooks/reviews", () => ({ useRunEvents }));
+vi.mock("@/lib/hooks/reviews", () => ({ useRunEvents, useCancelRun }));
 
-import RunTraceDrawer from "./RunTraceDrawer";
+import { RunTraceDrawer } from "./RunTraceDrawer";
 
 beforeEach(() => {
   useRunTrace.mockImplementation(() => ({ data: TRACE, isLoading: false, refetch: refetchTrace }));
@@ -81,6 +84,21 @@ describe("Run Trace drawer for a run in progress", () => {
     expect(useRunEvents).toHaveBeenLastCalledWith(["r1"]);
     expect(screen.getByPlaceholderText("Filter log…")).toBeInTheDocument();
     expect(screen.getByText("Reviewing src/config.ts")).toBeInTheDocument();
+  });
+
+  it("offers Stop run only while the run is live, and stops just that run", () => {
+    useRunTrace.mockImplementation(() => ({ data: undefined, isLoading: true, refetch: refetchTrace }));
+    useRunEvents.mockImplementation((runIds: string[]) => ({ running: runIds.length > 0, events: [] }));
+    renderWithIntl(<RunTraceDrawer runId="r1" agentName="Security" prNumber={482} running onClose={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop run" }));
+    expect(cancelMutate).toHaveBeenCalledWith("r1");
+
+    cleanup();
+    useRunTrace.mockImplementation(() => ({ data: TRACE, isLoading: false, refetch: refetchTrace }));
+    useRunEvents.mockImplementation(() => ({ events: [], running: false }));
+    renderWithIntl(<RunTraceDrawer runId="r1" agentName="Security" prNumber={482} onClose={() => {}} />);
+    expect(screen.queryByRole("button", { name: "Stop run" })).not.toBeInTheDocument();
   });
 
   it("fetches the saved trace again once the run finishes", () => {

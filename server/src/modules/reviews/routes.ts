@@ -1,15 +1,19 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { RunRequest } from '@devdigest/shared';
+import { LearnRequest, RunRequest } from '@devdigest/shared';
 import type { RunEvent } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
-import { NotFoundError } from '../../platform/errors.js';
+import { AppError, NotFoundError } from '../../platform/errors.js';
 import { ReviewService } from './service.js';
 
 /**
  * reviews module.
- *   POST   /pulls/:id/review  {agentId} | {all:true}  → run review(s); returns runs
+ *   POST   /pulls/:id/review  {agentId} | {all:true} | {agentIds}  → run review(s); returns runs (+ multi_run_id)
+ *   GET    /agent-estimates                            → mean duration / cost of each agent's last 10 done runs
+ *   GET    /multi-agent-runs                           → the 10 newest multi-agent runs
+ *   GET    /multi-agent-runs/:id                       → columns, totals and finding groups of one multi-agent run
+ *   POST   /findings/:id/learn                         → save a triaged finding as a memory entry
  *   GET    /runs/:id/events                            → SSE stream of RunEvent (replay-first)
  *   GET    /runs/:id/trace                             → the single-document RunTrace
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
@@ -23,26 +27,38 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
 
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.
-  // Body stays a tolerant manual parse (both fields optional; empty body is OK).
+  // The body is parsed by hand (empty body is OK): a failed parse must answer 400
+  // `invalid_run_request` (the code clients rely on), not the 422 a ZodError gets.
   app.post(
     '/pulls/:id/review',
     { schema: { params: IdParams }, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req) => {
     const { workspaceId } = await getContext(container, req);
-    const body = RunRequest.parse(req.body ?? {});
+    const parsed = RunRequest.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      throw new AppError(
+        'invalid_run_request',
+        'Provide exactly one of agentId, all: true or agentIds (1-10 distinct ids)',
+        400,
+        parsed.error.issues,
+      );
+    }
+    const body = parsed.data;
     const targets = await service.resolveTargets(workspaceId, {
       ...(body.agentId !== undefined ? { agentId: body.agentId } : {}),
       ...(body.all !== undefined ? { all: body.all } : {}),
+      ...(body.agentIds !== undefined ? { agentIds: body.agentIds } : {}),
     });
-    const { runs, reviews } = await service.runReview(
+    const { runs, reviews, multi_run_id } = await service.runReview(
       workspaceId,
       req.params.id,
       targets,
       req.log,
       // Request id = correlation id shared by the intent and review LLM calls.
       req.id,
+      { multi: body.agentIds !== undefined },
     );
-    return { pr_id: req.params.id, runs, reviews };
+    return { pr_id: req.params.id, runs, reviews, multi_run_id };
   });
 
   // ---- SSE: live run events (replay buffer first, then live; ends on done) -
@@ -133,6 +149,22 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
     return service.reviewsForPull(workspaceId, req.params.id);
   });
 
+  // ---- Multi-agent runs ----------------------------------------------------
+  app.get('/agent-estimates', async (req) => {
+    const { workspaceId } = await getContext(container, req);
+    return service.agentEstimates(workspaceId);
+  });
+
+  app.get('/multi-agent-runs', async (req) => {
+    const { workspaceId } = await getContext(container, req);
+    return service.listMultiRuns(workspaceId);
+  });
+
+  app.get('/multi-agent-runs/:id', { schema: { params: IdParams } }, async (req) => {
+    const { workspaceId } = await getContext(container, req);
+    return service.getMultiRun(workspaceId, req.params.id);
+  });
+
   // ---- Delete a whole review run (one agent's pass) + its findings --------
   app.delete('/reviews/:id', { schema: { params: IdParams } }, async (req) => {
     const { workspaceId } = await getContext(container, req);
@@ -149,4 +181,16 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
       return result;
     });
   }
+
+  // ---- Learn: save a triaged finding as a memory entry ---------------------
+  // 422 `finding_not_triaged` (neither accepted nor dismissed) and, from the memory
+  // module, 422 `wide_scope_unconfirmed` (global / team without confirmation).
+  app.post(
+    '/findings/:id/learn',
+    { schema: { params: IdParams, body: LearnRequest } },
+    async (req) => {
+      const ctx = await getContext(container, req);
+      return service.learnFinding(ctx, req.params.id, req.body);
+    },
+  );
 }

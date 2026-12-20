@@ -107,3 +107,28 @@ export const s = {
   } satisfies CSSProperties,
   composerActions: { display: "flex", gap: 8 } satisfies CSSProperties,
 } as const;
+
+/** Styles of the Learn dialog and the reply form. */
+export const learnStyles = {
+  body: { padding: "20px 24px 4px" } satisfies CSSProperties,
+  row: { display: "grid", gridTemplateColumns: "1fr 1fr 120px", gap: 12 } satisfies CSSProperties,
+  hint: { fontSize: 12, color: "var(--text-muted)", marginTop: 6, lineHeight: 1.45 } satisfies CSSProperties,
+  wide: {
+    padding: "10px 12px",
+    marginBottom: 16,
+    borderRadius: 7,
+    border: "1px solid var(--warn)",
+    background: "var(--warn-bg)",
+  } satisfies CSSProperties,
+  error: { fontSize: 13, color: "var(--crit)", marginBottom: 16 } satisfies CSSProperties,
+  result: {
+    fontSize: 14,
+    color: "var(--text-secondary)",
+    lineHeight: 1.5,
+    padding: "4px 0 20px",
+  } satisfies CSSProperties,
+  resultLink: { color: "var(--accent)", fontWeight: 600 } satisfies CSSProperties,
+  footer: { display: "flex", justifyContent: "flex-end", gap: 8 } satisfies CSSProperties,
+  centered: { padding: 24, fontSize: 14, color: "var(--text-muted)" } satisfies CSSProperties,
+  replyError: { fontSize: 13, color: "var(--crit)" } satisfies CSSProperties,
+} as const;

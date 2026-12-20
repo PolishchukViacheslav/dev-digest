@@ -1,0 +1,56 @@
+import type { CSSProperties } from "react";
+
+export const s = {
+  root: { marginTop: 28 } satisfies CSSProperties,
+  header: { display: "flex", alignItems: "center", gap: 12, marginBottom: 12 } satisfies CSSProperties,
+  title: { fontSize: 16, fontWeight: 600, margin: 0, flex: 1 } satisfies CSSProperties,
+  toggle: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    fontSize: 13,
+    color: "var(--text-secondary)",
+  } satisfies CSSProperties,
+  list: {
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: 10,
+  } satisfies CSSProperties,
+  group: {
+    border: "1px solid var(--border)",
+    borderRadius: 10,
+    background: "var(--bg-surface)",
+    padding: "14px 16px",
+  } satisfies CSSProperties,
+  groupHeader: {
+    display: "flex",
+    alignItems: "baseline",
+    flexWrap: "wrap",
+    gap: 10,
+    marginBottom: 10,
+  } satisfies CSSProperties,
+  location: { fontSize: 13, color: "var(--text-secondary)" } satisfies CSSProperties,
+  groupTitle: { fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" } satisfies CSSProperties,
+  takes: {
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: 6,
+  } satisfies CSSProperties,
+  take: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 10,
+    fontSize: 13,
+  } satisfies CSSProperties,
+  agent: (color: string): CSSProperties => ({ minWidth: 120, fontWeight: 600, color }),
+  ownTitle: { color: "var(--text-secondary)", overflowWrap: "anywhere" } satisfies CSSProperties,
+  silent: { color: "var(--text-muted)", fontStyle: "italic" } satisfies CSSProperties,
+  empty: { fontSize: 14, color: "var(--text-muted)", margin: 0 } satisfies CSSProperties,
+} as const;

@@ -1,7 +1,8 @@
 /* FindingCard — ported from findings.jsx (createElement → TSX).
    Severity icon+label, category, file:line, confidence, markdown rationale +
-   suggestion, accept/dismiss actions. Accept/dismiss reflect persisted
-   timestamps. */
+   suggestion and the actions: Accept, Dismiss (they reflect persisted timestamps), Learn (a memory
+   entry, only after a decision), Turn into eval case and Reply to author (a GitHub review comment).
+   Shared by the PR page and the Multi-Agent Review page. */
 "use client";
 
 import React from "react";
@@ -20,8 +21,10 @@ import {
 import type { FindingRecord, FindingActionKind } from "@devdigest/shared";
 import { SEV_COLOR, SEV_COLOR_FALLBACK } from "./constants";
 import { lineLabel } from "./helpers";
-import { githubBlobUrl } from "../../../../../../../lib/github-urls";
-import { EvalCasePreviewModal } from "../EvalCasePreviewModal/EvalCasePreviewModal";
+import { githubBlobUrl } from "@/lib/github-urls";
+import { EvalCasePreviewModal } from "@/components/EvalCasePreviewModal/EvalCasePreviewModal";
+import { LearnDialog } from "./LearnDialog";
+import { ReplyForm } from "./ReplyForm";
 import { s } from "./styles";
 
 export function FindingCard({
@@ -32,6 +35,8 @@ export function FindingCard({
   pending,
   repoFullName,
   headSha,
+  prId,
+  prNumber,
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -40,10 +45,16 @@ export function FindingCard({
   pending?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
+  /** The PR the finding belongs to: needed for Reply to author (posts to this PR) and Learn (provenance). */
+  prId?: string | null;
+  /** The PR's number, when the caller knows it; Learn looks it up from `prId` otherwise. */
+  prNumber?: number | null;
 }) {
   const t = useTranslations("prReview");
   const tEval = useTranslations("eval.preview");
   const [evalOpen, setEvalOpen] = React.useState(false);
+  const [learnOpen, setLearnOpen] = React.useState(false);
+  const [replyOpen, setReplyOpen] = React.useState(false);
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
   const bodyId = React.useId();
   const sevColor = SEV_COLOR[f.severity] ?? SEV_COLOR_FALLBACK;
@@ -134,14 +145,39 @@ export function FindingCard({
             >
               {t("finding.dismiss")}
             </Button>
+            {/* Always shown, enabled once the team decided: a memory entry records that decision. */}
+            <Button
+              kind="ghost"
+              size="sm"
+              icon="Brain"
+              disabled={!muted}
+              title={muted ? undefined : t("finding.learn.disabledHint")}
+              onClick={() => setLearnOpen(true)}
+            >
+              {t("finding.learn.action")}
+            </Button>
             {muted && (
               <Button kind="ghost" size="sm" icon="FlaskConical" onClick={() => setEvalOpen(true)}>
                 {tEval("action")}
               </Button>
             )}
+            {prId && (
+              <Button
+                kind="ghost"
+                size="sm"
+                icon="MessageSquare"
+                active={replyOpen}
+                aria-expanded={replyOpen}
+                onClick={() => setReplyOpen((o) => !o)}
+              >
+                {t("finding.reply.action")}
+              </Button>
+            )}
           </div>
+          {prId && replyOpen && <ReplyForm f={f} prId={prId} onClose={() => setReplyOpen(false)} />}
         </div>
       )}
+      {learnOpen && <LearnDialog f={f} prId={prId} prNumber={prNumber} onClose={() => setLearnOpen(false)} />}
       {evalOpen && <EvalCasePreviewModal findingId={f.id} onClose={() => setEvalOpen(false)} />}
     </div>
   );

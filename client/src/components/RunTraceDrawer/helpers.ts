@@ -41,3 +41,9 @@ export const SPEC_STATUS_TONE = {
   skipped_missing: { color: "var(--text-muted)", bg: undefined },
   unreadable: { color: "var(--danger)", bg: "var(--danger-bg)" },
 } satisfies Record<SpecReadStatus, { color: string; bg: string | undefined }>;
+
+/** Kept / total of a grounding result string such as "2/3 passed"; null when it has another shape. */
+export function parseGrounding(grounding: string): { kept: number; total: number } | null {
+  const m = /^\s*(\d+)\s*\/\s*(\d+)/.exec(grounding);
+  return m ? { kept: Number(m[1]), total: Number(m[2]) } : null;
+}

@@ -23,7 +23,18 @@ const miniBtnStyle: React.CSSProperties = {
   cursor: "pointer",
 };
 
-export function PromptBlock({ label, text, color }: { label: string; text: string; color: string }) {
+export function PromptBlock({
+  label,
+  text,
+  color,
+  tokens,
+}: {
+  label: string;
+  text: string;
+  color: string;
+  /** Tokens recorded by the server for this block; absent (legacy trace) → estimated from the text. */
+  tokens?: number;
+}) {
   const t = useTranslations("runs");
   const [open, setOpen] = React.useState(false);
   const [full, setFull] = React.useState(false);
@@ -46,7 +57,7 @@ export function PromptBlock({ label, text, color }: { label: string; text: strin
           <span style={s.promptDot(color)} />
           <span style={s.promptLabel}>{label}</span>
         </button>
-        <span style={s.promptHint}>{t("trace.prompt.tokens", { count: estimateTokens(text) })}</span>
+        <span style={s.promptHint}>{t("trace.prompt.tokens", { count: tokens ?? estimateTokens(text) })}</span>
         <span style={s.promptActions}>
           <button
             type="button"

@@ -1,8 +1,8 @@
 /* RunTraceDrawer — A5 Run Trace + Live Log drawer (720px). Ported from
-   screen_trace.jsx. Tabs: Trace (Configuration / Stats / Prompt assembly /
-   Tool calls / Raw output) and Live log (SSE via useRunEvents → LiveLogStream,
-   which has client-side Filter-input search). Default export so the PR-detail
-   page (A2) can mount it from the run-status area. */
+   screen_trace.jsx. Tabs: Trace (Configuration / Stats / Model calls / Grounding / Suppressed /
+   Prompt assembly / Tool calls / Raw output) and Live log (SSE via useRunEvents → LiveLogStream,
+   which has client-side Filter-input search). Shared by the PR page and the Multi-Agent Review
+   page; the footer offers "Stop run" while the run is live. */
 "use client";
 
 import React from "react";
@@ -10,7 +10,7 @@ import { useTranslations } from "next-intl";
 import { Button, Drawer, LiveLogStream, Tabs, type LogLine } from "@devdigest/ui";
 import type { FindingRecord } from "@devdigest/shared";
 import { useRunTrace } from "@/lib/hooks/trace";
-import { useRunEvents } from "@/lib/hooks/reviews";
+import { useCancelRun, useRunEvents } from "@/lib/hooks/reviews";
 import { DRAWER_WIDTH, LOG_HEIGHT, RAW_COPIED_MS, TABS } from "@/components/RunTraceDrawer/constants";
 import { eventsToLog, traceLog } from "@/components/RunTraceDrawer/helpers";
 import { s } from "@/components/RunTraceDrawer/styles";
@@ -34,7 +34,7 @@ export interface RunTraceDrawerProps {
  * over SSE (useRunEvents). The Trace tab loads the persisted single-document
  * RunTrace (useRunTrace) once the run completes (or for historical runs).
  */
-export default function RunTraceDrawer({
+export function RunTraceDrawer({
   runId,
   agentName,
   prNumber,
@@ -61,6 +61,8 @@ export default function RunTraceDrawer({
   // Copy the model's raw output to the clipboard (footer button), with a brief
   // visual confirmation. Disabled until the trace (and its raw output) loads.
   const { copied: rawCopied, copy } = useCopyToClipboard(RAW_COPIED_MS);
+  // "Stop run" cancels only this agent run (the other agents of its multi-agent run keep going).
+  const cancel = useCancelRun();
   const copyRaw = () => {
     if (trace?.raw_output) void copy(trace.raw_output);
   };
@@ -81,6 +83,17 @@ export default function RunTraceDrawer({
       onClose={onClose}
       footer={
         <div style={s.footer}>
+          {stillRunning && (
+            <Button
+              kind="danger"
+              size="sm"
+              icon="X"
+              loading={cancel.isPending}
+              onClick={() => cancel.mutate(runId)}
+            >
+              {t("drawer.stopRun")}
+            </Button>
+          )}
           <Button
             kind="secondary"
             size="sm"
@@ -112,3 +125,5 @@ export default function RunTraceDrawer({
     </Drawer>
   );
 }
+
+export default RunTraceDrawer;

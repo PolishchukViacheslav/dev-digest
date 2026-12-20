@@ -1,4 +1,4 @@
-import { ApiError } from "../../../../../../../lib/api";
+import { ApiError } from "@/lib/api";
 
 /** Reasons the server answers with (messages/en/eval.json `preview.reason.*`). */
 export const KNOWN_REASONS = [

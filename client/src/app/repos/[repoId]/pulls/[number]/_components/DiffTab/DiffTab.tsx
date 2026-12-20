@@ -14,7 +14,7 @@ import {
 } from "@/lib/hooks/reviews";
 import { useGetSmartDiff } from "@/lib/hooks/useGetSmartDiff";
 import type { PrFile, Severity, SmartDiffRole } from "@devdigest/shared";
-import { FindingCard } from "../FindingCard";
+import { FindingCard } from "@/components/FindingCard/FindingCard";
 import { COLLAPSED_BY_DEFAULT, ROLE_COLOR } from "./constants";
 import { findingsByFile, groupFilesBySmartDiff } from "./helpers";
 
@@ -94,6 +94,7 @@ export function DiffTab({ prId, filesCount, files, canComment, focus = null }: D
       <FindingCard
         f={f}
         defaultExpanded
+        prId={prId}
         pending={action.isPending}
         onAction={(act) => action.mutate({ findingId: f.id, action: act, prId })}
       />

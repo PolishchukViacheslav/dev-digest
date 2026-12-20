@@ -150,6 +150,31 @@ export const s = {
     maxHeight: 220,
   } satisfies CSSProperties,
 
+  // ---- Model calls / Grounding / Suppressed ----
+  callRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: 12,
+    padding: "8px 0",
+    fontSize: 13,
+    borderBottom: "1px solid var(--border)",
+  } satisfies CSSProperties,
+  callLabel: { flex: 1, minWidth: 0, overflowWrap: "anywhere" } satisfies CSSProperties,
+  callMeta: { fontSize: 12, color: "var(--text-secondary)", flexShrink: 0 } satisfies CSSProperties,
+  droppedRow: {
+    padding: "8px 0",
+    fontSize: 13,
+    borderBottom: "1px solid var(--border)",
+    display: "flex",
+    flexDirection: "column",
+    gap: 2,
+  } satisfies CSSProperties,
+  droppedTitle: { fontWeight: 600 } satisfies CSSProperties,
+  droppedMeta: { fontSize: 12, color: "var(--text-muted)", overflowWrap: "anywhere" } satisfies CSSProperties,
+  droppedReason: { fontSize: 12, color: "var(--text-secondary)" } satisfies CSSProperties,
+  groundingLine: { fontSize: 13, fontWeight: 600, marginBottom: 6 } satisfies CSSProperties,
+  sectionHint: { fontSize: 12, color: "var(--text-muted)", marginBottom: 6 } satisfies CSSProperties,
+
   // ---- Row ----
   row: { display: "flex", gap: 12 } satisfies CSSProperties,
   rowLabel: { color: "var(--text-muted)", width: 110 } satisfies CSSProperties,

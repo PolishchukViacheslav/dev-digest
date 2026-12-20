@@ -70,3 +70,53 @@ describe("TraceBody project context", () => {
     expect(pre?.textContent).toBe(SECTION);
   });
 });
+
+describe("TraceBody run observability", () => {
+  it("shows model calls, the grounding gate, suppressed findings, recorded tokens and the Memory block; legacy traces show none", async () => {
+    const user = userEvent.setup();
+    renderBody(
+      makeTrace({
+        memory_pulled: [{ id: "m1", scope: "repo", kind: "convention", text: "rate-limit public endpoints" }],
+        prompt_tokens: { system: 11, memory: 22, user: 33 },
+        calls: [
+          { label: "chunk 1/2", tokens_in: 800, tokens_out: 120, cost_usd: 0.0021, ms: 1400 },
+          { label: "chunk 2/2", tokens_in: 500, tokens_out: 90, cost_usd: null, ms: 900 },
+        ],
+        grounding_dropped: [
+          { title: "Ghost line", file: "src/a.ts", start_line: 4, end_line: 6, reason: "line not in diff" },
+        ],
+        suppressed: [{ title: "Use const", file: "src/b.ts", start_line: 9, memory_id: "mem-7" }],
+        stats: { duration_ms: 1000, tokens_in: 100, tokens_out: 10, findings: 1, grounding: "1/2 passed", cost_usd: null },
+      }),
+    );
+
+    expect(screen.getByText("Model calls")).toBeInTheDocument();
+    expect(screen.getByText("chunk 1/2")).toBeInTheDocument();
+    expect(screen.getByText("800→120")).toBeInTheDocument();
+    expect(screen.getByText("$0.00210")).toBeInTheDocument();
+    expect(screen.getByText("900 ms")).toBeInTheDocument();
+    // An unknown call cost is "—", never $0.
+    expect(within(screen.getByText("chunk 2/2").parentElement as HTMLElement).getByText("—")).toBeInTheDocument();
+
+    expect(screen.getByText("Grounding")).toBeInTheDocument();
+    expect(screen.getAllByText("1/2 passed")).toHaveLength(2); // Stats badge + Grounding section
+    expect(screen.getByText("Ghost line")).toBeInTheDocument();
+    expect(screen.getByText("line not in diff")).toBeInTheDocument();
+
+    expect(screen.getByText("Suppressed")).toBeInTheDocument();
+    expect(screen.getByText("src/b.ts:9")).toBeInTheDocument();
+    expect(screen.getByText("memory mem-7")).toBeInTheDocument();
+
+    expect(screen.getByText("1 item")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Prompt assembly/ }));
+    expect(screen.getByText("~22 tokens")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Memory (dynamic)" }));
+    expect(screen.getByText("[convention · repo] rate-limit public endpoints")).toBeInTheDocument();
+
+    cleanup();
+    renderBody(makeTrace());
+    expect(screen.queryByText("Model calls")).not.toBeInTheDocument();
+    expect(screen.queryByText("Grounding")).not.toBeInTheDocument();
+    expect(screen.queryByText("Suppressed")).not.toBeInTheDocument();
+  });
+});

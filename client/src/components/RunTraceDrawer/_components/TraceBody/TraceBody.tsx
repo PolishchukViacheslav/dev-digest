@@ -13,11 +13,25 @@ import { TraceSection } from "@/components/RunTraceDrawer/_components/TraceSecti
 import { ToolCallRow } from "@/components/RunTraceDrawer/_components/ToolCallRow/ToolCallRow";
 import { PromptBlock } from "@/components/RunTraceDrawer/_components/PromptBlock/PromptBlock";
 import { FindingsSection } from "@/components/RunTraceDrawer/_components/FindingsSection/FindingsSection";
+import { ModelCallsSection } from "@/components/RunTraceDrawer/_components/ModelCallsSection/ModelCallsSection";
+import { GroundingSection } from "@/components/RunTraceDrawer/_components/GroundingSection/GroundingSection";
+import { SuppressedSection } from "@/components/RunTraceDrawer/_components/SuppressedSection/SuppressedSection";
 import { Row, Stat } from "@/components/RunTraceDrawer/_components/atoms";
 
 export function TraceBody({ trace, findings }: { trace: RunTrace; findings: FindingRecord[] }) {
   const t = useTranslations("runs");
   const stats = trace.stats;
+  const tokensOf = (block: string) => trace.prompt_tokens?.[block];
+  // The Memory block lists what was pulled (kind · scope and the content), as plain text. Traces from
+  // before memory selection have no kind/scope: they fall back to the text that went into the prompt.
+  const memoryText =
+    trace.memory_pulled.length > 0
+      ? trace.memory_pulled
+          .map((m) =>
+            m.kind && m.scope ? t("trace.memoryBlock.entry", { kind: m.kind, scope: m.scope, text: m.text }) : m.text,
+          )
+          .join("\n\n")
+      : trace.prompt_assembly.memory;
   return (
     <>
       <TraceSection icon="Settings" title={t("trace.configuration")}>
@@ -82,26 +96,67 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
         </div>
       </TraceSection>
 
+      {trace.calls && trace.calls.length > 0 && <ModelCallsSection calls={trace.calls} />}
+
+      {trace.grounding_dropped && <GroundingSection grounding={stats.grounding} dropped={trace.grounding_dropped} />}
+
+      {trace.suppressed && trace.suppressed.length > 0 && <SuppressedSection suppressed={trace.suppressed} />}
+
       <FindingsSection findings={findings} />
 
       <TraceSection icon="FileText" title={t("trace.promptAssembly")} defaultOpen={false}>
-        <PromptBlock label={t("trace.prompt.system")} text={trace.prompt_assembly.system} color={PROMPT_COLORS.system} />
+        <PromptBlock
+          label={t("trace.prompt.system")}
+          text={trace.prompt_assembly.system}
+          color={PROMPT_COLORS.system}
+          tokens={tokensOf("system")}
+        />
         {trace.prompt_assembly.skills != null && (
-          <PromptBlock label={t("trace.prompt.skills")} text={trace.prompt_assembly.skills} color={PROMPT_COLORS.skills} />
+          <PromptBlock
+            label={t("trace.prompt.skills")}
+            text={trace.prompt_assembly.skills}
+            color={PROMPT_COLORS.skills}
+            tokens={tokensOf("skills")}
+          />
         )}
-        {trace.prompt_assembly.memory != null && (
-          <PromptBlock label={t("trace.prompt.memory")} text={trace.prompt_assembly.memory} color={PROMPT_COLORS.memory} />
+        {memoryText != null && (
+          <PromptBlock
+            label={t("trace.prompt.memory")}
+            text={memoryText}
+            color={PROMPT_COLORS.memory}
+            tokens={tokensOf("memory")}
+          />
         )}
         {trace.prompt_assembly.repo_map != null && (
-          <PromptBlock label={t("trace.prompt.repoMap")} text={trace.prompt_assembly.repo_map} color={PROMPT_COLORS.repoMap} />
+          <PromptBlock
+            label={t("trace.prompt.repoMap")}
+            text={trace.prompt_assembly.repo_map}
+            color={PROMPT_COLORS.repoMap}
+            tokens={tokensOf("repo_map")}
+          />
         )}
         {trace.prompt_assembly.specs != null && (
-          <PromptBlock label={t("trace.prompt.specs")} text={trace.prompt_assembly.specs} color={PROMPT_COLORS.specs} />
+          <PromptBlock
+            label={t("trace.prompt.specs")}
+            text={trace.prompt_assembly.specs}
+            color={PROMPT_COLORS.specs}
+            tokens={tokensOf("specs")}
+          />
         )}
         {trace.prompt_assembly.callers != null && (
-          <PromptBlock label={t("trace.prompt.callers")} text={trace.prompt_assembly.callers} color={PROMPT_COLORS.callers} />
+          <PromptBlock
+            label={t("trace.prompt.callers")}
+            text={trace.prompt_assembly.callers}
+            color={PROMPT_COLORS.callers}
+            tokens={tokensOf("callers")}
+          />
         )}
-        <PromptBlock label={t("trace.prompt.user")} text={trace.prompt_assembly.user} color={PROMPT_COLORS.user} />
+        <PromptBlock
+          label={t("trace.prompt.user")}
+          text={trace.prompt_assembly.user}
+          color={PROMPT_COLORS.user}
+          tokens={tokensOf("user")}
+        />
       </TraceSection>
 
       <TraceSection
