@@ -3,19 +3,25 @@
 // - workflow (GHA): every uses: is actions/* pinned to 40 hex, timeout <= 15, secret only in env, no PR text in run: (CI-AC10)
 // - DEVDIGEST_POST_AS and the pull_request types follow the wizard choices (CI-AC4)
 // - CircleCI / Jenkins / CLI files: runner only, no secret literal, PR number validated, non-PR builds skipped, artifact kept (CI-AC38)
+// - CircleCI is a standalone 2.1 config and Jenkins a declarative pipeline; their shell steps and the CLI script run
+//   under bash with a stub runner: PR_NUMBER exported, head SHA read from the shell, bad PR numbers refused (CI-AC38)
 // - each CI target writes to its own CI file path (CI-AC37)
 // - AgentManifest has exactly one definition, in the shared contract (CI-AC8)
 // - manifest: built from the agent, validated, YAML round-trips, skill slugs deduplicated and never paths
 // - agent slug and manifest path rules
 // - memory.jsonl: one CiMemoryEntry per line, newest first, <= 200 lines, <= 256 KB, empty file for no entries (CI-AC15)
 // - verifyArtifact rejects version 1, schema, ci system, repo id, fork, PR, SHA, run id and repository mismatches (CI-AC17)
-// - ingest record: source ci, manifest version, model, provider, SHA, runner and dependency versions, Actions link (CI-AC36)
+// - ingest record: source ci, agent name, head SHA, manifest version, model, provider, runner and dependency versions,
+//   Actions link, PR number, status, cost, tokens, duration; the trace validates against RunTrace (CI-AC18, CI-AC36)
 // - CI file validation rejects empty, oversized and malformed files with a reason (CI-AC7)
 // - zip helpers: round-trip, missing result file, size cap
-// - installation helpers: ci file version is a stable 12-hex hash, update-available and runs-ingested rules
-import { describe, it, expect } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { dirname, resolve } from 'node:path';
+// - installation helpers: ci file version is a stable 12-hex hash, update-available and runs-ingested rules,
+//   PR number from a PR URL, setup-PR state to installation status (merged → active, closed → pr_closed)
+import { describe, it, expect, afterEach } from 'vitest';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as yamlParse } from 'yaml';
 import { unzipSync, strFromU8 } from 'fflate';
@@ -24,6 +30,7 @@ import {
   CiMemoryEntry,
   CiResultArtifact,
   CiSlug,
+  RunTrace,
   type WorkflowRunMeta,
 } from '@devdigest/shared';
 import {
@@ -35,12 +42,18 @@ import {
 } from '../src/modules/ci/domain/ci-files.js';
 import { verifyArtifact } from '../src/modules/ci/domain/artifact-check.js';
 import { buildManifest, manifestToYaml, manifestPath } from '../src/modules/ci/domain/manifest.js';
-import { agentSlug, deduplicateSlugs } from '../src/modules/ci/domain/slug.js';
+import { agentSlug, assignSkillSlugs, deduplicateSlugs } from '../src/modules/ci/domain/slug.js';
 import { memoryToJsonl, estimateMemoryBytes } from '../src/modules/ci/domain/memory-export.js';
 import { buildIngestRecord } from '../src/modules/ci/domain/ingest-record.js';
 import { validateCiFile } from '../src/modules/ci/domain/ci-file-check.js';
 import { createZip, extractArtifactFromZip } from '../src/modules/ci/domain/zip.js';
-import { ciFileVersion, isUpdateAvailable, areRunsIngested } from '../src/modules/ci/domain/installation.js';
+import {
+  ciFileVersion,
+  isUpdateAvailable,
+  areRunsIngested,
+  prNumberFromUrl,
+  statusFromSetupPr,
+} from '../src/modules/ci/domain/installation.js';
 import {
   GHA_WORKFLOW_PATH,
   CIRCLE_CONFIG_PATH,
@@ -211,7 +224,7 @@ describe('generateGhaWorkflow', () => {
     expect(checkout!.with['persist-credentials']).toBe(false);
 
     // steps that need the runner are gated on the presence check; a missing runner is a notice, not a failure
-    const check = steps.find((s) => s.id === 'check-runner');
+    const check = steps.find((s) => s.id === 'check-runner')!;
     expect(check.run).toContain('.devdigest/runner/index.js');
     expect(check.run).toContain('::notice::');
     for (const name of ['Setup Node.js', 'Run DevDigest Review']) {
@@ -231,49 +244,188 @@ describe('non-GHA CI files (CI-AC38)', () => {
     jenkins: generateJenkinsfile(input),
     cli: generateCliScript(input),
   };
+  const HEAD = 'c'.repeat(40);
+  const SECRETS = { OPENROUTER_API_KEY: 'test-key', GITHUB_TOKEN: 'test-token' };
 
-  it('run only the bundled runner and embed no secret literal', () => {
+  // A throwaway checkout with a stub runner (prints the environment it got, exits with STUB_EXIT) and a stub
+  // `git` (prints HEAD), so the generated shell runs for real without network or a repository.
+  let dir = '';
+  afterEach(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+    dir = '';
+  });
+  const run = (script: string, env: Record<string, string>, args: string[] = []) => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+    dir = mkdtempSync(join(tmpdir(), 'devdigest-ci-files-'));
+    mkdirSync(join(dir, '.devdigest', 'runner'), { recursive: true });
+    mkdirSync(join(dir, 'bin'));
+    writeFileSync(
+      join(dir, '.devdigest', 'runner', 'index.js'),
+      'const e = process.env;\n' +
+        'console.log(JSON.stringify({ pr: e.PR_NUMBER, repo: e.GITHUB_REPOSITORY, sha: e.PR_HEAD_SHA, ci: e.DEVDIGEST_CI_SYSTEM, post: e.DEVDIGEST_POST_AS }));\n' +
+        'process.exit(Number(e.STUB_EXIT || 0));\n',
+    );
+    writeFileSync(join(dir, 'bin', 'git'), `#!/bin/sh\necho ${HEAD}\n`, { mode: 0o755 });
+    const file = join(dir, '.devdigest', 'run-review.sh');
+    writeFileSync(file, script, { mode: 0o755 });
+    const res = spawnSync('bash', [file, ...args], {
+      cwd: dir,
+      env: { PATH: `${join(dir, 'bin')}:${process.env.PATH ?? ''}`, TMPDIR: dir, ...env },
+      encoding: 'utf-8',
+    });
+    const last = res.stdout.trim().split('\n').pop() ?? '';
+    return { status: res.status, stdout: res.stdout, stderr: res.stderr, runner: last.startsWith('{') ? JSON.parse(last) : null };
+  };
+
+  it('run only the bundled runner and embed no secret literal or PR text', () => {
     for (const [target, text] of Object.entries(files)) {
       // each target executes the committed bundle
       expect(text, target).toContain('node .devdigest/runner/index.js');
       // no real-looking credentials in a generated file
       expect(text, target).not.toMatch(/sk-or-[A-Za-z0-9]/);
       expect(text, target).not.toMatch(/gh[ps]_[A-Za-z0-9]{20,}/);
-      expect(text, target).toContain(`GITHUB_REPOSITORY`);
+      // PR title, body and branch names (attacker-controlled) are never read by the generated shell
+      expect(text, target).not.toMatch(/CHANGE_TITLE|CHANGE_BRANCH|CIRCLE_BRANCH|pull_request\.(title|body|head\.ref)/);
+      // the target repository is passed to the runner through GITHUB_REPOSITORY
+      expect(text, target).toContain('GITHUB_REPOSITORY');
       expect(text, target).toContain(REPO);
     }
-    // the CI system tag identifies the source of the artifact
-    expect(files.circle).toContain('DEVDIGEST_CI_SYSTEM: circle');
-    expect(files.jenkins).toContain('DEVDIGEST_CI_SYSTEM=jenkins');
-    expect(files.cli).toContain('DEVDIGEST_CI_SYSTEM=cli');
-  });
-
-  it('skip non-PR builds before the runner starts and keep the artifact', () => {
-    // CircleCI: no CIRCLE_PULL_REQUEST means not a PR build; Jenkins: CHANGE_ID is null for non-PR builds
-    expect(files.circle.indexOf('CIRCLE_PULL_REQUEST')).toBeLessThan(files.circle.indexOf('node .devdigest/runner'));
-    expect(files.circle).toContain('skipping DevDigest Review');
-    expect(files.jenkins.indexOf('env.CHANGE_ID == null')).toBeLessThan(files.jenkins.indexOf('node .devdigest/runner'));
-    // result file is kept even when the job fails
-    expect(files.circle).toContain(`store_artifacts:\n          path: ${RESULT_FILE}`);
-    expect(files.jenkins).toContain(`archiveArtifacts artifacts: '${RESULT_FILE}'`);
-    // circle config is YAML
-    expect(() => yamlParse(files.circle)).not.toThrow();
-  });
-
-  it('CLI script validates the PR number and exits 2 on bad usage', () => {
-    // a non-numeric / zero-leading PR number must be refused, and bad usage must exit 2
-    expect(files.cli).toContain('^[1-9][0-9]*$');
-    expect(files.cli).toMatch(/Usage:[^\n]*\n\s*exit 2/);
-    expect(files.cli).toMatch(/Invalid PR number[^\n]*\n\s*exit 2/);
-    expect(files.cli.startsWith('#!/bin/bash\nset -euo pipefail')).toBe(true);
-    // missing keys fail closed
-    expect(files.cli).toContain('OPENROUTER_API_KEY not set');
-  });
-
-  it('refuses nothing at generation time but CircleCI/Jenkins files tell the reader the PR can edit .devdigest/', () => {
-    // these systems check out the PR head, so the file must say that base isolation is GHA-only
+    // CircleCI and Jenkins check out the PR head, so the file must say that base isolation is GHA-only
     expect(files.circle).toMatch(/base-commit isolation/);
     expect(files.jenkins).toMatch(/base-commit isolation/);
+    expect(files.cli).toMatch(/base-commit isolation/);
+  });
+
+  describe('CircleCI', () => {
+    const doc = yamlParse(files.circle) as any;
+    const steps = doc.jobs['devdigest-review'].steps as any[];
+    const review = steps.find((s) => s.run?.name === 'DevDigest Review').run;
+    const result = steps.find((s) => s.run?.name === 'DevDigest Review result').run;
+
+    it('is a standalone 2.1 config with the job, a workflow running it and the artifact kept', () => {
+      // a whole .circleci/config.yml: version, jobs and workflows
+      expect(doc.version).toBe(2.1);
+      expect(doc.jobs['devdigest-review'].docker[0].image).toMatch(/^cimg\/node:22/);
+      expect(Object.values(doc.workflows as Record<string, { jobs: string[] }>).some((w) => w.jobs.includes('devdigest-review'))).toBe(true);
+      // the result file is stored before the runner's exit code decides the job
+      const order = steps.map((s) => (typeof s === 'string' ? s : s.run ? s.run.name : Object.keys(s)[0]));
+      expect(order).toEqual(['checkout', 'DevDigest Review', 'store_artifacts', 'DevDigest Review result']);
+      expect(steps[2].store_artifacts.path).toBe(RESULT_FILE);
+      // the review env names the system and posting mode; secrets come from the project settings
+      expect(review.environment).toEqual({ GITHUB_REPOSITORY: REPO, DEVDIGEST_CI_SYSTEM: 'circle', DEVDIGEST_POST_AS: 'github_review' });
+    });
+
+    it('exports PR_NUMBER from CIRCLE_PULL_REQUEST and reads the head SHA from CIRCLE_SHA1 at run time', () => {
+      const out = run(review.command, { ...review.environment, ...SECRETS, CIRCLE_PULL_REQUEST: `https://github.com/${REPO}/pull/12`, CIRCLE_SHA1: HEAD });
+      // the runner gets the PR number and head SHA from the shell, as environment variables
+      expect(out.status).toBe(0);
+      expect(out.runner).toEqual({ pr: '12', repo: REPO, sha: HEAD, ci: 'circle', post: 'github_review' });
+    });
+
+    it("keeps the runner's exit code as the job result after the artifact step", () => {
+      const reviewed = run(`${review.command}\ncat "$TMPDIR/devdigest-exit-code"\n`, {
+        ...review.environment,
+        ...SECRETS,
+        CIRCLE_PULL_REQUEST: `https://github.com/${REPO}/pull/12`,
+        CIRCLE_SHA1: HEAD,
+        STUB_EXIT: '1',
+      });
+      // the review step itself succeeds (so store_artifacts runs) and records the runner's code
+      expect(reviewed.status).toBe(0);
+      expect(reviewed.stdout.trim().endsWith('1')).toBe(true);
+      // the result step turns the recorded code back into the job result
+      const recorded = spawnSync('bash', ['-c', result.command], {
+        env: { PATH: process.env.PATH ?? '', TMPDIR: dir },
+        encoding: 'utf-8',
+      });
+      expect(recorded.status).toBe(1);
+    });
+
+    it('skips non-PR builds and refuses a PR number that is not a positive integer', () => {
+      const notPr = run(review.command, { ...review.environment, ...SECRETS });
+      // a branch build is not reviewed and does not fail
+      expect(notPr.status).toBe(0);
+      expect(notPr.runner).toBeNull();
+      expect(notPr.stdout).toContain('skipping DevDigest Review');
+      const forged = run(review.command, { ...review.environment, ...SECRETS, CIRCLE_PULL_REQUEST: `https://github.com/${REPO}/pull/12;id`, CIRCLE_SHA1: HEAD });
+      // a malformed PR number stops before the runner
+      expect(forged.status).toBe(2);
+      expect(forged.runner).toBeNull();
+    });
+  });
+
+  describe('Jenkins', () => {
+    const shBody = /sh '''([\s\S]*?)'''/.exec(files.jenkins)![1]!;
+    const stageEnv = Object.fromEntries(
+      [...files.jenkins.matchAll(/^\s+([A-Z_]+) = '([^']*)'$/gm)].map((m) => [m[1]!, m[2]!]),
+    );
+
+    it('is a declarative pipeline that runs the review stage on pull requests only, with credentials', () => {
+      // a whole Jenkinsfile: pipeline { agent, options, stages { stage } }
+      expect(files.jenkins).toMatch(/^pipeline \{$/m);
+      expect(files.jenkins).toMatch(/agent any/);
+      expect(files.jenkins).toMatch(/timeout\(time: 15, unit: 'MINUTES'\)/);
+      expect(files.jenkins).toMatch(/stages \{\s+stage\('DevDigest Review'\) \{/);
+      expect(files.jenkins.split('{').length).toBe(files.jenkins.split('}').length);
+      // non-PR builds skip the stage; secrets come from the Jenkins credential store
+      expect(files.jenkins).toMatch(/when \{\s+changeRequest\(\)\s+\}/);
+      expect(files.jenkins).toContain("OPENROUTER_API_KEY = credentials('OPENROUTER_API_KEY')");
+      expect(files.jenkins).toContain("GITHUB_TOKEN = credentials('GITHUB_TOKEN')");
+      // the result file is archived even when the stage fails
+      expect(files.jenkins).toMatch(/post \{\s+always \{\s+archiveArtifacts artifacts: 'devdigest-result\.json', allowEmptyArchive: true/);
+      expect(stageEnv).toEqual({ GITHUB_REPOSITORY: REPO, DEVDIGEST_CI_SYSTEM: 'jenkins', DEVDIGEST_POST_AS: 'github_review' });
+    });
+
+    it('exports PR_NUMBER from CHANGE_ID and the head SHA from git, and keeps the exit code', () => {
+      const out = run(shBody, { ...stageEnv, ...SECRETS, CHANGE_ID: '12', STUB_EXIT: '3' });
+      // the runner gets the PR and head commit; its exit code is the stage result
+      expect(out.runner).toEqual({ pr: '12', repo: REPO, sha: HEAD, ci: 'jenkins', post: 'github_review' });
+      expect(out.status).toBe(3);
+    });
+
+    it('refuses a CHANGE_ID that is not a positive integer', () => {
+      const out = run(shBody, { ...stageEnv, ...SECRETS, CHANGE_ID: '12 && id' });
+      // validation happens in bash before the runner starts
+      expect(out.status).toBe(2);
+      expect(out.runner).toBeNull();
+    });
+  });
+
+  describe('Generic CLI', () => {
+    it('passes bash -n and refuses bad usage with exit 2 and a usage message', () => {
+      // the script is valid bash
+      expect(spawnSync('bash', ['-n'], { input: files.cli }).status).toBe(0);
+      expect(files.cli.startsWith('#!/bin/bash\nset -euo pipefail')).toBe(true);
+      for (const args of [[], ['--pr'], ['--pr', 'abc'], ['--pr', '0'], ['--pr', '-1'], ['--number', '5']]) {
+        const out = run(files.cli, SECRETS, args);
+        // `--pr <positive integer>` is the only accepted form
+        expect(out.status, args.join(' ')).toBe(2);
+        expect(out.stderr, args.join(' ')).toMatch(/Usage: \.devdigest\/run-review\.sh --pr <number>|Invalid PR number/);
+        expect(out.runner).toBeNull();
+      }
+    });
+
+    it('exports PR_NUMBER and runs the runner with the repository, head SHA and CI system', () => {
+      const out = run(files.cli, { ...SECRETS, STUB_EXIT: '4' }, ['--pr', '42']);
+      // the runner reads the PR from the environment; its exit code is the script's exit code
+      expect(out.runner).toEqual({ pr: '42', repo: REPO, sha: HEAD, ci: 'cli', post: 'github_review' });
+      expect(out.status).toBe(4);
+      const explicit = run(files.cli, { ...SECRETS, GITHUB_REPOSITORY: 'other/repo', PR_HEAD_SHA: SHA }, ['--pr', '7']);
+      // the repository and head SHA can come from the caller's environment
+      expect(explicit.runner).toMatchObject({ pr: '7', repo: 'other/repo', sha: SHA });
+    });
+
+    it('fails closed without keys and refuses a malformed GITHUB_REPOSITORY', () => {
+      const noKey = run(files.cli, { GITHUB_TOKEN: 't' }, ['--pr', '42']);
+      // missing secrets stop the script before the runner
+      expect(noKey.status).toBe(1);
+      expect(noKey.stderr).toContain('OPENROUTER_API_KEY not set');
+      expect(noKey.runner).toBeNull();
+      const badRepo = run(files.cli, { ...SECRETS, GITHUB_REPOSITORY: 'acme/widgets;id' }, ['--pr', '42']);
+      // the repository must be owner/name
+      expect(badRepo.status).toBe(2);
+      expect(badRepo.runner).toBeNull();
+    });
   });
 });
 
@@ -289,10 +441,6 @@ describe('generateCiFile', () => {
     expect(CIRCLE_CONFIG_PATH).toBe('.circleci/config.yml');
   });
 });
-
-// TODO: suspected bug — the generated GHA workflow header contains the literal text
-// "Generated on $(date -u ...)" (an unexpanded shell substitution inside a YAML comment).
-// Harmless at runtime, but it also makes the file content non-deterministic by intent; not asserted.
 
 // ---------------------------------------------------------------- AgentManifest
 describe('AgentManifest contract (CI-AC8)', () => {
@@ -355,13 +503,17 @@ describe('manifest', () => {
     expect(manifestPath('Security Agent')).toBe('.devdigest/agents/security-agent.yaml');
   });
 
-  it('deduplicates repeated skill slugs and keeps every slug valid and unique', () => {
-    const manifest = buildManifest({ ...agent, skillSlugs: ['a', 'a', 'b', 'a'] });
-    // first occurrence keeps its name; duplicates may not collide
-    expect(manifest.skills[0]).toBe('a');
-    expect(new Set(manifest.skills).size).toBe(manifest.skills.length);
-    for (const s of manifest.skills) expect(CiSlug.safeParse(s).success).toBe(true);
+  it('deduplicates repeated skill slugs in order and never drops one', () => {
+    const slugs = deduplicateSlugs(['a', 'a', 'b', 'a']);
+    // first occurrence keeps its name; repeats get -2, -3 so the i-th slug still belongs to the i-th skill
+    expect(slugs).toEqual(['a', 'a-2', 'b', 'a-3']);
+    for (const s of slugs) expect(CiSlug.safeParse(s).success).toBe(true);
     expect(deduplicateSlugs([])).toEqual([]);
+  });
+
+  it('refuses duplicate skill slugs instead of writing a manifest whose skills share a file', () => {
+    // two skills with one slug would point at the same .devdigest/skills/<slug>.md
+    expect(() => buildManifest({ ...agent, skillSlugs: ['a', 'a'] })).toThrow(/unique/);
   });
 
   it('refuses an agent without a model instead of writing an invalid manifest', () => {
@@ -377,6 +529,15 @@ describe('agentSlug', () => {
     expect(agentSlug('!!!')).toBe('agent');
     expect(agentSlug('x'.repeat(200))).toHaveLength(64);
     expect(CiSlug.safeParse(agentSlug('Ünïcode Agent'))).toMatchObject({ success: true });
+  });
+
+  it('assignSkillSlugs gives every skill a unique valid slug, in order, even for long or repeated names', () => {
+    const long = 'x'.repeat(80);
+    const out = assignSkillSlugs([{ name: 'SQL injection' }, { name: 'SQL Injection' }, { name: long }, { name: long }, { name: '!!!' }]);
+    // the manifest and the skill file paths share these slugs, so none may be dropped or collide
+    expect(out.map((s) => s.slug)).toEqual(['sql-injection', 'sql-injection-2', 'x'.repeat(64), `${'x'.repeat(62)}-2`, 'agent']);
+    // every slug is a valid CiSlug (≤ 64 chars), never a path
+    for (const s of out) expect(CiSlug.safeParse(s.slug).success).toBe(true);
   });
 });
 
@@ -463,56 +624,104 @@ describe('verifyArtifact (CI-AC17)', () => {
 });
 
 // ---------------------------------------------------------------- ingest record
-describe('buildIngestRecord (CI-AC36)', () => {
-  it('records source ci, manifest version, model, provider, SHA, runner and dependency versions and the Actions link', () => {
-    const record = buildIngestRecord(artifactFixture(), runFixture(), 'Security Agent');
+describe('buildIngestRecord (CI-AC18, CI-AC36)', () => {
+  const ctx = { agentName: 'Security Agent', repo: REPO };
 
-    // the agent run is a CI run that finished
-    expect(record.agentRunInsert).toMatchObject({ source: 'ci', status: 'done', error: null });
-    expect(record.agentRunInsert.ranAt.toISOString()).toBe('2026-12-20T10:00:00.000Z');
-    // the trace configuration carries the provenance
-    expect(record.runTrace.config).toMatchObject({
-      agent: 'Security Agent',
+  it('stores the agent run with the run start time, model, provider, duration, tokens, cost and findings', () => {
+    const record = buildIngestRecord(artifactFixture(), runFixture(), ctx);
+    // everything the stats and CI Runs read comes from the artifact outcome and the GitHub run
+    expect(record.agentRun).toEqual({
+      status: 'done',
+      ranAt: new Date('2026-12-20T10:00:00.000Z'),
+      provider: 'openrouter',
+      model: 'm-1',
+      durationMs: 4000,
+      tokensIn: 100,
+      tokensOut: 50,
+      costUsd: 0.02,
+      findingsCount: 2,
+      blockers: 1,
+      grounding: '2/3 passed',
+      error: null,
+    });
+  });
+
+  it("names the installation's agent and the reviewed head SHA in a trace that validates as a RunTrace", () => {
+    // the artifact says "Security Agent", but the run belongs to the installation's (renamed) agent
+    const record = buildIngestRecord(artifactFixture(), runFixture(), { ...ctx, agentName: 'Renamed Agent' });
+    // the trace configuration carries the provenance; commit_sha is the head commit that was reviewed
+    expect(record.runTrace.config).toEqual({
+      agent: 'Renamed Agent',
       source: 'ci',
       version: '3',
       model: 'm-1',
       provider: 'openrouter',
-      commit_sha: CONFIG_SHA,
+      pr: 7,
+      commit_sha: SHA,
+      config_sha: CONFIG_SHA,
       runner_version: '1.2.3',
       dependencies: { reviewer_core: '0.4.0', node: '22.1.0' },
+      repository: REPO,
       actions_run_url: 'https://github.com/acme/widgets/actions/runs/9001',
     });
-    // the CI run row carries counts, verdict and link
-    expect(record.ciRunInsert).toMatchObject({
-      source: 'gha',
+    // the trace drawer can read it with the shared schema
+    expect(RunTrace.safeParse(record.runTrace).success).toBe(true);
+    // memory entries keep id, scope and kind; skills are recorded as heading lines; the runner log is kept
+    expect(record.runTrace.memory_pulled).toEqual([{ id: 'm1', scope: 'repo', kind: 'convention', text: 'use parameters', pr: null }]);
+    expect(record.runTrace.prompt_assembly.skills).toBe('### Skill: sql-injection (ci)');
+    expect(record.runTrace.log).toEqual([{ t: '2026-12-20T10:00:00.000Z', kind: 'info', msg: 'start' }]);
+  });
+
+  it('the CI run row carries PR number, status, head SHA, start time, counts, verdict and the GitHub link', () => {
+    const record = buildIngestRecord(artifactFixture(), runFixture(), ctx);
+    // the link and the head SHA come from the GitHub API run, the rest from the verified artifact
+    expect(record.ciRun).toMatchObject({
+      githubRunId: 9001,
+      runAttempt: 1,
+      repo: REPO,
+      prNumber: 7,
+      prTitle: 'Fix the thing',
+      headSha: SHA,
+      ranAt: new Date('2026-12-20T10:00:00.000Z'),
+      status: 'succeeded',
+      errorKind: null,
       verdict: 'request_changes',
       gateTriggered: true,
       critical: 1,
       warning: 1,
       suggestion: 0,
       githubUrl: 'https://github.com/acme/widgets/actions/runs/9001',
-      prTitle: 'Fix the thing',
     });
-    expect(record.ciRunInsert.findings).toHaveLength(2);
+    // finding summaries are stored, at most what the artifact carried
+    expect(record.ciRun.findings).toHaveLength(2);
   });
 
-  // TODO: suspected bug — the trace's `commit_sha` is set from provenance.config_sha, but the spec
-  // (CI-AC18) says the trace records the head commit SHA. Not asserted until the contract is clarified.
-
-  it('marks a failed outcome as a failed agent run with its error kind', () => {
+  it('marks a failed outcome as a failed run with its error kind and no grounding', () => {
     const failed = artifactFixture();
     failed.outcome.status = 'failed';
     failed.outcome.error_kind = 'missing_api_key';
-    const record = buildIngestRecord(failed, runFixture(), 'a');
-    // a failed CI run must show up as failed with the reason kept
-    expect(record.agentRunInsert).toMatchObject({ status: 'failed', error: 'missing_api_key' });
-    expect(record.ciRunInsert.errorKind).toBe('missing_api_key');
+    failed.outcome.grounding = null;
+    failed.outcome.tokens_in = null;
+    failed.outcome.cost_usd = null;
+    const record = buildIngestRecord(failed, runFixture(), ctx);
+    // a failed CI run shows up as failed with the reason kept; unknown cost stays unknown
+    expect(record.agentRun).toMatchObject({ status: 'failed', error: 'missing_api_key', grounding: null, costUsd: null, tokensIn: null });
+    expect(record.ciRun).toMatchObject({ status: 'failed', errorKind: 'missing_api_key' });
+    expect(RunTrace.safeParse(record.runTrace).success).toBe(true);
+  });
+
+  it('keeps a no-findings outcome as no_findings', () => {
+    const clean = artifactFixture();
+    clean.outcome.status = 'no_findings';
+    // CI Runs shows "No findings" for this run, and the agent run is done (not failed)
+    expect(buildIngestRecord(clean, runFixture(), ctx).ciRun.status).toBe('no_findings');
+    expect(buildIngestRecord(clean, runFixture(), ctx).agentRun.status).toBe('done');
   });
 
   it('truncates an untrusted PR title to 256 chars', () => {
-    const record = buildIngestRecord(artifactFixture(), runFixture({ display_title: 't'.repeat(1000) }), 'a');
+    const record = buildIngestRecord(artifactFixture(), runFixture({ display_title: 't'.repeat(1000) }), ctx);
     // the display title is untrusted text with a length budget
-    expect(record.ciRunInsert.prTitle).toHaveLength(PR_TITLE_MAX);
+    expect(record.ciRun.prTitle).toHaveLength(PR_TITLE_MAX);
   });
 });
 
@@ -575,6 +784,13 @@ describe('zip helpers', () => {
     expect(() => extractArtifactFromZip(createZip([{ path: RESULT_FILE, contents: '{oops' }]))).toThrow(/parse/);
     expect(() => extractArtifactFromZip(createZip([{ path: RESULT_FILE, contents: '{}' }]), 10)).toThrow(/exceeds/);
   });
+
+  it('extractArtifactFromZip refuses a small zip whose result file unpacks above the cap', () => {
+    const bomb = createZip([{ path: RESULT_FILE, contents: ' '.repeat(5000) }]);
+    // the compressed size passes, the declared unpacked size does not: nothing is inflated
+    expect(bomb.length).toBeLessThan(1000);
+    expect(() => extractArtifactFromZip(bomb, 1000)).toThrow(/unpacked/);
+  });
 });
 
 // ---------------------------------------------------------------- installation helpers
@@ -597,5 +813,21 @@ describe('installation helpers', () => {
   it('only GitHub Actions runs are ingested automatically', () => {
     expect(areRunsIngested('gha')).toBe(true);
     for (const t of ['circle', 'jenkins', 'cli']) expect(areRunsIngested(t)).toBe(false);
+  });
+
+  it('reads the PR number from a GitHub pull-request URL', () => {
+    // the setup PR number is stored so a refresh can read the PR state
+    expect(prNumberFromUrl('https://github.com/acme/widgets/pull/12')).toBe(12);
+    expect(prNumberFromUrl('https://github.com/acme/widgets/pull/12/files')).toBe(12);
+    // anything else has no number
+    expect(prNumberFromUrl('https://github.com/acme/widgets')).toBeNull();
+    expect(prNumberFromUrl(null)).toBeNull();
+  });
+
+  it('maps the setup PR state to the installation status (CI-AC19)', () => {
+    // merged → active, closed without merge → pr_closed, open → unchanged
+    expect(statusFromSetupPr('merged')).toBe('active');
+    expect(statusFromSetupPr('closed')).toBe('pr_closed');
+    expect(statusFromSetupPr('open')).toBeNull();
   });
 });

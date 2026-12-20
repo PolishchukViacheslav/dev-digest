@@ -4,14 +4,17 @@
 // - a tampered SHA is rejected and logged with reason=sha_mismatch (CI-AC17)
 // - skipped runs are counted per reason: rejected, artifact_missing, artifact_expired (CI-AC19)
 // - GitHub down while listing runs or artifacts marks the result degraded (CI-AC19)
-// - the setup-PR status is updated for merged PRs (CI-AC19)
+// - the setup-PR status follows the PR while it is open: merged → active, closed → pr_closed (CI-AC19)
+// - the stored run carries the installation's agent name, installation id and the reviewed head SHA (CI-AC18)
+// - per-run GitHub errors are counted under github_error; a missing token degrades instead of throwing
 // - concurrent refreshes of one workspace are coalesced into one GitHub pass
 // - a store that reports a duplicate adds nothing (idempotent refresh, CI-AC18)
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { CiRefreshResult, type CiInstallation, type CiResultArtifact, type WorkflowRunMeta } from '@devdigest/shared';
 import { CiRefreshService } from '../src/modules/ci/application/refresh.service.js';
 import { createZip } from '../src/modules/ci/domain/zip.js';
-import type { CiStore, CiLogger } from '../src/modules/ci/ports.js';
+import type { CiStore, CiLogger, CiGitHub, CiRepoInstallation } from '../src/modules/ci/ports.js';
+import type { IngestRecord } from '../src/modules/ci/domain/ingest-record.js';
 
 const WS = 'ws-1';
 const SHA = 'a'.repeat(40);
@@ -109,6 +112,7 @@ class FakeStore {
   installs: CiInstallation[] = [installation()];
   known = new Set<number>();
   ingested: Array<{ githubRunId: number; agentId: string; repo: string }> = [];
+  records: Array<{ installationId: string; record: IngestRecord }> = [];
   statusUpdates: Array<{ id: string; status: string }> = [];
   /** run ids the store treats as already present (simulates a concurrent refresh winning the insert) */
   duplicates = new Set<number>();
@@ -116,16 +120,18 @@ class FakeStore {
   async knownRunIds() {
     return new Set(this.known);
   }
-  async listInstallations() {
-    return this.installs;
+  async listAllInstallations(): Promise<CiRepoInstallation[]> {
+    return this.installs.map((installation) => ({ installation, agentName: 'Security Agent' }));
   }
   async updateInstallationStatus(_ws: string, id: string, status: string) {
     this.statusUpdates.push({ id, status });
   }
-  async ingestRun(_ws: string, agentId: string, rec: { githubRunId: number; repo: string }) {
-    if (this.duplicates.has(rec.githubRunId) || this.known.has(rec.githubRunId)) return 'duplicate' as const;
-    this.known.add(rec.githubRunId);
-    this.ingested.push({ githubRunId: rec.githubRunId, agentId, repo: rec.repo });
+  async ingestRun(_ws: string, input: { agentId: string; installationId: string; record: IngestRecord }) {
+    const { githubRunId, repo } = input.record.ciRun;
+    if (this.duplicates.has(githubRunId) || this.known.has(githubRunId)) return 'duplicate' as const;
+    this.known.add(githubRunId);
+    this.ingested.push({ githubRunId, agentId: input.agentId, repo });
+    this.records.push({ installationId: input.installationId, record: input.record });
     return 'inserted' as const;
   }
 }
@@ -176,7 +182,7 @@ describe('CiRefreshService', () => {
     store = new FakeStore();
     github = new FakeGitHub();
     logger = { info: vi.fn(), warn: vi.fn() };
-    service = new CiRefreshService({ store: store as unknown as CiStore, github: () => github, logger });
+    service = new CiRefreshService({ store: store as unknown as CiStore, github: () => github as unknown as CiGitHub, logger });
   });
 
   it('ingests a verified run once and a second refresh adds nothing (CI-AC18)', async () => {
@@ -263,10 +269,22 @@ describe('CiRefreshService', () => {
 
     const result = await service.refresh(WS);
 
+    // the run is counted under github_error and the notice says what failed
     expect(result.degraded).toBe(true);
     expect(result.accepted).toBe(0);
-    // TODO: suspected bug — per-run GitHub errors are tallied in a local map but never copied into
-    // result.skipped.github_error (only the list-runs failure increments it), so the notice undercounts.
+    expect(result.skipped.github_error).toBe(1);
+    expect(result.message).toContain('boom');
+  });
+
+  it('degrades instead of throwing when no GitHub token is configured (CI-AC19)', async () => {
+    const noToken = new CiRefreshService({
+      store: store as unknown as CiStore,
+      github: () => Promise.reject(new Error('GITHUB_TOKEN is not configured')),
+      logger,
+    });
+    const result = await noToken.refresh(WS);
+    // stored rows stay; the caller shows the notice
+    expect(result).toMatchObject({ accepted: 0, degraded: true, message: expect.stringContaining('GITHUB_TOKEN') });
   });
 
   it('marks the installation active once its setup PR is merged (CI-AC19)', async () => {
@@ -276,17 +294,25 @@ describe('CiRefreshService', () => {
     expect(store.statusUpdates).toEqual([{ id: 'inst-1', status: 'active' }]);
   });
 
+  it('reads the setup PR only while it is open', async () => {
+    store.installs = [installation({ status: 'active' }), installation({ id: 'inst-2', repo: 'acme/manual', status: 'manual', setup_pr_number: null })];
+    const spy = vi.spyOn(github, 'getPullRequestState');
+    await service.refresh(WS);
+    // an active or manual installation costs no PR call and keeps its status
+    expect(spy).not.toHaveBeenCalled();
+    expect(store.statusUpdates).toEqual([]);
+  });
+
   it('leaves the status alone while the setup PR is open', async () => {
     github.prState = 'open';
     await service.refresh(WS);
     expect(store.statusUpdates).toEqual([]);
   });
 
-  // TODO: suspected bug — a CLOSED (unmerged) setup PR is also set to 'active' by the service; the
-  // installation status enum has 'pr_closed' for exactly that case (CI-AC19 "update setup-PR status").
-  it.fails('marks the installation pr_closed when its setup PR is closed without merging', async () => {
+  it('marks the installation pr_closed when its setup PR is closed without merging (CI-AC19)', async () => {
     github.prState = 'closed';
     await service.refresh(WS);
+    // a closed, unmerged setup PR never put the workflow on the default branch
     expect(store.statusUpdates).toEqual([{ id: 'inst-1', status: 'pr_closed' }]);
   });
 
@@ -307,6 +333,31 @@ describe('CiRefreshService', () => {
     expect(github.listRunsCalls).toBe(0);
   });
 
-  // TODO: suspected bug — the service passes `inst.agent_id` as the *agent name* argument of
-  // buildIngestRecord, so the stored trace's config.agent is the agent's uuid, not its name. Not asserted.
+  it("stores the run under the installation with the installation agent's name and the reviewed head SHA (CI-AC18)", async () => {
+    github.addRun(runMeta(40), artifactFor(40, { agent: 'Old Name' }));
+    await service.refresh(WS);
+
+    const [stored] = store.records;
+    // the run belongs to the installation (scopes its last run) and to the installed agent
+    expect(stored!.installationId).toBe('inst-1');
+    expect(stored!.record.runTrace.config).toMatchObject({ agent: 'Security Agent', commit_sha: SHA, config_sha: 'b'.repeat(40) });
+    // PR number, start time, cost and the GitHub link reach the store
+    expect(stored!.record.ciRun).toMatchObject({
+      prNumber: 7,
+      ranAt: new Date('2026-12-20T10:00:00.000Z'),
+      githubUrl: 'https://github.com/acme/widgets/actions/runs/40',
+      status: 'succeeded',
+    });
+    expect(stored!.record.agentRun).toMatchObject({ costUsd: 0.01, tokensIn: 10, tokensOut: 5, durationMs: 1000 });
+  });
+
+  it('logs one summary line with the counts and the GitHub call count, without artifact content', async () => {
+    github.addRun(runMeta(50), artifactFor(50));
+    await service.refresh(WS);
+    // 1 setup-PR check + 1 run listing + 2 calls for the new run
+    expect(logger.info).toHaveBeenCalledWith(
+      'ci.refresh.complete',
+      expect.objectContaining({ installations: 1, runs_seen: 1, accepted: 1, github_calls: 4 }),
+    );
+  });
 });

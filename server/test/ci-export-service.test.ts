@@ -1,35 +1,57 @@
 // Covers:
 // - preview lists manifest, skills, memory, runner (size only) and the CI file, in that order (CI-AC3)
-// - only the CI file is editable; runner files carry no contents
-// - the manifest carries the agent's ci_fail_on (CI-AC23)
+// - only the CI file is editable; runner files carry no contents; an empty memory.jsonl is still listed (CI-AC15)
+// - the manifest carries the agent's ci_fail_on, version and strategy (CI-AC23); skill slugs come from skill names
 // - preview refuses an unknown agent, an unimported repo and a missing runner bundle
-// - open_pr writes one commit on devdigest/ci and opens a PR, or reuses the open one (CI-AC5)
-// - update adds a commit to the open PR, or resets devdigest/ci and opens a new one (CI-AC24)
-// - invalid CI file, GitHub error and missing bundle store nothing and report a reason (CI-AC7)
-// - zip holds exactly the preview paths and records a manual installation (CI-AC6)
+// - open_pr writes one commit on devdigest/ci and opens a PR, or adds a commit to the open one (CI-AC5, CI-AC24)
+// - with no open PR the branch is reset to the default branch and a new PR is opened (CI-AC24, Q21)
+// - the runner is committed with the exact bytes of every built file, also the real agent-runner/dist (CI-AC5)
+// - a repository served by another agent or target is refused with 409 before any GitHub call (CI-AC7, Q1-b, Q2)
+// - invalid CI file, GitHub error, missing token and missing bundle store nothing and say why (CI-AC7)
+// - zip holds exactly the preview paths with the runner bytes, and records a manual installation (CI-AC6)
+// - FileSystemRunnerBundle reads real bytes and refuses a missing, partial, empty or oversized build
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
 import { unzipSync } from 'fflate';
 import { parse as yamlParse } from 'yaml';
-import type { CiExportInput, CiInstallation } from '@devdigest/shared';
+import { CiExport, type CiExportInput, type CiInstallation } from '@devdigest/shared';
 import { CiExportService } from '../src/modules/ci/application/export.service.js';
+import { FileSystemRunnerBundle } from '../src/modules/ci/infrastructure/runner-bundle.js';
+import { RUNNER_BUNDLE_DIR } from '../src/modules/ci/wiring.js';
 import { AppError } from '../src/platform/errors.js';
 import { MockGitHubClient } from '../src/adapters/mocks.js';
 import type {
   CiStore,
   CiAgentSource,
+  CiInstallationWrite,
+  CiRepoInstallation,
+  RunnerBundleLoad,
   RunnerBundleSource,
   ShellSyntaxCheck,
   CiLogger,
 } from '../src/modules/ci/ports.js';
 
 const WS = 'ws-1';
-const AGENT = { id: 'agent-1', name: 'Security Agent', provider: 'openrouter', model: 'm-1', systemPrompt: 'Be careful.', ciFailOn: 'warning', version: 3 };
+const AGENT = {
+  id: 'agent-1',
+  name: 'Security Agent',
+  provider: 'openrouter',
+  model: 'm-1',
+  systemPrompt: 'Be careful.',
+  strategy: 'map-reduce',
+  ciFailOn: 'warning',
+  version: 3,
+};
 const REPO = { id: 'repo-1', fullName: 'acme/widgets', defaultBranch: 'main' };
+const RUNNER_INDEX = Buffer.from('export const ok = "✓ ünïcode";\n', 'utf-8');
+const RUNNER_CHUNK = Buffer.from('export default 1;\n', 'utf-8');
 
 // ---------------------------------------------------------------- fakes (ports only)
 class FakeStore {
-  installations: CiInstallation[] = [];
-  upserts: Array<Parameters<CiStore['upsertInstallation']>[1]> = [];
+  installations: Array<CiRepoInstallation> = [];
+  upserts: CiInstallationWrite[] = [];
   repo: typeof REPO | null = REPO;
   memory: Awaited<ReturnType<CiStore['memoryForExport']>> = [];
 
@@ -39,10 +61,10 @@ class FakeStore {
   async memoryForExport() {
     return this.memory;
   }
-  async getInstallation(_ws: string, agentId: string, repo: string) {
-    return this.installations.find((i) => i.agent_id === agentId && i.repo === repo) ?? null;
+  async installationForRepo(_ws: string, repo: string) {
+    return this.installations.find((i) => i.installation.repo === repo) ?? null;
   }
-  async upsertInstallation(_ws: string, rec: Parameters<CiStore['upsertInstallation']>[1]) {
+  async upsertInstallation(_ws: string, rec: CiInstallationWrite) {
     this.upserts.push(rec);
     const row: CiInstallation = {
       ...rec,
@@ -52,7 +74,10 @@ class FakeStore {
       runs_ingested: rec.target_type === 'gha',
       last_run: null,
     };
-    this.installations = [...this.installations.filter((i) => !(i.agent_id === rec.agent_id && i.repo === rec.repo)), row];
+    this.installations = [
+      ...this.installations.filter((i) => i.installation.repo !== rec.repo),
+      { installation: row, agentName: 'Security Agent' },
+    ];
     return row;
   }
 }
@@ -60,8 +85,8 @@ class FakeStore {
 class FakeAgents implements CiAgentSource {
   agent: typeof AGENT | null = AGENT;
   skills = [
-    { slug: 'sql-injection', name: 'SQL injection', body: '# SQL\nUse params.' },
-    { slug: 'xss', name: 'XSS', body: '# XSS\nEscape.' },
+    { name: 'SQL injection', body: '# SQL\nUse params.' },
+    { name: 'XSS', body: '# XSS\nEscape.' },
   ];
   async getAgent() {
     return this.agent;
@@ -72,32 +97,40 @@ class FakeAgents implements CiAgentSource {
 }
 
 class FakeBundle implements RunnerBundleSource {
-  files: Array<{ path: string; size: number }> = [
-    { path: '.devdigest/runner/index.js', size: 1234 },
-    { path: '.devdigest/runner/chunk.js', size: 99 },
-  ];
-  buffer: Buffer | null = Buffer.from('RUNNER');
-  async list() {
-    return this.files;
-  }
-  async read() {
-    return this.buffer;
+  result: RunnerBundleLoad = {
+    ok: true,
+    files: [
+      { path: 'index.js', bytes: RUNNER_INDEX },
+      { path: '300.index.js', bytes: RUNNER_CHUNK },
+    ],
+  };
+  async load() {
+    return this.result;
   }
 }
 
 const shellOk: ShellSyntaxCheck = { check: async () => ({ valid: true }) };
 
-/** A MockGitHubClient whose commit can be made to fail, to simulate a read-only token. */
-class FlakyGitHub extends MockGitHubClient {
+/** A MockGitHubClient that counts every call and whose commit can fail (a read-only token). */
+class CountingGitHub extends MockGitHubClient {
+  calls: string[] = [];
   failWith: Error | null = null;
+  override async findOpenPr(...args: Parameters<MockGitHubClient['findOpenPr']>) {
+    this.calls.push('findOpenPr');
+    return super.findOpenPr(...args);
+  }
   override async commitFiles(...args: Parameters<MockGitHubClient['commitFiles']>) {
+    this.calls.push('commitFiles');
     if (this.failWith) throw this.failWith;
     return super.commitFiles(...args);
   }
+  override async openPullRequest(...args: Parameters<MockGitHubClient['openPullRequest']>) {
+    this.calls.push('openPullRequest');
+    return super.openPullRequest(...args);
+  }
 }
 
-const input = (over: Partial<CiExportInput> = {}): CiExportInput & { agent_id: string } => ({
-  agent_id: AGENT.id,
+const input = (over: Partial<CiExportInput> = {}): CiExportInput => ({
   repo: REPO.fullName,
   target: 'gha',
   action: 'open_pr',
@@ -107,32 +140,44 @@ const input = (over: Partial<CiExportInput> = {}): CiExportInput & { agent_id: s
   ...over,
 });
 
+const committedRunner = (github: MockGitHubClient, n = 0) =>
+  Object.fromEntries(
+    github.committed[n]!.files.filter((f) => f.path.startsWith('.devdigest/runner/')).map((f) => [f.path, f.contents]),
+  );
+
 describe('CiExportService', () => {
   let store: FakeStore;
   let agents: FakeAgents;
   let bundle: FakeBundle;
-  let github: FlakyGitHub;
+  let github: CountingGitHub;
   let logger: CiLogger & { info: ReturnType<typeof vi.fn>; warn: ReturnType<typeof vi.fn> };
   let service: CiExportService;
+  let tmp = '';
 
-  beforeEach(() => {
-    store = new FakeStore();
-    agents = new FakeAgents();
-    bundle = new FakeBundle();
-    github = new FlakyGitHub();
-    logger = { info: vi.fn(), warn: vi.fn() };
-    service = new CiExportService({
+  const serviceWith = (over: Partial<ConstructorParameters<typeof CiExportService>[0]> = {}) =>
+    new CiExportService({
       store: store as unknown as CiStore,
       agentSource: agents,
       runnerBundle: bundle,
       shellCheck: shellOk,
       github: () => github,
       logger,
+      ...over,
     });
+
+  beforeEach(() => {
+    store = new FakeStore();
+    agents = new FakeAgents();
+    bundle = new FakeBundle();
+    github = new CountingGitHub();
+    logger = { info: vi.fn(), warn: vi.fn() };
+    service = serviceWith();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    if (tmp) rmSync(tmp, { recursive: true, force: true });
+    tmp = '';
   });
 
   // ------------------------------------------------------------ preview
@@ -141,129 +186,218 @@ describe('CiExportService', () => {
       store.memory = [
         { id: 'm1', scope: 'repo', kind: 'convention', content: 'use params', confidence: 0.9, sources: [], updated_at: '2026-12-01T00:00:00.000Z' },
       ];
-      const { files } = await service.preview(WS, { ...input(), action: 'preview' });
+      const result = await service.preview(WS, AGENT.id, input({ action: 'preview' }));
 
+      // the answer is a CiExport with no installation and no PR yet
+      expect(CiExport.safeParse(result).success).toBe(true);
+      expect(result).toMatchObject({ installation: null, pr_url: null });
       // order is part of the contract: manifest, skills..., memory, runner..., ci file
-      expect(files.map((f) => f.kind)).toEqual(['manifest', 'skill', 'skill', 'memory', 'runner', 'runner', 'ci_file']);
-      expect(files.map((f) => f.path)).toEqual([
+      expect(result.files.map((f) => f.kind)).toEqual(['manifest', 'skill', 'skill', 'memory', 'runner', 'runner', 'ci_file']);
+      expect(result.files.map((f) => f.path)).toEqual([
         '.devdigest/agents/security-agent.yaml',
         '.devdigest/skills/sql-injection.md',
         '.devdigest/skills/xss.md',
         '.devdigest/memory.jsonl',
         '.devdigest/runner/index.js',
-        '.devdigest/runner/chunk.js',
+        '.devdigest/runner/300.index.js',
         '.github/workflows/devdigest-review.yml',
       ]);
 
-      // runner shows size only; only the CI file can be edited
-      for (const f of files.filter((x) => x.kind === 'runner')) expect(f.contents).toBeNull();
-      expect(files.find((f) => f.path.endsWith('index.js'))!.size_bytes).toBe(1234);
-      expect(files.filter((f) => f.editable).map((f) => f.kind)).toEqual(['ci_file']);
+      // runner shows its byte size only; only the CI file can be edited
+      const runner = result.files.filter((x) => x.kind === 'runner');
+      expect(runner.map((f) => f.contents)).toEqual([null, null]);
+      expect(runner.map((f) => f.size_bytes)).toEqual([RUNNER_INDEX.length, RUNNER_CHUNK.length]);
+      expect(result.files.filter((f) => f.editable).map((f) => f.kind)).toEqual(['ci_file']);
       // every other file shows its own content, and its size matches that content
-      for (const f of files.filter((x) => x.kind !== 'runner')) {
-        expect(f.contents).toEqual(expect.any(String));
+      for (const f of result.files.filter((x) => x.kind !== 'runner')) {
         expect(f.size_bytes).toBe(Buffer.byteLength(f.contents!, 'utf-8'));
       }
       // nothing is stored or pushed by a preview
       expect(store.upserts).toHaveLength(0);
-      expect(github.committed).toHaveLength(0);
+      expect(github.calls).toEqual([]);
     });
 
-    it("manifest carries the agent's ci_fail_on (CI-AC23)", async () => {
-      const { files } = await service.preview(WS, { ...input(), action: 'preview' });
+    it('still lists an empty memory.jsonl when there is no memory (CI-AC15)', async () => {
+      const { files } = await service.preview(WS, AGENT.id, input({ action: 'preview' }));
+      // the file always ships, empty when nothing is exported
+      expect(files.find((f) => f.kind === 'memory')).toMatchObject({ path: '.devdigest/memory.jsonl', contents: '', size_bytes: 0 });
+    });
+
+    it("manifest carries the agent's ci_fail_on, version and strategy, with skill slugs from the names (CI-AC23)", async () => {
+      const { files } = await service.preview(WS, AGENT.id, input({ action: 'preview' }));
       const manifest = yamlParse(files[0]!.contents!);
       // the gate policy chosen in the studio must travel to CI
-      expect(manifest).toMatchObject({ ci_fail_on: 'warning', manifest_version: 3, skills: ['sql-injection', 'xss'] });
+      expect(manifest).toMatchObject({
+        ci_fail_on: 'warning',
+        manifest_version: 3,
+        strategy: 'map-reduce',
+        skills: ['sql-injection', 'xss'],
+      });
     });
 
     it('refuses an unknown agent, an unimported repo and a missing runner bundle with a coded error', async () => {
       agents.agent = null;
-      await expect(service.preview(WS, input())).rejects.toMatchObject({ code: 'agent_not_found', statusCode: 404 });
+      // no agent → 404
+      await expect(service.preview(WS, AGENT.id, input())).rejects.toMatchObject({ code: 'agent_not_found', statusCode: 404 });
       agents.agent = AGENT;
 
       store.repo = null;
-      await expect(service.preview(WS, input())).rejects.toMatchObject({ code: 'repo_not_found', statusCode: 404 });
+      // only imported repositories can be targets
+      await expect(service.preview(WS, AGENT.id, input())).rejects.toMatchObject({ code: 'repo_not_found', statusCode: 404 });
       store.repo = REPO;
 
-      bundle.files = [];
-      await expect(service.preview(WS, input())).rejects.toMatchObject({ code: 'runner_bundle_missing', statusCode: 409 });
+      bundle.result = { ok: false, reason: 'index.js is missing from /x' };
+      const err = await service.preview(WS, AGENT.id, input()).catch((e) => e);
+      // the spec's fix text plus the concrete reason
+      expect(err).toMatchObject({ code: 'runner_bundle_missing', statusCode: 409 });
+      expect(err.message).toMatch(/^Runner bundle missing: build agent-runner first/);
+      expect(err.message).toContain('index.js is missing');
     });
   });
 
   // ------------------------------------------------------------ install
   describe('install open_pr', () => {
     it('writes one commit on devdigest/ci from the default branch and opens a PR, storing a pr_open installation (CI-AC5)', async () => {
-      const result = await service.install(WS, input());
+      const result = await service.install(WS, AGENT.id, input());
 
-      // exactly one commit and one PR for a fresh installation
-      expect(github.committed).toHaveLength(1);
-      expect(github.openedPrs).toHaveLength(1);
+      // exactly one commit and one PR for a fresh installation, the branch starting from the default branch
+      expect(github.calls).toEqual(['findOpenPr', 'commitFiles', 'openPullRequest']);
       expect(github.committed[0]).toMatchObject({ branch: 'devdigest/ci', base: 'main', resetToBase: true });
-      expect(github.openedPrs[0]).toMatchObject({ head: 'devdigest/ci', base: 'main' });
-      // the commit contains the whole bundle
-      const paths = github.committed[0]!.files.map((f) => f.path);
-      expect(paths).toEqual(
-        expect.arrayContaining([
-          '.devdigest/agents/security-agent.yaml',
-          '.devdigest/skills/xss.md',
-          '.devdigest/memory.jsonl',
-          '.devdigest/runner/index.js',
-          '.github/workflows/devdigest-review.yml',
-        ]),
-      );
+      expect(github.openedPrs[0]).toMatchObject({ head: 'devdigest/ci', base: 'main', title: 'Add DevDigest CI review' });
+      // the PR body reminds the maintainer of the secret and the required check
+      expect(github.openedPrs[0]!.body).toContain('OPENROUTER_API_KEY');
+      // the commit contains every preview file, in the preview order
+      const { files } = await service.preview(WS, AGENT.id, input({ action: 'preview' }));
+      expect(github.committed[0]!.files.map((f) => f.path)).toEqual(files.map((f) => f.path));
       // the installation record points at the setup PR
-      expect(result.pr_url).toEqual(expect.stringContaining('/pull/'));
+      expect(result.pr_url).toBe('https://github.com/mock/mock/pull/1');
       expect(result.installation).toMatchObject({
         agent_id: 'agent-1',
         repo: 'acme/widgets',
         target_type: 'gha',
         status: 'pr_open',
         manifest_version: 3,
+        setup_pr_number: 1,
         ci_file_version: expect.stringMatching(/^[a-f0-9]{12}$/),
+      });
+      expect(CiExport.safeParse(result).success).toBe(true);
+      // the export is logged without file contents
+      expect(logger.info).toHaveBeenCalledWith('ci.export', {
+        agent_id: 'agent-1',
+        repo: 'acme/widgets',
+        target: 'gha',
+        action: 'open_pr',
+        file_count: 7,
+        outcome: 'pr_opened',
       });
     });
 
-    it('adds a commit to the open PR on update instead of opening another (CI-AC24)', async () => {
-      await service.install(WS, input());
-      agents.agent = { ...AGENT, version: 4 };
-      await service.install(WS, input());
+    it('commits every runner file with exactly the bytes of the build (CI-AC5)', async () => {
+      await service.install(WS, AGENT.id, input());
+      const runner = committedRunner(github);
+      // one committed file per built file, each with its own content (no shared or empty blob)
+      expect(Object.keys(runner)).toEqual(['.devdigest/runner/index.js', '.devdigest/runner/300.index.js']);
+      expect(Buffer.from(runner['.devdigest/runner/index.js']!, 'utf-8').equals(RUNNER_INDEX)).toBe(true);
+      expect(Buffer.from(runner['.devdigest/runner/300.index.js']!, 'utf-8').equals(RUNNER_CHUNK)).toBe(true);
+    });
+
+    it('refuses a runner file that is not UTF-8 text instead of committing altered bytes', async () => {
+      bundle.result = { ok: true, files: [{ path: 'index.js', bytes: Buffer.from([0xff, 0xfe, 0x00, 0x80]) }] };
+      // the GitHub commit carries text, so bytes that do not round-trip are refused before any call
+      await expect(service.install(WS, AGENT.id, input())).rejects.toMatchObject({ code: 'runner_bundle_invalid', statusCode: 409 });
+      expect(github.calls).toEqual([]);
+      expect(store.upserts).toHaveLength(0);
+    });
+
+    it('adds a commit to the open PR on update and keeps the manifest path after a rename (CI-AC24)', async () => {
+      await service.install(WS, AGENT.id, input());
+      agents.agent = { ...AGENT, name: 'Renamed Agent', version: 4 };
+      await service.install(WS, AGENT.id, input());
 
       // two commits, still one PR; the second does not reset the branch
       expect(github.committed).toHaveLength(2);
       expect(github.openedPrs).toHaveLength(1);
-      expect(github.committed[1]!.resetToBase).toBe(false);
-      expect(store.installations).toHaveLength(1);
-      expect(store.installations[0]!.manifest_version).toBe(4);
+      expect(github.committed[1]).toMatchObject({ resetToBase: false, message: 'Update DevDigest CI review (Renamed Agent)' });
+      // the stored manifest path is reused, so the rename leaves one manifest
+      expect(github.committed[1]!.files[0]!.path).toBe('.devdigest/agents/security-agent.yaml');
+      expect(store.upserts[1]).toMatchObject({ manifest_version: 4, manifest_path: '.devdigest/agents/security-agent.yaml' });
     });
 
     it('resets devdigest/ci and opens a new PR when the previous one is no longer open (CI-AC24)', async () => {
-      await service.install(WS, input());
+      await service.install(WS, AGENT.id, input());
       // the setup PR was merged/closed: GitHub no longer reports an open PR for the branch
       vi.spyOn(github, 'findOpenPr').mockResolvedValue(null);
-      await service.install(WS, input());
+      await service.install(WS, AGENT.id, input());
 
+      // the branch is rebuilt from the default branch head and a new PR is opened
       expect(github.committed[1]).toMatchObject({ resetToBase: true });
       expect(github.openedPrs).toHaveLength(2);
     });
 
     it('commits and versions the edited CI file when an override is given', async () => {
       const override = 'name: Custom\non:\n  pull_request: {}\njobs: {}\n';
-      const result = await service.install(WS, input({ ci_file_override: override }));
+      const result = await service.install(WS, AGENT.id, input({ ci_file_override: override }));
 
-      // the user's edit is what lands in the repo
+      // the user's edit is what lands in the repo and in the response
       const ci = github.committed[0]!.files.find((f) => f.path === '.github/workflows/devdigest-review.yml');
       expect(ci!.contents).toBe(override);
+      expect(result.files.find((f) => f.kind === 'ci_file')!.contents).toBe(override);
       expect(result.installation!.ci_file_version).toMatch(/^[a-f0-9]{12}$/);
     });
+  });
 
-    // TODO: suspected bug — every runner file is committed with the SAME contents
-    // (`runnerBundle.read().toString('base64')`, i.e. the whole bundle base64-encoded as text),
-    // and FileSystemRunnerBundle.read() returns an empty Buffer. Per-file contents are not asserted.
+  describe('one installation per repository (CI-AC7, Q1-b, Q2)', () => {
+    const taken = (agentId: string, target: CiInstallation['target_type']): CiRepoInstallation => ({
+      agentName: 'Style Agent',
+      installation: {
+        id: 'inst-0',
+        agent_id: agentId,
+        repo: REPO.fullName,
+        target_type: target,
+        status: 'active',
+        manifest_path: '.devdigest/agents/style-agent.yaml',
+        manifest_version: 1,
+        ci_file_version: 'abcdef012345',
+        setup_pr_url: null,
+        setup_pr_number: null,
+        update_available: false,
+        runs_ingested: target === 'gha',
+        installed_at: '2026-12-01T00:00:00.000Z',
+        last_run: null,
+      },
+    });
 
-    // TODO: contract unclear — skipping assertion. CiExportService.repoIsTaken() re-queries the same
-    // (agent, repo) key as the guard above it, so "repo taken by another agent" (CI-AC7) can never
-    // trigger through the CiStore port. Covered at DB level by the unique (workspace, repo) index in ci-store.it.test.ts.
-    it.todo('refuses a repository already served by another agent or target with ci_repo_taken');
+    it("refuses another agent's repository with 409 naming the installed agent, before any GitHub call", async () => {
+      store.installations = [taken('agent-2', 'gha')];
+      const err = await service.install(WS, AGENT.id, input()).catch((e) => e);
+
+      // the message names who already runs there and how
+      expect(err).toBeInstanceOf(AppError);
+      expect(err).toMatchObject({ code: 'ci_repo_taken', statusCode: 409 });
+      expect(err.message).toContain('"Style Agent"');
+      expect(err.message).toContain('GitHub Actions');
+      expect(err.details).toEqual({ agent_id: 'agent-2', agent_name: 'Style Agent', target: 'gha' });
+      // nothing reached GitHub and nothing was stored
+      expect(github.calls).toEqual([]);
+      expect(store.upserts).toHaveLength(0);
+    });
+
+    it('refuses the same agent with another target, and the zip download too', async () => {
+      store.installations = [taken(AGENT.id, 'circle')];
+      // one target per repository
+      await expect(service.install(WS, AGENT.id, input({ target: 'gha' }))).rejects.toMatchObject({ code: 'ci_repo_taken' });
+      await expect(service.downloadZip(WS, AGENT.id, input({ action: 'zip', target: 'gha' }))).rejects.toMatchObject({
+        code: 'ci_repo_taken',
+      });
+      expect(github.calls).toEqual([]);
+      expect(store.upserts).toHaveLength(0);
+    });
+
+    it('lets the installed agent update its own installation with the same target', async () => {
+      store.installations = [taken(AGENT.id, 'gha')];
+      // re-exporting is an update, not a second installation
+      await expect(service.install(WS, AGENT.id, input())).resolves.toMatchObject({ installation: { agent_id: AGENT.id } });
+    });
   });
 
   describe('install failures store nothing and say why (CI-AC7)', () => {
@@ -274,8 +408,8 @@ describe('CiExportService', () => {
     };
 
     it('invalid YAML in the CI file is rejected with a reason', async () => {
-      const err = await service.install(WS, input({ ci_file_override: 'a: [unclosed' })).catch((e) => e);
-      expect(err).toBeInstanceOf(AppError);
+      const err = await service.install(WS, AGENT.id, input({ ci_file_override: 'a: [unclosed' })).catch((e) => e);
+      // the parse error is reported, nothing is pushed
       expect(err).toMatchObject({ code: 'ci_file_invalid', statusCode: 422 });
       expect(err.message).toMatch(/YAML/);
       expectNothingWritten();
@@ -283,15 +417,8 @@ describe('CiExportService', () => {
 
     it('a CLI script failing the shell syntax check is rejected with the checker reason', async () => {
       const failing: ShellSyntaxCheck = { check: async () => ({ valid: false, reason: 'line 3: unexpected EOF' }) };
-      const svc = new CiExportService({
-        store: store as unknown as CiStore,
-        agentSource: agents,
-        runnerBundle: bundle,
-        shellCheck: failing,
-        github: () => github,
-        logger,
-      });
-      await expect(svc.install(WS, input({ target: 'cli' }))).rejects.toMatchObject({
+      // bash -n output is shown to the user
+      await expect(serviceWith({ shellCheck: failing }).install(WS, AGENT.id, input({ target: 'cli' }))).rejects.toMatchObject({
         code: 'ci_file_invalid',
         message: expect.stringContaining('unexpected EOF'),
       });
@@ -299,47 +426,145 @@ describe('CiExportService', () => {
     });
 
     it('a missing runner bundle is rejected before any GitHub call', async () => {
-      bundle.buffer = null;
-      await expect(service.install(WS, input())).rejects.toMatchObject({ code: 'runner_bundle_missing', statusCode: 409 });
+      bundle.result = { ok: false, reason: 'no build output at /x' };
+      // the export never ships without a runner
+      await expect(service.install(WS, AGENT.id, input())).rejects.toMatchObject({ code: 'runner_bundle_missing', statusCode: 409 });
+      expect(github.calls).toEqual([]);
       expectNothingWritten();
     });
 
     it('a GitHub error becomes a 502 naming the needed permissions and stores no installation', async () => {
       github.failWith = new Error('Resource not accessible by personal access token');
-      const err = await service.install(WS, input()).catch((e) => e);
-      expect(err).toMatchObject({ code: 'github_error', statusCode: 502 });
+      const err = await service.install(WS, AGENT.id, input()).catch((e) => e);
       // the reason from GitHub and the permissions to check are both shown
+      expect(err).toMatchObject({ code: 'github_error', statusCode: 502 });
       expect(err.message).toContain('Resource not accessible');
-      expect(err.message).toMatch(/Contents/);
+      expect(err.message).toMatch(/Contents, Pull requests and Workflows/);
       expect(store.upserts).toHaveLength(0);
       expect(github.openedPrs).toHaveLength(0);
+    });
+
+    it('a missing GitHub token is reported the same way', async () => {
+      const noToken = serviceWith({ github: () => Promise.reject(new Error('GITHUB_TOKEN is not configured')) });
+      // the container rejects when no token is stored; nothing is written
+      await expect(noToken.install(WS, AGENT.id, input())).rejects.toMatchObject({
+        code: 'github_error',
+        message: expect.stringContaining('GITHUB_TOKEN is not configured'),
+      });
+      expectNothingWritten();
     });
   });
 
   // ------------------------------------------------------------ zip
   describe('downloadZip', () => {
-    it('holds exactly the preview paths and records a manual installation (CI-AC6)', async () => {
+    it('holds exactly the preview paths with the runner bytes, and records a manual installation (CI-AC6)', async () => {
       store.memory = [
         { id: 'm1', scope: 'repo', kind: 'convention', content: 'use params', confidence: 0.9, sources: [], updated_at: '2026-12-01T00:00:00.000Z' },
       ];
-      const { files } = await service.preview(WS, { ...input(), action: 'preview' });
-      const zip = await service.downloadZip(WS, input({ action: 'zip' }));
+      const { files } = await service.preview(WS, AGENT.id, input({ action: 'preview' }));
+      const { zip, fileName } = await service.downloadZip(WS, AGENT.id, input({ action: 'zip' }));
+      const entries = unzipSync(zip);
 
-      // the archive is what the preview promised
-      expect(Object.keys(unzipSync(zip)).sort()).toEqual(files.map((f) => f.path).sort());
+      // the archive is what the preview promised, with the real runner content
+      expect(Object.keys(entries).sort()).toEqual(files.map((f) => f.path).sort());
+      expect(Buffer.from(entries['.devdigest/runner/index.js']!).equals(RUNNER_INDEX)).toBe(true);
+      expect(fileName).toBe('devdigest-ci-security-agent.zip');
       // nothing is pushed to GitHub; the installation is manual
-      expect(github.committed).toHaveLength(0);
-      expect(store.upserts).toHaveLength(1);
-      expect(store.upserts[0]).toMatchObject({ status: 'manual', setup_pr_url: null, setup_pr_number: null, target_type: 'gha' });
+      expect(github.calls).toEqual([]);
+      expect(store.upserts).toEqual([
+        expect.objectContaining({ status: 'manual', setup_pr_url: null, setup_pr_number: null, target_type: 'gha' }),
+      ]);
     });
 
-    // The preview promises memory.jsonl even when there is no memory (empty file, CI-AC15).
-    // TODO: suspected bug — downloadZip skips files whose contents are '' (`else if (file.contents)`),
-    // so with no memory entries the archive silently lacks .devdigest/memory.jsonl while the preview lists it.
-    it.fails('still contains memory.jsonl (empty) when there is no memory', async () => {
-      const { files } = await service.preview(WS, { ...input(), action: 'preview' });
-      const zip = await service.downloadZip(WS, input({ action: 'zip' }));
+    it('still contains memory.jsonl (empty) when there is no memory', async () => {
+      const { files } = await service.preview(WS, AGENT.id, input({ action: 'preview' }));
+      const { zip } = await service.downloadZip(WS, AGENT.id, input({ action: 'zip' }));
+      // an empty file is a file: the zip and the preview list the same paths
       expect(Object.keys(unzipSync(zip)).sort()).toEqual(files.map((f) => f.path).sort());
+      expect(unzipSync(zip)['.devdigest/memory.jsonl']).toHaveLength(0);
     });
+  });
+
+  // ------------------------------------------------------------ runner bundle on disk
+  describe('FileSystemRunnerBundle', () => {
+    const build = (files: Record<string, Buffer | string>) => {
+      tmp = mkdtempSync(join(tmpdir(), 'devdigest-runner-'));
+      for (const [path, contents] of Object.entries(files)) {
+        mkdirSync(join(tmp, ...path.split('/').slice(0, -1)), { recursive: true });
+        writeFileSync(join(tmp, ...path.split('/')), contents);
+      }
+      return tmp;
+    };
+
+    it('reads every built file with its bytes, skipping source maps and type declarations', async () => {
+      const dir = build({
+        'index.js': RUNNER_INDEX,
+        'chunks/310.index.js': RUNNER_CHUNK,
+        'package.json': '{"type":"module"}\n',
+        'index.js.map': '{}',
+        'index.d.ts': 'export {};',
+      });
+      const loaded = await new FileSystemRunnerBundle(dir).load();
+      // nested chunks keep their relative path with forward slashes
+      expect(loaded.ok).toBe(true);
+      expect(loaded.ok && loaded.files.map((f) => f.path)).toEqual(['chunks/310.index.js', 'index.js', 'package.json']);
+      expect(loaded.ok && loaded.files.find((f) => f.path === 'index.js')!.bytes.equals(RUNNER_INDEX)).toBe(true);
+    });
+
+    it('refuses a missing build, a build without index.js, an empty file and an oversized bundle', async () => {
+      // each would ship a runner that cannot run
+      expect(await new FileSystemRunnerBundle(join(tmpdir(), 'devdigest-no-such-dir-xyz')).load()).toMatchObject({ ok: false });
+      expect(await new FileSystemRunnerBundle(build({ 'other.js': 'x' })).load()).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining('index.js is missing'),
+      });
+      rmSync(tmp, { recursive: true, force: true });
+      expect(await new FileSystemRunnerBundle(build({ 'index.js': '' })).load()).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining('empty'),
+      });
+      rmSync(tmp, { recursive: true, force: true });
+      expect(await new FileSystemRunnerBundle(build({ 'index.js': 'x'.repeat(200) }), 100).load()).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining('exceeds'),
+      });
+    });
+
+    it('exports a bundle built on disk end to end: committed contents equal the files', async () => {
+      const dir = build({ 'index.js': RUNNER_INDEX, 'package.json': '{"type":"module"}\n', 'chunks/1.js': RUNNER_CHUNK });
+      await serviceWith({ runnerBundle: new FileSystemRunnerBundle(dir) }).install(WS, AGENT.id, input());
+      const runner = committedRunner(github);
+      // the commit carries exactly the files on disk, path for path and byte for byte
+      expect(Object.keys(runner).sort()).toEqual([
+        '.devdigest/runner/chunks/1.js',
+        '.devdigest/runner/index.js',
+        '.devdigest/runner/package.json',
+      ]);
+      for (const [path, contents] of Object.entries(runner)) {
+        const onDisk = readFileSync(join(dir, ...path.replace('.devdigest/runner/', '').split('/')));
+        expect(Buffer.from(contents, 'utf-8').equals(onDisk), path).toBe(true);
+      }
+    });
+
+    // The real build output (agent-runner: `npm run build`). Skipped on a checkout where it was never built.
+    it.runIf(existsSync(join(RUNNER_BUNDLE_DIR, 'index.js')))(
+      'commits the built agent-runner/dist files byte for byte',
+      async () => {
+        await serviceWith({ runnerBundle: new FileSystemRunnerBundle(RUNNER_BUNDLE_DIR) }).install(WS, AGENT.id, input());
+        const runner = committedRunner(github);
+        const distFiles = (readdirSync(RUNNER_BUNDLE_DIR, { recursive: true }) as string[])
+          .filter((p) => statSync(join(RUNNER_BUNDLE_DIR, p)).isFile() && !p.endsWith('.map') && !p.endsWith('.d.ts'))
+          .map((p) => p.split(sep).join('/'))
+          .sort();
+        // every dist file is committed under .devdigest/runner/ with identical bytes, the entry point included
+        expect(Object.keys(runner).sort()).toEqual(distFiles.map((p) => `.devdigest/runner/${p}`));
+        expect(distFiles).toContain('index.js');
+        for (const p of distFiles) {
+          const onDisk = readFileSync(join(RUNNER_BUNDLE_DIR, ...p.split('/')));
+          expect(onDisk.length, p).toBeGreaterThan(0);
+          expect(Buffer.from(runner[`.devdigest/runner/${p}`]!, 'utf-8').equals(onDisk), p).toBe(true);
+        }
+      },
+    );
   });
 });
