@@ -10,7 +10,38 @@ import type { StatsStore } from './ports.js';
 export class AgentStatsRepository implements StatsStore {
   constructor(private db: Db) {}
 
-  async getAgentStats(workspaceId: string, agentId: string, days: number) {
+  async getAgentStats(
+    workspaceId: string,
+    agentId: string,
+    days: number,
+  ): Promise<{
+    agentId: string;
+    agentName: string;
+    agentEnabled: boolean;
+    runs: StatsRow[];
+    findings: Array<{
+      agentId: string | null;
+      severity: string;
+      category: string;
+      acceptedAt: Date | null;
+      dismissedAt: Date | null;
+    }>;
+    skills: Array<{ name: string; count: number }>;
+    memory: Array<{ text: string; count: number }>;
+    runHistory: Array<{
+      runId: string;
+      ranAt: Date;
+      source: 'local' | 'ci';
+      repo: string | null;
+      prNumber: number | null;
+      costUsd: number | null;
+      durationMs: number | null;
+      tokensIn: number | null;
+      tokensOut: number | null;
+      findingsCount: number | null;
+      status: string;
+    }>;
+  }> {
     const windowStart = new Date();
     windowStart.setUTCDate(windowStart.getUTCDate() - days);
 
@@ -26,6 +57,10 @@ export class AgentStatsRepository implements StatsStore {
     }
 
     const [agentRow] = agent;
+
+    if (!agentRow) {
+      throw new Error(`Agent not found: ${agentId}`);
+    }
 
     // Get all runs for this agent in the window
     const runs = await this.db
@@ -151,7 +186,38 @@ export class AgentStatsRepository implements StatsStore {
     };
   }
 
-  async getAgentPerformance(workspaceId: string, days: number) {
+  async getAgentPerformance(
+    workspaceId: string,
+    days: number,
+  ): Promise<{
+    rows: Array<{
+      agentId: string;
+      agentName: string;
+      agentEnabled: boolean;
+      runs: number;
+      runsLocal: number;
+      runsCi: number;
+      costUsd: number | null;
+      durationMs: number | null;
+      acceptedCount: number;
+      dismissedCount: number;
+      pendingCount: number;
+      tasks: Set<string>;
+      criticalCount: number;
+      warningCount: number;
+      suggestionCount: number;
+    }>;
+    prevRows: Array<{
+      agentId: string;
+      costUsd: number | null;
+      acceptedCount: number;
+      dismissedCount: number;
+    }>;
+    costByAgent: Array<{ agentId: string; name: string; costUsd: number }>;
+    costByModel: Array<{ model: string; costUsd: number }>;
+    costUnknownRuns: number;
+    runsByDay: Array<{ label: string; value: number }>;
+  }> {
     const windowStart = new Date();
     windowStart.setUTCDate(windowStart.getUTCDate() - days);
     const prevWindowStart = new Date();

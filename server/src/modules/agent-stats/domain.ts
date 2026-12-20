@@ -51,9 +51,9 @@ export function checkComparability(
   }
 
   // Compute intersection of all task sets
-  let shared = new Set(agentTaskSets[0].tasks);
+  let shared = new Set(agentTaskSets[0]!.tasks);
   for (let i = 1; i < agentTaskSets.length; i++) {
-    shared = new Set([...shared].filter((task) => agentTaskSets[i].tasks.has(task)));
+    shared = new Set([...shared].filter((task) => agentTaskSets[i]!.tasks.has(task)));
   }
 
   // Not comparable if any agent has tasks the others don't
@@ -84,7 +84,7 @@ export function daySeriesFilled(
   for (let i = 0; i < windowDays; i++) {
     const date = new Date(startDate);
     date.setUTCDate(date.getUTCDate() + i);
-    const label = date.toISOString().split('T')[0];
+    const label = date.toISOString().substring(0, 10);
     result.push({
       label,
       value: pointMap.get(label) ?? 0,

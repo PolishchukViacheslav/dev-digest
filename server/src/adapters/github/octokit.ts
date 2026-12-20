@@ -11,6 +11,7 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  WorkflowRunMeta,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { NotFoundError } from '../../platform/errors.js';
@@ -387,7 +388,7 @@ export class OctokitGitHubClient implements GitHubClient {
     repo: RepoRef,
     workflowFile: string,
     options?: { createdSince?: string },
-  ) {
+  ): Promise<WorkflowRunMeta[]> {
     return withRetry(() =>
       withTimeout(
         (async () => {
@@ -411,7 +412,7 @@ export class OctokitGitHubClient implements GitHubClient {
               conclusion: run.conclusion ?? 'unknown',
               repository_id: run.repository.id,
               head_repository_id: run.head_repository?.id ?? null,
-              pull_requests: run.pull_requests.map((pr) => ({ number: pr.number })),
+              pull_requests: (run.pull_requests ?? []).map((pr) => ({ number: pr.number })),
               html_url: run.html_url,
               run_started_at: run.run_started_at ?? new Date().toISOString(),
               display_title: run.display_title ?? '',

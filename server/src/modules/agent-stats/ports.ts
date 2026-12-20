@@ -4,27 +4,42 @@
 
 import type { StatPoint } from '@devdigest/shared';
 
-export interface StatsRow {
-  agentId: string | null;
-  agentName: string;
-  agentEnabled: boolean;
+export interface StatsRun {
+  runId: string;
+  status: string | null;
   source: 'local' | 'ci';
-  repo: string | null;
-  prNumber: number | null;
-  status: string;
+  repoLocal: string | null;
+  repoCi: string | null;
+  prNumberLocal: number | null;
   costUsd: number | null;
   durationMs: number | null;
   tokensIn: number | null;
   tokensOut: number | null;
   findingsCount: number | null;
-  acceptedCount: number;
-  dismissedCount: number;
-  pendingCount: number;
   ranAt: Date;
+}
+
+export interface StatsFinding {
+  agentId: string | null;
   severity: string;
   category: string;
-  skillName: string | null;
-  memoryText: string | null;
+  acceptedAt: Date | null;
+  dismissedAt: Date | null;
+}
+
+export interface StatsRunHistory {
+  runId: string;
+  ranAt: Date;
+  source: 'local' | 'ci';
+  repoLocal: string | null;
+  repoCi: string | null;
+  prNumberLocal: number | null;
+  costUsd: number | null;
+  durationMs: number | null;
+  tokensIn: number | null;
+  tokensOut: number | null;
+  findingsCount: number | null;
+  status: string;
 }
 
 export interface AgentTaskSet {
@@ -46,29 +61,11 @@ export interface StatsStore {
     agentId: string;
     agentName: string;
     agentEnabled: boolean;
-    runs: StatsRow[];
-    findings: Array<{
-      agentId: string | null;
-      severity: string;
-      category: string;
-      acceptedAt: Date | null;
-      dismissedAt: Date | null;
-    }>;
+    runs: StatsRun[];
+    findings: StatsFinding[];
     skills: Array<{ name: string; count: number }>;
     memory: Array<{ text: string; count: number }>;
-    runHistory: Array<{
-      runId: string;
-      ranAt: Date;
-      source: 'local' | 'ci';
-      repo: string | null;
-      prNumber: number | null;
-      costUsd: number | null;
-      durationMs: number | null;
-      tokensIn: number | null;
-      tokensOut: number | null;
-      findingsCount: number | null;
-      status: string;
-    }>;
+    runHistory: StatsRunHistory[];
   }>;
 
   /**
