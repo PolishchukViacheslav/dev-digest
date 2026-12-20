@@ -5,6 +5,8 @@
 // - legacy agentId / all forms return multi_run_id null and create no multi-agent run (MAR-AC4)
 // - cancelling one of three agents leaves the others running and it stays cancelled (MAR-AC21)
 // - the recent-runs list returns the multi-run with its derived status
+// - an invalid agent set (more than 10, duplicates, none, unknown id, an agent of another workspace) answers 400 invalid_run_request and creates nothing (MAR-AC1)
+// - the all:true form runs every enabled agent, returns multi_run_id null and creates no multi-agent run (MAR-AC4)
 import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { LLMProvider, StructuredRequest } from '@devdigest/shared';
@@ -280,5 +282,56 @@ d('multi-agent runs (Testcontainers pg)', () => {
     // contract: the in-flight result of the cancelled agent does not overwrite `cancelled`
     expect(done.columns.map((c: { status: string }) => c.status)).toEqual(['done', 'cancelled', 'done']);
     expect(done.status).toBe('partial');
+  });
+
+  // MAR-AC1 edge cases: the request is rejected and nothing is created.
+  it('rejects an invalid agent set with 400 invalid_run_request and creates nothing', async () => {
+    const llm = new GatedLlm(false);
+    const a = await start(llm);
+    const { pr, agentIds } = await setup(a, 2);
+    // an agent that exists, but in another workspace
+    const [otherWs] = await tx.insert(t.workspaces).values({ name: 'other' }).returning();
+    const [foreign] = await tx
+      .insert(t.agents)
+      .values({ workspaceId: otherWs!.id, name: 'Foreign', provider: 'openai', model: 'gpt-4.1', systemPrompt: 'x' })
+      .returning();
+    const unknown = '00000000-0000-4000-8000-000000000001';
+    const eleven = Array.from({ length: 11 }, (_, i) => `00000000-0000-4000-8000-${String(i + 10).padStart(12, '0')}`);
+
+    const cases: Array<[string, string[]]> = [
+      ['more than 10 agents', eleven],
+      ['duplicate ids', [agentIds[0]!, agentIds[0]!]],
+      ['no ids', []],
+      ['an unknown id', [agentIds[0]!, unknown]],
+      ['an agent of another workspace', [agentIds[0]!, foreign!.id]],
+    ];
+    for (const [label, ids] of cases) {
+      const res = await a.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentIds: ids } });
+      // contract: each invalid agent set (cases above) is rejected as an invalid run request
+      expect(res.statusCode, label).toBe(400);
+      expect(res.json().error.code, label).toBe('invalid_run_request');
+    }
+    // contract: a rejected request creates no multi-agent run and no agent run
+    expect(await tx.select().from(t.multiAgentRuns)).toHaveLength(0);
+    expect(await tx.select().from(t.agentRuns).where(eq(t.agentRuns.prId, pr.id))).toHaveLength(0);
+    expect(llm.finished).toBe(0);
+  });
+
+  it('all:true runs every enabled agent, returns multi_run_id null and creates no multi-agent run', async () => {
+    const llm = new GatedLlm(false);
+    const a = await start(llm);
+    const { pr } = await setup(a, 1);
+    const enabled = await tx.select().from(t.agents).where(eq(t.agents.enabled, true));
+    const res = await a.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { all: true } });
+    const body = res.json();
+    // contract: the legacy all form keeps its response fields: one run per enabled agent and no multi-run id
+    expect(res.statusCode).toBe(200);
+    expect(body.multi_run_id).toBeNull();
+    expect(body.runs).toHaveLength(enabled.length);
+    await waitForPrRuns(tx, pr.id, { expected: enabled.length });
+    // contract: the legacy form never creates a multi-agent run and links no run to one
+    expect(await tx.select().from(t.multiAgentRuns)).toHaveLength(0);
+    const runs = await tx.select().from(t.agentRuns).where(eq(t.agentRuns.prId, pr.id));
+    expect(runs.every((r) => r.multiRunId === null)).toBe(true);
   });
 });

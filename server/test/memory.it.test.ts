@@ -6,7 +6,11 @@
 // - archive removes an entry from the list and from retrieval, restore brings it back (MAR-AC34)
 // - the curator dry run changes no row (MAR-AC33)
 // - curator apply answers 409 after an entry was edited following the dry run, and archives duplicates otherwise (MAR-AC34)
-import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll } from 'vitest';
+// - Learn stores the full provenance: finding, run, multi-agent run, agent, PR, repository, decision, author and time (MAR-AC25)
+// - a run pulls only the relevant active entries, marks exactly those as used at its start, and the trace shows the same selection and prompt block (MAR-AC27)
+// - search returns only matching entries best match first and reports the method actually used: keyword, or semantic when an embedder works (MAR-AC31)
+// - Edit updates the entry and appends an "edited" event by the user at the edit time; Delete archives with an "archived" event and a reason (MAR-AC32)
+import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
 import { buildApp } from '../src/app.js';
@@ -15,7 +19,7 @@ import { seed } from '../src/db/seed.js';
 import { MockEmbedder, MockGitClient } from '../src/adapters/mocks.js';
 import * as t from '../src/db/schema.js';
 import type { Db } from '../src/db/client.js';
-import type { UnifiedDiff } from '@devdigest/shared';
+import type { Embedder, LLMProvider, StructuredRequest, UnifiedDiff } from '@devdigest/shared';
 
 const hasDocker = await dockerAvailable();
 const d = hasDocker ? describe : describe.skip;
@@ -65,18 +69,24 @@ d('memory + Learn (Testcontainers pg)', () => {
     });
   });
   afterEach(async () => {
+    vi.useRealTimers();
     await app.close();
     rollback();
     await txDone;
   });
 
   /** A repo + PR + review + one finding per given title (same spot unless overridden). */
-  async function setup(findings: Array<{ title?: string; start_line?: number; category?: string }> = [{}]) {
+  async function setup(
+    findings: Array<{ title?: string; start_line?: number; category?: string; file?: string }> = [{}],
+    opts: { repo?: typeof t.repos.$inferSelect; multi?: boolean } = {},
+  ) {
     seq += 1;
-    const [repo] = await tx
-      .insert(t.repos)
-      .values({ workspaceId, owner: 'acme', name: `api-${seq}`, fullName: `acme/api-${seq}` })
-      .returning();
+    const [repo] = opts.repo
+      ? [opts.repo]
+      : await tx
+          .insert(t.repos)
+          .values({ workspaceId, owner: 'acme', name: `api-${seq}`, fullName: `acme/api-${seq}` })
+          .returning();
     const [pr] = await tx
       .insert(t.pullRequests)
       .values({
@@ -91,16 +101,37 @@ d('memory + Learn (Testcontainers pg)', () => {
         status: 'needs_review',
       })
       .returning();
+    // The review belongs to one agent run; with `multi` that run is part of a multi-agent run.
+    const [agent] = await tx
+      .insert(t.agents)
+      .values({ workspaceId, name: `Agent ${seq}`, provider: 'openai', model: 'gpt-4.1', systemPrompt: 'review' })
+      .returning();
+    const [multiRun] = opts.multi
+      ? await tx.insert(t.multiAgentRuns).values({ workspaceId, prId: pr!.id }).returning()
+      : [undefined];
+    const [run] = await tx
+      .insert(t.agentRuns)
+      .values({ workspaceId, agentId: agent!.id, prId: pr!.id, status: 'done', multiRunId: multiRun?.id ?? null })
+      .returning();
     const [review] = await tx
       .insert(t.reviews)
-      .values({ workspaceId, prId: pr!.id, kind: 'review', verdict: 'comment', summary: 's', score: 80 })
+      .values({
+        workspaceId,
+        prId: pr!.id,
+        agentId: agent!.id,
+        runId: run!.id,
+        kind: 'review',
+        verdict: 'comment',
+        summary: 's',
+        score: 80,
+      })
       .returning();
-    const rows = await tx
+    const rows = findings.length === 0 ? [] : await tx
       .insert(t.findings)
       .values(
         findings.map((f) => ({
           reviewId: review!.id,
-          file: 'src/a.ts',
+          file: f.file ?? 'src/a.ts',
           startLine: f.start_line ?? 10,
           endLine: (f.start_line ?? 10) + 2,
           severity: 'WARNING',
@@ -111,7 +142,7 @@ d('memory + Learn (Testcontainers pg)', () => {
         })),
       )
       .returning();
-    return { repo: repo!, pr: pr!, findings: rows };
+    return { repo: repo!, pr: pr!, findings: rows, agent: agent!, run: run!, multiRun };
   }
 
   const act = (id: string, action: 'accept' | 'dismiss') =>
@@ -272,5 +303,282 @@ d('memory + Learn (Testcontainers pg)', () => {
     expect(applied.json()).toMatchObject({ dry_run: false, removed: 2 });
     const active = (await list()).entries;
     expect(active).toHaveLength(1);
+  });
+
+  const NOW = new Date('2026-12-20T12:00:00.000Z');
+  const LATER = new Date('2026-12-21T09:30:00.000Z');
+  /** Only `Date` is faked: sockets and timers of the pg driver keep working. */
+  const freeze = (at: Date) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at);
+  };
+  const seededUserId = async () => {
+    const [u] = await tx.select().from(t.users).where(eq(t.users.email, 'you@local'));
+    return u!.id;
+  };
+
+  it('Learn stores the full provenance of a finding from a multi-agent run (MAR-AC25)', async () => {
+    freeze(NOW);
+    const { findings, pr, repo, agent, run, multiRun } = await setup([{}], { multi: true });
+    await act(findings[0]!.id, 'dismiss');
+    const res = await learn(findings[0]!.id, { content: 'Ignore this null check', kind: 'convention', confidence: 0.7 });
+    const [entry] = (await list()).entries;
+
+    // contract: the entry keeps the confirmed content, kind, confidence and a default scope "repo" bound to the PR's repository
+    expect(entry).toMatchObject({
+      id: res.json().memory_id,
+      content: 'Ignore this null check',
+      kind: 'convention',
+      scope: 'repo',
+      confidence: 0.7,
+      repo_id: repo.id,
+      repo_full_name: repo.fullName,
+      state: 'active',
+    });
+    // contract: provenance names the finding, its agent run, the multi-agent run, the agent, the PR, the repository and the team's decision
+    expect(entry.sources).toHaveLength(1);
+    expect(entry.sources[0]).toEqual({
+      finding_id: findings[0]!.id,
+      run_id: run.id,
+      multi_run_id: multiRun!.id,
+      agent_id: agent.id,
+      agent_name: agent.name,
+      repo_id: repo.id,
+      pr: pr.number,
+      decision: 'dismissed',
+      file: 'src/a.ts',
+      start_line: 10,
+      end_line: 12,
+      title: 'Missing null check on user input',
+      category: 'bug',
+      context: expect.stringContaining(`#${pr.number}`),
+    });
+    // contract: the history starts with one "created" event by the author at the time of the Learn
+    expect(entry.history).toEqual([
+      { action: 'created', by: await seededUserId(), at: NOW.toISOString(), reason: null, related_ids: [] },
+    ]);
+  });
+
+  it('Learn on a finding of a single-agent run has no multi-agent run id (MAR-AC25)', async () => {
+    const { findings, run, agent } = await setup([{}]);
+    await act(findings[0]!.id, 'accept');
+    await learn(findings[0]!.id);
+    const [entry] = (await list()).entries;
+    // contract: without a multi-agent run the id is absent (null), while run and agent are still recorded
+    expect(entry.sources[0]).toMatchObject({ run_id: run.id, agent_id: agent.id, decision: 'accepted' });
+    expect(entry.sources[0].multi_run_id ?? null).toBeNull();
+  });
+
+  // ------------------------------------------------------------ MAR-AC27
+
+  /** Fake provider at the LLMProvider seam: every agent returns a review without findings. */
+  class QuietLlm implements LLMProvider {
+    readonly id = 'openai' as const;
+    async listModels() {
+      return [];
+    }
+    async complete(): Promise<never> {
+      throw new Error('not used');
+    }
+    async embed(): Promise<number[][]> {
+      return [];
+    }
+    async completeStructured<T>(req: StructuredRequest<T>) {
+      const data = { verdict: 'approve', summary: 'ok', score: 100, findings: [] };
+      return {
+        data: data as unknown as T,
+        model: req.model,
+        tokensIn: 10,
+        tokensOut: 5,
+        costUsd: 0.001,
+        raw: JSON.stringify(data),
+        attempts: 1,
+      };
+    }
+  }
+
+  const RUN_DIFF = [
+    'diff --git a/src/config.ts b/src/config.ts',
+    '--- a/src/config.ts',
+    '+++ b/src/config.ts',
+    '@@ -10,3 +10,4 @@',
+    '   port: 3000,',
+    '+  retries: 3,',
+    '   redisUrl: x,',
+  ].join('\n');
+
+  it('a run pulls only the relevant entries, marks them used at its start and shows the same selection in its trace (MAR-AC27)', async () => {
+    await app.close();
+    app = await buildApp({
+      config: config(),
+      db: tx,
+      overrides: {
+        embedder: new MockEmbedder(),
+        git: new MockGitClient({ diff: RUN_DIFF }),
+        llm: { openai: new QuietLlm() },
+      },
+    });
+    freeze(NOW);
+
+    // Two entries of the same repository: one anchored to a changed file, one unrelated to the diff.
+    const first = await setup([{ file: 'src/config.ts', title: 'Retry count unchecked' }]);
+    const second = await setup([{ file: 'docs/agenda.md', title: 'Agenda wording nit' }], { repo: first.repo });
+    await act(first.findings[0]!.id, 'accept');
+    await act(second.findings[0]!.id, 'accept');
+    const relevantId = (await learn(first.findings[0]!.id, { content: 'Retries must stay bounded' })).json().memory_id as string;
+    const unrelatedId = (await learn(second.findings[0]!.id, { content: 'Quarterly roadmap planning agenda' })).json().memory_id as string;
+    // an entry of another repository, anchored to the same changed file
+    const other = await setup([{ file: 'src/config.ts', title: 'Retry count unchecked' }]);
+    await act(other.findings[0]!.id, 'accept');
+    const foreignId = (await learn(other.findings[0]!.id, { content: 'Foreign repo retry rule' })).json().memory_id as string;
+    // contract: nothing is used before a run starts
+    const before = (await list()).entries as Array<{ id: string; last_used_at: string | null }>;
+    expect(before.map((e) => e.last_used_at)).toEqual([null, null, null]);
+
+    // The run reviews a new PR of the first repository.
+    const target = await setup([], { repo: first.repo });
+    await tx.insert(t.prFiles).values({ prId: target.pr.id, path: 'src/config.ts', additions: 1, deletions: 0, patch: '@@ -10,3 +10,4 @@\n   port: 3000,\n+  retries: 3,\n   redisUrl: x,' });
+    const created = await app.inject({
+      method: 'POST',
+      url: '/agents',
+      payload: { name: 'Memory run agent', provider: 'openai', model: 'gpt-4.1', system_prompt: 'review' },
+    });
+    const post = await app.inject({ method: 'POST', url: `/pulls/${target.pr.id}/review`, payload: { agentId: created.json().id } });
+    expect(post.statusCode).toBe(200);
+    const [started] = (post.json().runs as Array<{ run_id: string }>);
+    // the fixture PR already owns a finished run, so wait for the started one by id
+    // (a counted poll: vi.waitFor would advance the frozen clock)
+    let status: string | null | undefined;
+    for (let attempt = 0; attempt < 400 && status !== 'done' && status !== 'failed'; attempt += 1) {
+      const [row] = await tx.select().from(t.agentRuns).where(eq(t.agentRuns.id, started!.run_id));
+      status = row?.status;
+      if (status === 'running') await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(status).toBe('done');
+
+    const used = new Map(((await list()).entries as Array<{ id: string; last_used_at: string | null }>).map((e) => [e.id, e.last_used_at]));
+    // contract: exactly the selected entry is recorded as used, at the run's start; the unrelated and the foreign one stay unused
+    expect(used.get(relevantId)).toBe(NOW.toISOString());
+    expect(used.get(unrelatedId)).toBeNull();
+    expect(used.get(foreignId)).toBeNull();
+
+    const trace = (await app.inject({ method: 'GET', url: `/runs/${started!.run_id}/trace` })).json();
+    // contract: the trace lists exactly the selected entry, with the learned PR
+    expect(trace.memory_pulled).toEqual([
+      { id: relevantId, scope: 'repo', kind: 'learning', pr: first.pr.number, text: 'Retries must stay bounded' },
+    ]);
+    // contract: the memory prompt block of the trace carries that entry and none of the others
+    const block = JSON.stringify(trace.prompt_assembly.memory);
+    expect(block).toContain('Retries must stay bounded');
+    expect(block).not.toContain('Quarterly roadmap');
+    expect(block).not.toContain('Foreign repo');
+  });
+
+  // ------------------------------------------------------------ MAR-AC31
+
+  /** Embedder that is unavailable, as when no embedder key is configured. */
+  const noEmbedder: Embedder = {
+    dims: 3,
+    embed: async () => {
+      throw new Error('no embedder key');
+    },
+  };
+  /** Deterministic embedder: texts about a "guard" point one way, every other text the other way. */
+  const fakeEmbedder: Embedder = {
+    dims: 2,
+    embed: async (texts) => texts.map((x) => (x.toLowerCase().includes('guard') ? [0, 1] : [1, 0])),
+  };
+  const rebuild = async (embedder: Embedder) => {
+    await app.close();
+    app = await buildApp({ config: config(), db: tx, overrides: { embedder, git: new MockGitClient() } });
+  };
+  async function learnedContents(contents: string[]) {
+    const { findings } = await setup(contents.map((_, i) => ({ start_line: 10 + i * 20 })));
+    const ids: string[] = [];
+    for (const [i, content] of contents.entries()) {
+      await act(findings[i]!.id, 'accept');
+      ids.push((await learn(findings[i]!.id, { content })).json().memory_id as string);
+    }
+    return ids;
+  }
+
+  it('search without an embedder shows only matching entries, best match first, labelled keyword (MAR-AC31)', async () => {
+    await rebuild(noEmbedder);
+    const [pagination, secretsEnv, secretsRotation] = await learnedContents([
+      'Validate the pagination cursor',
+      'Keep secrets in env vars',
+      'Secrets rotation policy',
+    ]);
+    const found = await list('?q=env%20secrets');
+    // contract: without an embedder the search is labelled "keyword"
+    expect(found.search_mode).toBe('keyword');
+    // contract: only matching entries are shown, the one matching both terms before the one matching one term
+    expect(found.entries.map((e: { id: string }) => e.id)).toEqual([secretsEnv, secretsRotation]);
+    expect(found.entries.map((e: { id: string }) => e.id)).not.toContain(pagination);
+
+    const none = await list('?q=kubernetes');
+    // contract: a query that matches nothing shows no entries
+    expect(none.entries).toEqual([]);
+    // contract: no query means no search; the default mode label is keyword
+    const all = await list();
+    expect(all.entries).toHaveLength(3);
+    expect(all.search_mode).toBe('keyword');
+  });
+
+  it('search with a working embedder ranks by similarity and is labelled semantic (MAR-AC31)', async () => {
+    await rebuild(fakeEmbedder);
+    const [offsets, cursorGuard] = await learnedContents(['Pagination offsets are fine', 'Pagination cursor guard']);
+    const found = await list('?q=pagination%20cursor');
+    // contract: the method that actually ranked the entries is reported
+    expect(found.search_mode).toBe('semantic');
+    // contract: keyword ranks the "cursor guard" entry first (2 of 2 terms vs 1 of 2); the embedder prefers the other
+    // one, so the semantic order differs from the keyword order, proving the embedder ranked them
+    expect(found.entries.map((e: { id: string }) => e.id)).toEqual([offsets, cursorGuard]);
+  });
+
+  // ------------------------------------------------------------ MAR-AC32
+
+  it('Edit updates the entry and appends an "edited" event; Delete archives with an "archived" event (MAR-AC32)', async () => {
+    freeze(NOW);
+    const { findings } = await setup();
+    await act(findings[0]!.id, 'dismiss');
+    const id = (await learn(findings[0]!.id, { content: 'first wording' })).json().memory_id as string;
+    const userId = await seededUserId();
+
+    freeze(LATER);
+    const edited = await app.inject({
+      method: 'PATCH',
+      url: `/memory/${id}`,
+      payload: { content: 'second wording', kind: 'decision', confidence: 0.4 },
+    });
+    // contract: the saved edit updates content, kind and confidence
+    expect(edited.statusCode).toBe(200);
+    expect(edited.json()).toMatchObject({ content: 'second wording', kind: 'decision', confidence: 0.4, scope: 'repo' });
+    // contract: history keeps the "created" event and appends one "edited" event: by the editor, at the edit time
+    expect(edited.json().history).toHaveLength(2);
+    expect(edited.json().history[0]).toMatchObject({ action: 'created', at: NOW.toISOString(), by: userId });
+    expect(edited.json().history[1]).toEqual({ action: 'edited', by: userId, at: LATER.toISOString(), reason: null, related_ids: [] });
+    // TODO: contract unclear — the "edited" event records who and when, but the spec does not say whether it
+    // must also record WHAT changed (the event has no field for it); skipping an assertion on the changed fields.
+
+    // contract: an edit without any field is refused and appends no event
+    const empty = await app.inject({ method: 'PATCH', url: `/memory/${id}`, payload: {} });
+    expect(empty.statusCode).toBeGreaterThanOrEqual(400);
+    const [afterEmpty] = (await list()).entries;
+    expect(afterEmpty.history).toHaveLength(2);
+
+    freeze(new Date('2026-12-22T08:00:00.000Z'));
+    const deleted = await app.inject({ method: 'DELETE', url: `/memory/${id}` });
+    // contract: Delete archives the entry (restorable) and appends an "archived" event with who, when and why
+    expect(deleted.json().state).toBe('archived');
+    expect(deleted.json().history.at(-1)).toEqual({
+      action: 'archived',
+      by: userId,
+      at: '2026-12-22T08:00:00.000Z',
+      reason: 'deleted by user',
+      related_ids: [],
+    });
+    // contract: provenance survives the archive
+    expect(deleted.json().sources[0]).toMatchObject({ finding_id: findings[0]!.id });
   });
 });

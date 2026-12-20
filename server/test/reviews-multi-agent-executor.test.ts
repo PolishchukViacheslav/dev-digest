@@ -4,6 +4,7 @@
 // - an empty diff in a multi-run fails every agent run instead of reporting approve
 // - trace memory_pulled equals the memory selection, and every agent gets the same entries (MAR-AC27)
 // - a finding matching a learned dismissal is not stored and is listed as suppressed in the trace (MAR-AC29)
+// - after suppression the stored verdict, score and blockers are recomputed from the findings that remain (MAR-AC29)
 // - the stored trace carries prompt_tokens, calls, grounding_dropped and suppressed (MAR-AC22)
 // - the stored trace and the published events hold no planted secret (MAR-AC24)
 // - a run cancelled while its model call is in flight stays cancelled and stores no review
@@ -97,9 +98,10 @@ interface Harness {
   bus: RunBus;
   llm: FakeLlm;
   gitDiff: ReturnType<typeof vi.fn>;
-  completed: Map<string, { status: string; error?: string | null; findingsCount: number }>;
+  completed: Map<string, { status: string; error?: string | null; findingsCount: number; score?: number | null; blockers?: number }>;
   traces: Map<string, RunTrace>;
   insertedFindings: Map<string, unknown[]>;
+  reviews: Map<string, { verdict: string; score: number }>;
   info: ReturnType<typeof vi.fn>;
   published: () => string;
 }
@@ -114,16 +116,20 @@ function harness(opts: {
   const completed: Harness['completed'] = new Map();
   const traces: Harness['traces'] = new Map();
   const insertedFindings: Harness['insertedFindings'] = new Map();
+  const reviews: Harness['reviews'] = new Map();
   const gitDiff = vi.fn(async () => parseUnifiedDiff(opts.rawDiff ?? RAW_DIFF));
   let reviewSeq = 0;
   const repo = {
-    completeAgentRun: vi.fn(async (runId: string, r: { status: string; error?: string | null; findingsCount: number }) => {
+    completeAgentRun: vi.fn(async (runId: string, r: Harness['completed'] extends Map<string, infer V> ? V : never) => {
       completed.set(runId, r);
     }),
     saveRunTrace: vi.fn(async (runId: string, t: RunTrace) => {
       traces.set(runId, t);
     }),
-    insertReview: vi.fn(async (r: { runId: string }) => ({ id: `rev-${(reviewSeq += 1)}`, runId: r.runId })),
+    insertReview: vi.fn(async (r: { runId: string; verdict: string; score: number }) => {
+      reviews.set(r.runId, { verdict: r.verdict, score: r.score });
+      return { id: `rev-${(reviewSeq += 1)}`, runId: r.runId };
+    }),
     insertFindings: vi.fn(async (reviewId: string, fs: unknown[]) => {
       insertedFindings.set(reviewId, fs);
       return fs.map((_, i) => ({ id: `${reviewId}-f${i}` }));
@@ -158,6 +164,7 @@ function harness(opts: {
     completed,
     traces,
     insertedFindings,
+    reviews,
     info,
     published: () =>
       [...completed.keys(), ...traces.keys()]
@@ -261,6 +268,45 @@ describe('ReviewRunExecutor — multi-agent fan-out', () => {
     expect(t1.grounding_dropped).toMatchObject([{ file: 'src/config.ts', start_line: 999, reason: expect.any(String) }]);
     expect(t1.calls).toMatchObject([{ label: expect.any(String), tokens_in: 10, tokens_out: 5, cost_usd: 0.001, ms: expect.any(Number) }]);
     expect(t1.prompt_tokens).toMatchObject({ system: expect.any(Number), user: expect.any(Number) });
+  });
+
+  it('recomputes the verdict, score and blockers from the findings that remain after suppression', async () => {
+    const dismissed = { memory_id: 'mem-9', file: 'src/config.ts', start_line: 11, end_line: 11, title: 'Hardcoded token in config', category: 'security' };
+    const gated = (id: string) => ({ ...agent(id, 'm1'), ciFailOn: 'critical' }) as unknown as AgentRow;
+    // The model reports request_changes for a CRITICAL that a learned dismissal suppresses and a WARNING that stays.
+    const mixed = review([
+      finding({ id: 'dup' }),
+      finding({ id: 'keep', severity: 'WARNING', category: 'bug', title: 'Redis url unchecked', start_line: 12, end_line: 12 }),
+    ]);
+    const h1 = harness({ llm: new FakeLlm({ m1: { review: mixed } }), anchors: [dismissed] });
+    await run(h1, [{ agent: gated('a1'), runId: 'run-1' }]);
+    // contract: the blocking CRITICAL was dropped; only a WARNING remains, which does not trip a "critical" gate, so
+    // the verdict is "comment" (not the model's "request_changes"), the score drops by one warning and blockers are 0
+    expect(h1.reviews.get('run-1')).toEqual({ verdict: 'comment', score: 88 });
+    expect(h1.completed.get('run-1')).toMatchObject({ score: 88, blockers: 0 });
+
+    // when every finding is suppressed the review is clean
+    const h2 = harness({ llm: new FakeLlm({ m1: { review: review([finding({ id: 'dup' })]) } }), anchors: [dismissed] });
+    await run(h2, [{ agent: gated('a1'), runId: 'run-1' }]);
+    // contract: nothing left to report: approve, full score, no blockers
+    expect(h2.reviews.get('run-1')).toEqual({ verdict: 'approve', score: 100 });
+    expect(h2.completed.get('run-1')).toMatchObject({ score: 100, blockers: 0 });
+
+    // a remaining finding that trips the gate keeps the review blocking
+    const h3 = harness({
+      llm: new FakeLlm({ m1: { review: review([finding({ id: 'dup' }), finding({ id: 'other', title: 'SQL built from input', start_line: 12, end_line: 12 })]) } }),
+      anchors: [dismissed],
+    });
+    await run(h3, [{ agent: gated('a1'), runId: 'run-1' }]);
+    // contract: a surviving CRITICAL still blocks: request_changes, one blocker
+    expect(h3.reviews.get('run-1')).toMatchObject({ verdict: 'request_changes' });
+    expect(h3.completed.get('run-1')).toMatchObject({ blockers: 1 });
+
+    // without any suppression the model's own verdict is stored unchanged
+    const h4 = harness({ llm: new FakeLlm({ m1: { review: { ...review([finding({ id: 'other', title: 'SQL built from input', start_line: 12, end_line: 12 })]), verdict: 'approve' } as Review } }) });
+    await run(h4, [{ agent: gated('a1'), runId: 'run-1' }]);
+    // contract: no suppression, no recomputation: the model's own verdict ("approve") is stored unchanged
+    expect(h4.reviews.get('run-1')).toMatchObject({ verdict: 'approve' });
   });
 
   it('stores no planted secret in the trace or the published events', async () => {
