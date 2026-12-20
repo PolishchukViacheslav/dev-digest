@@ -12,6 +12,27 @@
 | Related | Sibling spec `specs/multi-agent-review.md` (worktree A, merges first; same shared table). Reference commits on the upstream remote, ideas only: `0574487` (export to CI), `b37f060` (review config taken from the base branch). Plan to come: `docs/plans/export-to-ci.md`. Retro row: `docs/retros/ledger.md`. |
 | AC prefix | CI |
 
+## Existing pipeline (answered before this spec was written)
+
+How review runs worked before this feature, and what was ready but not wired:
+
+- **Runs.** `POST /pulls/:id/review` accepted one `agentId` or `all: true`. It created the `agent_runs` rows up front and
+  returned their ids. `run-executor` loaded the diff and the intent once per call, then ran the agents **one after
+  another**: a failure of one agent was caught, and the others continued. Live events went over `GET /runs/:id/events`
+  (an in-memory bus with a replay buffer); the persisted trace came from `GET /runs/:id/trace`.
+- **Manifest, the shared contract.** `AgentManifest` already existed in `@devdigest/shared` (`eval-ci.ts`). The
+  reference runner package imports that same schema through a path alias; it does not keep a copy. The runner reads
+  exactly one `.devdigest/agents/*.yaml` and validates it with that schema. Nothing in the studio wrote a manifest yet.
+- **Result path.** The runner writes `devdigest-result.json` (the `CiResultArtifact` shape) next to the job. The
+  workflow uploads it as an artifact. Getting it back into the studio has to be **pull-based**: the studio is local,
+  so GitHub cannot call it. The studio lists the workflow runs through the GitHub API, downloads the artifact,
+  validates it and writes `agent_runs` with `source = 'ci'`. Before this feature no server code ingested it.
+- **Ready but unused.** The tables `ci_installations`, `ci_runs` and `multi_agent_runs`, the column
+  `agent_runs.source`, the contracts `CiExport*`, `CiRun`, `CiResultArtifact` and `AgentStats`, and the UI pieces
+  `ExportWizardSteps` and `AutoTriggerStatus`.
+- **Not wired.** No `ci` server module, no export, CI-runs or stats routes, no export wizard, no CI Runs page, no
+  agent CI or Stats tab, and no Agent Performance page.
+
 ## Problem & goals
 
 A reviewer agent tuned in the studio runs only on its owner's machine, so a team cannot count on it for every pull request.
