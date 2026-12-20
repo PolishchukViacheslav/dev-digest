@@ -14,6 +14,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 
 ## Codebase Patterns
 <!-- Non-obvious conventions, hidden dependencies between files, architecture decisions and their reason -->
+- 2026-12-20 — `groundFindings` walked the model's `start_line..end_line` line by line, so `end_line: 9e15` past every hunk hung the server → grounding binary-searches merged hunk ranges (`buildLineRanges`); never iterate over a model-supplied range. `buildLineIndex` (still used by `toReviewPayload`) expands a hunk's declared `newLines` when it has no `newLineNumbers` — bounded by the diff header today, but switch it to ranges if it ever sees untrusted headers (reviewer-core/src/grounding.ts)
 
 ## Tool & Library Notes
 <!-- Dependency/tool/env quirks and measured facts (timings, limits, sizes) -->
@@ -25,6 +26,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 <!-- One line per session that added entries: date — task — entries -->
 - 2026-12-06 — L04 devdigest-mcp live review runs — 1 entry
 - 2026-12-06 — Project Context citation live check — 1 entry
+- 2026-12-20 — grounding range check (model-supplied end_line DoS) — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
