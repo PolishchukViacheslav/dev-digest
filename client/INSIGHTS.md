@@ -36,6 +36,8 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-20 — `/multi-agent` keeps its state in the URL and other screens link into it: `?run=<multiRunId>` (results; none = latest run, no runs = Configure run), `?new=1` (blank Configure run), `&pr=<prId>&agents=<id,id>` (prefill; the Agent Editor header's picker pushes `?new=1&agents=…` without a PR), `?view=columns|tabs`, `?trace=<agentRunId>`. Configure run lists the ACTIVE repo's PRs only, so a prefilled `pr` of another repo shows an empty dropdown → keep param names in `PARAM` and change callers together (client/src/app/multi-agent/constants.ts:34, client/src/app/agents/[id]/page.tsx:134)
 - 2026-12-20 — `useCreatePrComment` (Reply to author, inline diff comments) has no `meta: { inlineError: true }`, so a GitHub refusal shows the global error toast AND the inline `role="alert"` in ReplyForm; the Learn mutation sets the meta and shows only the inline text → when making the comment hook inline-only, add the meta in hooks/reviews.ts (client/src/components/FindingCard/ReplyForm.tsx:20, client/src/lib/hooks/reviews.ts:109)
 - 2026-12-20 — a dialog opened from a FindingCard must be portalled to `<body>` (LearnDialog, EvalCasePreviewModal): the card is dimmed with `opacity: .6` once decided, which would dim a nested fixed Modal too, and Learn is only enabled on decided cards. FindingCard gets `prNumber` from callers that know it (Tabs view) and otherwise LearnDialog fetches `/pulls/:id` on open, because FindingsPanel and DiffTab only have `prId` (client/src/components/FindingCard/LearnDialog.tsx:36)
+- 2026-12-20 — an "empty list = all" URL/API filter cannot express "nothing ticked", so unticking the last Memory scope/kind box re-ticked every box: `none` is now its own state (`scope=none` in the URL → `noScope`/`noKind` in `MemoryFilters`, list shown empty while the request stays unfiltered) → keep that separate flag when touching the filters (client/src/app/memory/_components/MemoryView/helpers.ts `toggleValue`)
+- 2026-12-20 — the `Agent` DTO has no `created_at`, so the Multi-Agent agent colours (design palette by creation order, DEC9) are keyed by agent id order on the client (`agentOrderIds`), which is stable but not true creation order → switch to `created_at` once the DTO carries it (client/src/app/multi-agent/helpers.ts `agentOrderIds`)
 
 ## Tool & Library Notes
 <!-- Dependency/tool/env quirks and measured facts (timings, limits, sizes) -->
@@ -91,6 +93,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-14 — eval case runs: in-flight Run case guard — 1 entry
 - 2026-12-20 — shared run UI (AgentPicker, shared RunTraceDrawer, multi-run links) — 2 entries
 - 2026-12-20 — Multi-Agent Review page, shared FindingCard with Learn and Reply — 3 entries
+- 2026-12-20 — Multi-Agent design-fidelity pass (Configure run, results, picker, FindingCard badges, Memory) — 2 entries
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->

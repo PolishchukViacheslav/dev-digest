@@ -52,6 +52,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-06 — an empty Blast radius ("No changed symbols") on a PR that clearly changes code has two usual causes, neither a bug in the map: (1) the repo index is stale — `GET /repos/:id/index-state` showed the fork indexed on 2026-11-22 at the starter commit, so files added later have no symbols; (2) the PR files come from GitHub capped at 100 (`pr_files` of fork PR #8 held only `.claude/` and `client/` paths) → `POST /repos/:id/resync` (≈10 s, fork went from 320 to 509 files) and demo on a small PR that edits an existing exported helper (fork PR #12: 7 symbols · 6 callers · 13 endpoints) (server/src/modules/repo-intel/service.ts:347)
 - 2026-12-06 — `PUT /settings` stores each top-level key as one row, so `{"feature_models":{"risk_brief":…}}` REPLACES the whole feature_models map: it silently dropped the `conventions` OpenRouter override → always send the full `feature_models` object (GET /settings first, merge, then PUT); in this env both `conventions` and `risk_brief` must point at openrouter (server/src/modules/settings/routes.ts:52)
 - 2026-12-13 — GitHub push protection rejected the branch push because a reviewer fixture contained a realistic fake Stripe key (`sk_live_` + 42 chars) in `mailerLines` → split the literal in source (`'sk_' + 'live_' + '…'`): the joined string the model sees in the frozen diff is unchanged (checked with tsx). Don't use the unblock URL; rewrite the offending commit before pushing (server/src/db/seed-eval-fixtures.ts:67)
+- 2026-12-20 — `vi.waitFor` ADVANCES fake timers (and so a faked `Date`) on every poll, so an integration test that freezes `Date` to assert a stored timestamp (e.g. memory `last_used_at` at run start) saw +4.8 s drift → freeze with `vi.useFakeTimers({ toFake: ['Date'] })` and wait for background runs with a counted `setTimeout` loop, not `vi.waitFor`; `waitForPrRuns` also returns early when the fixture PR already owns a 'done' run (server/test/memory.it.test.ts MAR-AC27)
 
 ## Session Notes
 <!-- One line per session that added entries: date — task — entries -->
@@ -71,6 +72,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-13 — eval pipeline (fixtures, migrations, verify) — 2 entries
 - 2026-12-14 — eval Phase 3 (Run case, manual cases, skill evals) — 2 entries
 - 2026-12-20 — multi-agent review T1 (contracts, migration 0017, redact, similarity) — 2 entries
+- 2026-12-20 — multi-agent server test gaps (AC1/25/27/29/31/32/35) — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
