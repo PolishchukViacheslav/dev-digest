@@ -6,7 +6,8 @@
 // - archive removes an entry from the list and from retrieval, restore brings it back (MAR-AC34)
 // - the curator dry run changes no row (MAR-AC33)
 // - curator apply answers 409 after an entry was edited following the dry run, and archives duplicates otherwise (MAR-AC34)
-// - Learn stores the full provenance: finding, run, multi-agent run, agent, PR, repository, decision, author and time (MAR-AC25)
+// - the curator never merges entries of different scopes; a merge keeps its entries' scope (MAR-AC26, MAR-AC33)
+// - Learn stores the full provenance: finding (with severity), run, multi-agent run, agent, PR, repository, decision, author and time (MAR-AC25)
 // - a run pulls only the relevant active entries, marks exactly those as used at its start, and the trace shows the same selection and prompt block (MAR-AC27)
 // - search returns only matching entries best match first and reports the method actually used: keyword, or semantic when an embedder works (MAR-AC31)
 // - Edit updates the entry and appends an "edited" event by the user at the edit time; Delete archives with an "archived" event and a reason (MAR-AC32)
@@ -303,6 +304,20 @@ d('memory + Learn (Testcontainers pg)', () => {
     expect(applied.json()).toMatchObject({ dry_run: false, removed: 2 });
     const active = (await list()).entries;
     expect(active).toHaveLength(1);
+    // contract: the merged entry keeps the scope (and repository) of the entries it replaces
+    expect(active[0]).toMatchObject({ scope: 'repo', repo_id: expect.any(String) });
+  });
+
+  it('never proposes merging a repo entry with a global one (MAR-AC26)', async () => {
+    const { findings } = await setup([{}, { start_line: 11 }]);
+    for (const f of findings) await act(f.id, 'dismiss');
+    await learn(findings[0]!.id, { content: 'entry kept for this repository' });
+    await learn(findings[1]!.id, { content: 'entry for every repository', scope: 'global', confirm_wide_scope: true });
+    const report = (await app.inject({ method: 'POST', url: '/memory/curator/dry-run' })).json();
+    // contract: the same dismissed finding in two scopes is not a duplicate: merging would widen the repo entry without confirmation
+    expect(report.scanned).toBe(2);
+    expect(report.proposals.filter((p: { reason: string }) => p.reason === 'duplicate')).toEqual([]);
+    expect(report.merges).toEqual([]);
   });
 
   const NOW = new Date('2026-12-20T12:00:00.000Z');
@@ -335,7 +350,8 @@ d('memory + Learn (Testcontainers pg)', () => {
       repo_full_name: repo.fullName,
       state: 'active',
     });
-    // contract: provenance names the finding, its agent run, the multi-agent run, the agent, the PR, the repository and the team's decision
+    // contract: provenance names the finding (with its severity), its agent run, the multi-agent run, the agent, the PR, the repository
+    // and the team's decision; the severity keeps a learned dismissal from hiding a more severe finding later (MAR-AC29)
     expect(entry.sources).toHaveLength(1);
     expect(entry.sources[0]).toEqual({
       finding_id: findings[0]!.id,
@@ -351,6 +367,7 @@ d('memory + Learn (Testcontainers pg)', () => {
       end_line: 12,
       title: 'Missing null check on user input',
       category: 'bug',
+      severity: 'WARNING',
       context: expect.stringContaining(`#${pr.number}`),
     });
     // contract: the history starts with one "created" event by the author at the time of the Learn

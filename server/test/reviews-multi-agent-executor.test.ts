@@ -110,7 +110,7 @@ function harness(opts: {
   llm: FakeLlm;
   rawDiff?: string;
   memory?: MemoryPulled[];
-  anchors?: Array<{ memory_id: string; file: string; start_line: number; end_line: number; title: string; category: string | null }>;
+  anchors?: Array<{ memory_id: string; file: string; start_line: number; end_line: number; title: string; category: string | null; severity: 'CRITICAL' | 'WARNING' | 'SUGGESTION' | null }>;
 }): Harness {
   const bus = new RunBus();
   const completed: Harness['completed'] = new Map();
@@ -250,7 +250,7 @@ describe('ReviewRunExecutor — multi-agent fan-out', () => {
     const h = harness({
       llm,
       memory,
-      anchors: [{ memory_id: 'mem-9', file: 'src/config.ts', start_line: 11, end_line: 11, title: 'Hardcoded token in config', category: 'security' }],
+      anchors: [{ memory_id: 'mem-9', file: 'src/config.ts', start_line: 11, end_line: 11, title: 'Hardcoded token in config', category: 'security', severity: 'CRITICAL' }],
     });
     await run(h, [{ agent: agent('a1', 'm1'), runId: 'run-1' }, { agent: agent('a2', 'm2'), runId: 'run-2' }]);
 
@@ -261,7 +261,7 @@ describe('ReviewRunExecutor — multi-agent fan-out', () => {
     expect(t2.memory_pulled).toEqual(memory);
     // contract: the matching finding is not stored and is listed with the memory id
     expect(t1.suppressed).toEqual([
-      { title: 'Hardcoded token in config', file: 'src/config.ts', start_line: 11, memory_id: 'mem-9' },
+      { title: 'Hardcoded token in config', severity: 'CRITICAL', file: 'src/config.ts', start_line: 11, memory_id: 'mem-9' },
     ]);
     expect(h.completed.get('run-1')!.findingsCount).toBe(1);
     // contract: grounding-dropped finding and per-call usage are traced, prompt tokens per block
@@ -271,7 +271,7 @@ describe('ReviewRunExecutor — multi-agent fan-out', () => {
   });
 
   it('recomputes the verdict, score and blockers from the findings that remain after suppression', async () => {
-    const dismissed = { memory_id: 'mem-9', file: 'src/config.ts', start_line: 11, end_line: 11, title: 'Hardcoded token in config', category: 'security' };
+    const dismissed = { memory_id: 'mem-9', file: 'src/config.ts', start_line: 11, end_line: 11, title: 'Hardcoded token in config', category: 'security', severity: 'CRITICAL' as const };
     const gated = (id: string) => ({ ...agent(id, 'm1'), ciFailOn: 'critical' }) as unknown as AgentRow;
     // The model reports request_changes for a CRITICAL that a learned dismissal suppresses and a WARNING that stays.
     const mixed = review([

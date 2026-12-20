@@ -4,7 +4,8 @@
 // - opposite decisions on the same finding become a conflict proposal (archive one side)
 // - an entry unused for over 60 days is proposed as stale; an entry already in another proposal is not
 // - the dry-run report is deterministic and does not mutate its input
-// - a merge keeps the most confident entry's content, the union of sources and the widest scope
+// - a merge keeps the most confident entry's content and the union of sources
+// - entries of different scopes (or repositories) are never merged; a merge keeps its group's scope (MAR-AC26)
 import { describe, it, expect } from 'vitest';
 import type { MemoryEntry, MemorySource } from '@devdigest/shared';
 import { buildCuratorReport, mergeEntries } from '../src/modules/memory/domain/curator.js';
@@ -106,15 +107,65 @@ describe('buildCuratorReport', () => {
     expect(second).toEqual(first);
     expect(JSON.stringify(input)).toBe(before);
   });
+
+  it('never proposes merging entries of different scopes', () => {
+    const repoEntry = entry('r', { sources: [src({ finding_id: 'f1' })] });
+    const globalEntry = entry('g', { scope: 'global', repo_id: null, sources: [src({ finding_id: 'f2' })] });
+    const teamEntry = entry('t', { scope: 'team', repo_id: null, sources: [src({ finding_id: 'f3' })] });
+    const report = buildCuratorReport([repoEntry, globalEntry, teamEntry], NOW);
+    // contract: a repo entry is never absorbed into a global/team one (that would widen it without confirmation)
+    expect(report.proposals.filter((p) => p.reason === 'duplicate')).toEqual([]);
+    expect(report.merges).toEqual([]);
+  });
+
+  it('never merges repo entries of different repositories', () => {
+    const a = entry('a', { sources: [src({ finding_id: 'f1' })] });
+    const b = entry('b', { repo_id: 'repo-2', repo_full_name: 'acme/web', sources: [src({ finding_id: 'f2' })] });
+    const report = buildCuratorReport([a, b], NOW);
+    // contract: each repository keeps its own entry
+    expect(report.proposals).toEqual([]);
+  });
+
+  it('merges duplicates within one scope and keeps that scope', () => {
+    const repoA = entry('ra', { sources: [src({ finding_id: 'f1' })] });
+    const repoB = entry('rb', { sources: [src({ finding_id: 'f2' })] });
+    const globalA = entry('ga', { scope: 'global', repo_id: null, sources: [src({ finding_id: 'f3' })] });
+    const globalB = entry('gb', { scope: 'global', repo_id: null, sources: [src({ finding_id: 'f4' })] });
+    const report = buildCuratorReport([repoA, globalA, repoB, globalB], NOW);
+    // contract: one merge per scope, never one across them
+    expect(report.proposals.filter((p) => p.reason === 'duplicate').map((p) => p.entry_ids)).toEqual([
+      ['ga', 'gb'],
+      ['ra', 'rb'],
+    ]);
+    // contract: each merged entry keeps the scope (and repository) of its group
+    expect(mergeEntries([repoA, repoB])).toMatchObject({ scope: 'repo', repo_id: 'repo-1' });
+    expect(mergeEntries([globalA, globalB])).toMatchObject({ scope: 'global', repo_id: null });
+  });
+
+  it('still reports a conflict across scopes (archive one side, no merge)', () => {
+    const repoDismissed = entry('d', { sources: [src({ decision: 'dismissed' })] });
+    const globalAccepted = entry('e', { scope: 'global', repo_id: null, sources: [src({ decision: 'accepted' })] });
+    const report = buildCuratorReport([repoDismissed, globalAccepted], NOW);
+    // contract: opposite decisions that both apply to the repository are still surfaced for the user to resolve
+    expect(report.proposals).toMatchObject([{ reason: 'conflict', action: 'archive', entry_ids: ['d', 'e'] }]);
+    expect(report.merges).toEqual([]);
+  });
 });
 
 describe('mergeEntries', () => {
-  it('keeps the most confident content, unions sources and widens the scope', () => {
-    const narrow = entry('n', { confidence: 0.95, content: 'best content', sources: [src({ finding_id: 'f1' })] });
-    const wide = entry('w', { scope: 'team', repo_id: null, confidence: 0.6, sources: [src({ finding_id: 'f2' })] });
-    const merged = mergeEntries([narrow, wide]);
-    // contract: content from the most confident entry, nothing the originals covered is lost
-    expect(merged).toMatchObject({ kept_id: 'n', content: 'best content', scope: 'team', repo_id: null, confidence: 0.95 });
+  it('keeps the most confident content and unions sources within one scope', () => {
+    const best = entry('n', { confidence: 0.95, content: 'best content', sources: [src({ finding_id: 'f1' })] });
+    const other = entry('w', { confidence: 0.6, sources: [src({ finding_id: 'f2' })] });
+    const merged = mergeEntries([best, other]);
+    // contract: content from the most confident entry, the union of sources, the group's own scope
+    expect(merged).toMatchObject({ kept_id: 'n', content: 'best content', scope: 'repo', repo_id: 'repo-1', confidence: 0.95 });
     expect(merged.sources).toHaveLength(2);
+  });
+
+  it('refuses to merge entries of different scopes', () => {
+    const narrow = entry('n', { sources: [src({ finding_id: 'f1' })] });
+    const wide = entry('w', { scope: 'team', repo_id: null, sources: [src({ finding_id: 'f2' })] });
+    // contract: a merge can never widen an entry's scope
+    expect(() => mergeEntries([narrow, wide])).toThrow(/scope/);
   });
 });

@@ -57,3 +57,59 @@ describe('redactSecrets', () => {
     expect(redactSecrets(code)).toBe(code);
   });
 });
+
+/** Generous bound for a linear pass over 300K chars on a loaded machine; the quadratic rules took 37–73 s. */
+const LINEAR_BUDGET_MS = 200;
+
+const elapsedMs = (fn: () => void): number => {
+  const start = performance.now();
+  fn();
+  return performance.now() - start;
+};
+
+describe('redactSecrets on attacker-sized input', () => {
+  // Single lines of 300K chars shaped to make an unbounded `[\w-]*…` or `eyJ[…]{5,}\.` rule backtrack.
+  const HOSTILE: Record<string, string> = {
+    letters: 'A'.repeat(300_000),
+    'letters and underscores': 'a_'.repeat(150_000),
+    'keyword-dense': 'secret_'.repeat(300_000 / 7),
+    'assignment runs ending in code': ('token=' + 'x'.repeat(400) + '(').repeat(300_000 / 407),
+    'jwt prefixes': '-eyJ'.repeat(300_000 / 4),
+  };
+
+  for (const [shape, text] of Object.entries(HOSTILE)) {
+    it(`redacts a 300K-char line of ${shape} in linear time`, () => {
+      // contract: a hostile diff or model output cannot stall the event loop while a trace is stored
+      expect(elapsedMs(() => redactSecrets(text))).toBeLessThan(LINEAR_BUDGET_MS);
+    });
+  }
+
+  it('still redacts known secrets that follow a hostile run', () => {
+    const text = `${'A'.repeat(300_000)} ${SAMPLES.github_token} ${SAMPLES.generic_secret} ${SAMPLES.jwt}`;
+    const out = redactSecrets(text);
+    // contract: prefixed and generic secrets after a long run are still replaced with their tags
+    expect(out).toContain('[REDACTED:github_token]');
+    expect(out).toContain('password = "[REDACTED:generic_secret]"');
+    expect(out).toContain('[REDACTED:jwt]');
+    expect(out).not.toContain(SAMPLES.github_token);
+    expect(out).not.toContain('correcthorsebattery');
+  });
+
+  it('redacts generic secrets anywhere in a multi-line text larger than one scan chunk', () => {
+    const filler = Array.from({ length: 4_000 }, (_, i) => `const line${i} = compute(${i});`).join('\n');
+    const text = `${filler}\napi_key: "zyxwvutsrq987654"\n${filler}\nclient_secret = "mnbvcxzlkjh12345"`;
+    const out = redactSecrets(text);
+    // contract: chunked scanning never skips a line — both assignments are redacted
+    expect(out).toContain('api_key: "[REDACTED:generic_secret]"');
+    expect(out).toContain('client_secret = "[REDACTED:generic_secret]"');
+    expect(out).not.toContain('zyxwvutsrq987654');
+    expect(out).not.toContain('mnbvcxzlkjh12345');
+  });
+
+  it('redacts a very long generic value whole', () => {
+    const value = 'k'.repeat(5_000);
+    const out = redactSecrets(`password=${value}`);
+    // contract: no part of a long credential survives
+    expect(out).toBe('password=[REDACTED:generic_secret]');
+  });
+});
