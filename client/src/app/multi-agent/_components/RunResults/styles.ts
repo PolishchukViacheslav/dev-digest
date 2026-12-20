@@ -18,8 +18,16 @@ export const s = {
   } satisfies CSSProperties,
   title: { fontSize: 20, fontWeight: 700, margin: 0 } satisfies CSSProperties,
   subtitle: { fontSize: 13, color: "var(--text-secondary)" } satisfies CSSProperties,
-  controls: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 } satisfies CSSProperties,
-  recent: { width: 260 } satisfies CSSProperties,
+  controls: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    flexWrap: "wrap",
+    gap: 8,
+    minWidth: 0,
+    maxWidth: "100%",
+  } satisfies CSSProperties,
+  recent: { flex: "0 1 280px", width: 280, maxWidth: "100%", minWidth: 0 } satisfies CSSProperties,
   segment: {
     display: "inline-flex",
     gap: 2,

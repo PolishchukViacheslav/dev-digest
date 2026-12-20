@@ -83,28 +83,28 @@ function EntryDetail({ entry }: { entry: MemoryEntry }) {
         <>
           <DocMarkdown>{entry.content}</DocMarkdown>
           <div style={s.stats}>
-            <div>
+            <div style={s.statCell}>
               <div style={s.statLabel}>{t("detail.stat.confidence")}</div>
               <div className="tnum" style={s.statValue}>
                 {confidencePct(entry.confidence)}%
               </div>
             </div>
-            <div>
+            <div style={s.statCell}>
               <div style={s.statLabel}>{t("detail.stat.scope")}</div>
               <div style={{ ...s.statText, fontWeight: 600, textTransform: "capitalize", color: SCOPE_COLOR[entry.scope] }}>
                 {t(`scope.${entry.scope}`)}
               </div>
-              {entry.repo_full_name && (
-                <div className="mono" style={s.detailEmpty}>
-                  {entry.repo_full_name}
-                </div>
-              )}
             </div>
-            <div>
+            <div style={s.statCell}>
               <div style={s.statLabel}>{t("detail.stat.updated")}</div>
               <div style={s.statText}>{formatShortDate(entry.updated_at)}</div>
             </div>
           </div>
+          {entry.repo_full_name && (
+            <div className="mono" style={s.statRepo} title={entry.repo_full_name}>
+              {entry.repo_full_name}
+            </div>
+          )}
 
           <div style={s.sectionLabel}>{t("detail.sourceContexts")}</div>
           {entry.sources.length === 0 ? (

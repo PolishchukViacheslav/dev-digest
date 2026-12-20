@@ -88,7 +88,7 @@ export function RunResults({
           <span style={s.subtitle}>{t("page.selectedAgents", { count: run.agent_count })}</span>
         </div>
         <div style={s.controls}>
-          <div style={s.recent}>
+          <div className="dd-select-ellipsis" style={s.recent}>
             <SelectInput
               mono={false}
               aria-label={t("page.recentRuns")}
