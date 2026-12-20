@@ -3,11 +3,11 @@ import { formatCost, NO_VALUE } from "@/lib/format";
 import { AGENT_PALETTE, DEFAULT_VIEW, RESULT_VIEWS, SCORE_FAIR, SCORE_GOOD, type ResultView } from "./constants";
 
 /**
- * Agent ids in a stable order, which gives each agent a stable colour. The agent DTO carries no
- * `created_at`, so the order is by id (the list endpoint has no guaranteed order of its own).
+ * Agent ids in creation order, which gives each agent a stable colour (DEC9). `GET /agents` returns the
+ * agents oldest first, so the list order is kept as returned; ids are random and say nothing about age.
  */
 export function agentOrderIds(agents: readonly Pick<Agent, "id">[] | undefined): string[] {
-  return (agents ?? []).map((a) => a.id).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return (agents ?? []).map((a) => a.id);
 }
 
 /** Colour variable of a 0-100 score in the Tabs view: ≥70 green, ≥50 amber, else red; no score stays muted. */

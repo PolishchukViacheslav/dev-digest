@@ -14,7 +14,7 @@ export function findingDecision(
   return null;
 }
 
-/** Kind a learned entry starts with: a dismissal is a lesson, an acceptance a convention. */
+/** Kind a learned entry starts with: a dismissal tells the agent what not to repeat (a learning), an acceptance is a convention. */
 export function defaultLearnKind(decision: "accepted" | "dismissed"): "learning" | "convention" {
   return decision === "dismissed" ? "learning" : "convention";
 }
