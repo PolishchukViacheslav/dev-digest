@@ -93,7 +93,7 @@ describe("TraceBody run observability", () => {
     expect(screen.getByText("Model calls")).toBeInTheDocument();
     expect(screen.getByText("chunk 1/2")).toBeInTheDocument();
     expect(screen.getByText("800→120")).toBeInTheDocument();
-    expect(screen.getByText("$0.00210")).toBeInTheDocument();
+    expect(screen.getByText("$0.002")).toBeInTheDocument();
     expect(screen.getByText("900 ms")).toBeInTheDocument();
     // An unknown call cost is "—", never $0.
     expect(within(screen.getByText("chunk 2/2").parentElement as HTMLElement).getByText("—")).toBeInTheDocument();

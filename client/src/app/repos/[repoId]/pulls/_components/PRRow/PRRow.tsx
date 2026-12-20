@@ -71,7 +71,6 @@ export function PRRow({ pr, repoId }: { pr: PrMeta; repoId: string }) {
               kind="ghost"
               size="sm"
               pending={start.isPending}
-              triggerLabel={t("runReview.rowTrigger")}
               triggerStyle={s.rowPickerTrigger(hovered)}
               onConfirm={runAgents}
             />

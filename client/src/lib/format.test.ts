@@ -2,19 +2,22 @@ import { describe, it, expect } from "vitest";
 import { formatCost, formatTokens, NO_VALUE } from "./format";
 
 describe("formatCost", () => {
-  it("renders 5 decimals", () => {
-    expect(formatCost(0.014)).toBe("$0.01400");
-    expect(formatCost(0.00042)).toBe("$0.00042");
-    expect(formatCost(0.000123456)).toBe("$0.00012");
-    expect(formatCost(1.5)).toBe("$1.50000");
-    expect(formatCost(0)).toBe("$0.00000");
+  it("follows the design's CostBadge: 2 decimals from $1, up to 3 under $1, never 5", () => {
+    expect(formatCost(1.5)).toBe("$1.50");
+    expect(formatCost(12.3456)).toBe("$12.35");
+    expect(formatCost(0.014)).toBe("$0.014");
+    expect(formatCost(0.06)).toBe("$0.06");
+    expect(formatCost(0.2)).toBe("$0.20");
+    expect(formatCost(0.0012)).toBe("$0.001");
+    expect(formatCost(0)).toBe("$0.00");
   });
 
-  it("shows <$0.00001 for positive costs below the smallest step, never $0.00000", () => {
-    expect(formatCost(0.000004)).toBe("<$0.00001");
+  it("shows <$0.001 for positive costs below the smallest step, never $0.00", () => {
+    expect(formatCost(0.00042)).toBe("<$0.001");
+    expect(formatCost(0.000004)).toBe("<$0.001");
   });
 
-  it("shows the placeholder for null / undefined / non-finite, never $0.00", () => {
+  it("shows the placeholder for null / undefined / non-finite", () => {
     expect(formatCost(null)).toBe(NO_VALUE);
     expect(formatCost(undefined)).toBe(NO_VALUE);
     expect(formatCost(Number.NaN)).toBe(NO_VALUE);

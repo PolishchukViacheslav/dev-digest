@@ -134,23 +134,29 @@ export function RunResults({
         </div>
       </header>
 
-      <p className="tnum" style={s.meta}>
-        <span style={s.metaTitle}>
-          {t("page.metaPr", { number: run.pr_number ?? 0, title: run.pr_title })}
+      <div style={s.meta}>
+        <span className="mono" style={s.metaNumber}>
+          {t("page.crumbPr", { number: run.pr_number ?? 0 })}
         </span>
-        <span>
-          {" · "}
-          {t("page.meta", { count: run.agent_count, seconds })}
-          {" · "}
-          {cost.kind === "unknown" && NO_VALUE}
-          {cost.kind === "exact" && formatCost(cost.usd)}
-          {cost.kind === "partial" && (
-            <span style={s.cost} title={t("page.costPartialHint", { agents: cost.unknownAgents.join(", ") })}>
-              {t("page.costAtLeast", { cost: formatCost(cost.usd) })}
-            </span>
-          )}
+        <span style={s.metaTitle}>{run.pr_title}</span>
+        <span className="tnum" style={s.metaStats}>
+          <Icon.Cpu aria-hidden="true" size={14} style={{ color: "var(--accent)" }} />
+          <span>
+            {t("page.meta", { count: run.agent_count, seconds })}
+            {" · "}
+            {cost.kind === "unknown" && NO_VALUE}
+            {cost.kind === "exact" && formatCost(cost.usd)}
+            {cost.kind === "partial" && (
+              <span
+                style={s.cost}
+                title={t("page.costPartialHint", { agents: cost.unknownAgents.join(", ") })}
+              >
+                {t("page.costAtLeast", { cost: formatCost(cost.usd) })}
+              </span>
+            )}
+          </span>
         </span>
-      </p>
+      </div>
 
       {/* Announced politely when a status changes; the text is derived from the current statuses. */}
       <div role="status" aria-live="polite" className="dd-sr-only">

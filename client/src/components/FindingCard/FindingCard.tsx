@@ -89,8 +89,18 @@ export function FindingCard({
               <span style={s.title(muted, dismissed)}>{f.title}</span>
             </button>
             <CategoryTag category={f.category as Category} />
-            {accepted && <span style={s.acceptedTag}>{t("finding.accepted")}</span>}
-            {dismissed && <span style={s.dismissedTag}>{t("finding.dismissed")}</span>}
+            {accepted && (
+              <span style={s.acceptedTag}>
+                <Icon.Check aria-hidden="true" size={12} />
+                {t("finding.accepted")}
+              </span>
+            )}
+            {dismissed && (
+              <span style={s.dismissedTag}>
+                <Icon.X aria-hidden="true" size={12} />
+                {t("finding.dismissed")}
+              </span>
+            )}
           </div>
           <div style={s.metaRow}>
             {fileHref ? (
@@ -157,7 +167,13 @@ export function FindingCard({
               {t("finding.learn.action")}
             </Button>
             {muted && (
-              <Button kind="ghost" size="sm" icon="FlaskConical" onClick={() => setEvalOpen(true)}>
+              <Button
+                kind="ghost"
+                size="sm"
+                icon="FlaskConical"
+                title={dismissed ? t("finding.evalCaseTooltipNegative") : t("finding.evalCaseTooltipPositive")}
+                onClick={() => setEvalOpen(true)}
+              >
                 {tEval("action")}
               </Button>
             )}

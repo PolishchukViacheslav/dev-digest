@@ -1,7 +1,11 @@
 /** Constants shared by the Multi-Agent Review page and its parts. */
 
-/** The design's five agent colours; an agent keeps its colour by its position in the agent list. */
-export const AGENT_PALETTE = ["#8b5cf6", "#14b8a6", "#f97316", "#ec4899", "#84cc16"] as const;
+/** The design's five agent colours (red, amber, blue, violet, green); an agent keeps its colour by its position in the agent order. */
+export const AGENT_PALETTE = ["#ef4444", "#f59e0b", "#3b82f6", "#8b5cf6", "#10b981"] as const;
+
+/** Score thresholds of the Tabs view's tab score: at or above → green, at or above → amber, else red. */
+export const SCORE_GOOD = 70;
+export const SCORE_FAIR = 50;
 
 /** Narrowest a column of the Columns view gets (px). */
 export const COLUMN_MIN_WIDTH = 220;

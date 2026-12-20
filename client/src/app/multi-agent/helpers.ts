@@ -1,6 +1,22 @@
-import type { AgentColumn, MultiAgentRun } from "@devdigest/shared";
+import type { Agent, AgentColumn, MultiAgentRun } from "@devdigest/shared";
 import { formatCost, NO_VALUE } from "@/lib/format";
-import { AGENT_PALETTE, DEFAULT_VIEW, RESULT_VIEWS, type ResultView } from "./constants";
+import { AGENT_PALETTE, DEFAULT_VIEW, RESULT_VIEWS, SCORE_FAIR, SCORE_GOOD, type ResultView } from "./constants";
+
+/**
+ * Agent ids in a stable order, which gives each agent a stable colour. The agent DTO carries no
+ * `created_at`, so the order is by id (the list endpoint has no guaranteed order of its own).
+ */
+export function agentOrderIds(agents: readonly Pick<Agent, "id">[] | undefined): string[] {
+  return (agents ?? []).map((a) => a.id).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/** Colour variable of a 0-100 score in the Tabs view: ≥70 green, ≥50 amber, else red; no score stays muted. */
+export function scoreColor(score: number | null | undefined): string {
+  if (score == null) return "var(--text-muted)";
+  if (score >= SCORE_GOOD) return "var(--ok)";
+  if (score >= SCORE_FAIR) return "var(--warn)";
+  return "var(--crit)";
+}
 
 /** Colour of an agent: its position in the agent list picks it from the palette; an agent that is no longer listed falls back to its column position. */
 export function agentColor(agentId: string, agentOrder: readonly string[], fallbackIndex: number): string {

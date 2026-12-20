@@ -44,6 +44,7 @@ export function AgentPickerPanel({
   const [unchecked, setUnchecked] = React.useState<ReadonlySet<string>>(new Set());
   const ids = checkedIds(agents, unchecked);
   const label = runButtonLabel(agents, unchecked);
+  const allChecked = agents.length > 0 && ids.length === agents.length;
 
   return (
     <div
@@ -56,12 +57,15 @@ export function AgentPickerPanel({
     >
       <div style={s.header}>
         <span style={s.title}>{t("runReview.pickTitle")}</span>
-        <button type="button" style={s.linkBtn} onClick={() => setUnchecked(new Set())}>
-          {t("runReview.selectAll")}
-        </button>
-        <button type="button" style={s.linkBtn} onClick={() => setUnchecked(new Set(agents.map((a) => a.id)))}>
-          {t("runReview.clear")}
-        </button>
+        {agents.length > 0 && (
+          <button
+            type="button"
+            style={s.linkBtn}
+            onClick={() => setUnchecked(allChecked ? new Set(agents.map((a) => a.id)) : new Set())}
+          >
+            {allChecked ? t("runReview.clear") : t("runReview.selectAll")}
+          </button>
+        )}
       </div>
 
       {warnMerged && (
@@ -90,6 +94,7 @@ export function AgentPickerPanel({
                   onChange={() => setUnchecked((cur) => toggleId(cur, a.id))}
                   label={
                     <span style={s.rowLabel}>
+                      <Icon.Cpu aria-hidden="true" size={14} style={s.rowIcon} />
                       <span style={s.agentName}>{a.name}</span>
                       <span className="tnum" style={s.estimate}>
                         {seconds == null ? t("runReview.noHistory") : t("runReview.estimate", { seconds })}
@@ -108,7 +113,7 @@ export function AgentPickerPanel({
           kind="primary"
           size="sm"
           full
-          icon="Play"
+          icon={label.key === "runMulti" ? "Users" : "Play"}
           loading={pending}
           disabled={ids.length === 0}
           onClick={() => onConfirm(ids)}
@@ -118,6 +123,7 @@ export function AgentPickerPanel({
           {label.key === "runMulti" && t("runReview.runMulti", { count: label.count })}
         </Button>
         <Link href={CONFIGURE_AGENTS_HREF} style={s.configure} onClick={onClose}>
+          <Icon.Settings aria-hidden="true" size={13} />
           {t("runReview.configureAgents")}
         </Link>
       </div>

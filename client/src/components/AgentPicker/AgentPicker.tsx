@@ -21,8 +21,6 @@ export interface AgentPickerProps {
   pending?: boolean;
   /** PR is already merged/closed: dim the trigger and warn, but still allow. */
   warnMerged?: boolean;
-  /** Trigger text; defaults to "Run Review". */
-  triggerLabel?: string;
   /** Extra trigger styles (the dashboard row dims it). */
   triggerStyle?: React.CSSProperties;
 }
@@ -33,7 +31,6 @@ export function AgentPicker({
   size = "sm",
   pending = false,
   warnMerged = false,
-  triggerLabel,
   triggerStyle,
 }: AgentPickerProps) {
   const t = useTranslations("prReview");
@@ -99,7 +96,7 @@ export function AgentPicker({
         style={{ ...(warnMerged ? { opacity: 0.6 } : undefined), ...triggerStyle }}
         onClick={toggle}
       >
-        {pending ? t("runReview.running") : (triggerLabel ?? t("runReview.runReview"))}
+        {pending ? t("runReview.running") : t("runReview.runReview")}
       </Button>
       {position && (
         <AgentPickerPanel

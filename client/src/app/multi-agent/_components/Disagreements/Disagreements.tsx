@@ -5,7 +5,7 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { SeverityBadge, Toggle, type Severity } from "@devdigest/ui";
+import { Icon, SEV, Toggle, type Severity } from "@devdigest/ui";
 import type { Conflict } from "@devdigest/shared";
 import { agentColor, lineRange } from "../../helpers";
 import { s as styles } from "./styles";
@@ -26,6 +26,7 @@ export function Disagreements({ conflicts, agentOrder, columnAgentIds }: Disagre
   return (
     <section aria-labelledby={`${labelId}-title`} style={styles.root}>
       <div style={styles.header}>
+        <Icon.Activity aria-hidden="true" size={14} style={styles.sectionIcon} />
         <h2 id={`${labelId}-title`} style={styles.title}>
           {t("title")}
         </h2>
@@ -42,33 +43,41 @@ export function Disagreements({ conflicts, agentOrder, columnAgentIds }: Disagre
           {shown.map((g) => (
             <li key={g.takes.flatMap((x) => x.finding_ids)[0] ?? `${g.file}:${g.line}`} style={styles.group}>
               <div style={styles.groupHeader}>
+                <Icon.Code aria-hidden="true" size={13} style={styles.sectionIcon} />
                 <span className="mono" style={styles.location}>
                   {lineRange(g.file, g.line, g.end_line)}
                 </span>
                 <span style={styles.groupTitle}>{g.title}</span>
               </div>
-              <ul style={styles.takes}>
-                {g.takes.map((take) => (
-                  <li key={take.agent_id} style={styles.take}>
-                    <span
-                      style={styles.agent(
-                        agentColor(take.agent_id, agentOrder, columnAgentIds.indexOf(take.agent_id)),
-                      )}
-                    >
-                      {take.persona}
-                    </span>
-                    {take.verdict === "ignored" ? (
-                      <span style={styles.silent}>{t("didNotFlag")}</span>
-                    ) : take.verdict === "no_result" ? (
-                      <span style={styles.silent}>{t("noResult")}</span>
-                    ) : (
-                      <>
-                        <SeverityBadge severity={take.verdict as Severity} compact />
-                        <span style={styles.ownTitle}>{take.note}</span>
-                      </>
-                    )}
-                  </li>
-                ))}
+              <ul style={styles.takes(g.takes.length)}>
+                {g.takes.map((take) => {
+                  const flagged = take.verdict !== "ignored" && take.verdict !== "no_result";
+                  return (
+                    <li key={take.agent_id} style={styles.take}>
+                      <div
+                        style={styles.agent(
+                          agentColor(take.agent_id, agentOrder, columnAgentIds.indexOf(take.agent_id)),
+                        )}
+                      >
+                        {take.persona}
+                      </div>
+                      <div style={styles.verdictRow}>
+                        <span
+                          aria-hidden="true"
+                          style={styles.dot(flagged ? (SEV[take.verdict as Severity]?.c ?? "var(--warn)") : "var(--text-muted)")}
+                        />
+                        <span style={styles.verdict(flagged)}>
+                          {take.verdict === "ignored"
+                            ? t("didNotFlag")
+                            : take.verdict === "no_result"
+                              ? t("noResult")
+                              : take.verdict}
+                        </span>
+                      </div>
+                      {flagged && take.note && <div style={styles.ownTitle}>{take.note}</div>}
+                    </li>
+                  );
+                })}
               </ul>
             </li>
           ))}

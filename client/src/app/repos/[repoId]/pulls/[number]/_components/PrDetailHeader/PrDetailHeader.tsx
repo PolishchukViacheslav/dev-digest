@@ -102,7 +102,7 @@ export function PrDetailHeader({
           )}
           {prId && (
             <AgentPicker
-              kind="primary"
+              kind="secondary"
               size="sm"
               pending={start.isPending}
               warnMerged={pr.status === "merged" || pr.status === "closed"}

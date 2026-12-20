@@ -31,7 +31,7 @@ describe("TabsView", () => {
     expect(within(tabs[1]!).getByText("95")).toBeInTheDocument();
     const panel = screen.getByRole("tabpanel");
     expect(within(panel).getByText("Security summary")).toBeInTheDocument();
-    expect(within(panel).getByText("8.2s · $0.06000")).toBeInTheDocument();
+    expect(within(panel).getByText("8.2s · $0.06")).toBeInTheDocument();
 
     // Expect: the full card (expanded on click) with Accept, Dismiss, Learn, Turn into eval case and Reply to author.
     await user.click(within(panel).getByRole("button", { name: /SQL injection/ }));

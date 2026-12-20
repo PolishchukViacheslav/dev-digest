@@ -6,12 +6,13 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { Button, CircularScore, Icon } from "@devdigest/ui";
+import { CircularScore, Icon, MonoLink } from "@devdigest/ui";
 import type { AgentColumn, FindingRecord } from "@devdigest/shared";
 import { FindingCard } from "@/components/FindingCard/FindingCard";
 import { useFindingAction } from "@/lib/hooks/reviews";
 import { agentColor, durationAndCost } from "../../helpers";
 import { AgentStatus } from "../AgentStatus/AgentStatus";
+import { DETAIL_RING_SIZE } from "./constants";
 import { s } from "./styles";
 
 export interface TabsViewProps {
@@ -71,7 +72,7 @@ export function TabsView({
                 style={{ color: agentColor(c.agent_id, agentOrder, i) }}
               />
               {c.agent_name}
-              <span className="tnum" style={s.tabScore}>
+              <span className="tnum" style={s.tabScore(c.score)}>
                 {c.score ?? "—"}
               </span>
               <AgentStatus status={c.status} />
@@ -86,9 +87,9 @@ export function TabsView({
         aria-labelledby={`${baseId}-tab-${current.run_id}`}
         style={s.panel}
       >
-        <div style={s.detail}>
+        <div style={s.detail(color)}>
           {current.score != null ? (
-            <CircularScore score={current.score} size={56} />
+            <CircularScore score={current.score} size={DETAIL_RING_SIZE} />
           ) : (
             <div aria-hidden="true" style={s.noScore}>
               —
@@ -108,9 +109,7 @@ export function TabsView({
               <p style={s.summary}>{current.summary || t("tabs.noSummary")}</p>
             )}
           </div>
-          <Button kind="secondary" size="sm" icon="Eye" onClick={() => onTrace(current.run_id)}>
-            {t("viewTrace")}
-          </Button>
+          <MonoLink onClick={() => onTrace(current.run_id)}>{t("viewTrace")}</MonoLink>
         </div>
 
         {findings.length > 0 ? (

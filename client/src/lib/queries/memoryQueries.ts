@@ -9,6 +9,9 @@ import { api } from "../api";
 export interface MemoryFilters {
   scope: MemoryScope[];
   kind: MemoryKind[];
+  /** Every scope / kind box is unticked: the list is empty (an empty list above means "all", so this is separate). */
+  noScope: boolean;
+  noKind: boolean;
   includeStale: boolean;
   includeArchived: boolean;
   q: string;

@@ -75,8 +75,9 @@ describe("MultiAgentView", () => {
     expect(await screen.findByRole("heading", { name: "Multi-Agent Review" })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "crumb" })).toHaveTextContent("Multi-Agent Review › #482");
     expect(screen.getByText("2 selected agents · parallel")).toBeInTheDocument();
-    expect(screen.getByText(/#482 Add rate limiter/)).toBeInTheDocument();
-    expect(screen.getByText(/2 agents · parallel fan-out · 9\.1s total · \$0\.12000/)).toBeInTheDocument();
+    expect(screen.getByText("#482")).toBeInTheDocument();
+    expect(screen.getByText("Add rate limiter")).toBeInTheDocument();
+    expect(screen.getByText(/2 agents · parallel fan-out · 9\.1s total · \$0\.12$/)).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Security" })).toBeInTheDocument();
 
     // Expect: the recent runs as "{repo} #{N} · {time} · {n} agents".
@@ -113,7 +114,8 @@ describe("MultiAgentView", () => {
     mockApi({ runs: [] });
     renderWithProviders(<MultiAgentView />);
 
-    expect(await screen.findByRole("heading", { name: "Configure run" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Run a Multi-Agent Review" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "crumb" })).toHaveTextContent("Multi-Agent Review › Configure run");
     expect(screen.getByText("Pick a pull request first")).toBeInTheDocument();
   });
 
@@ -123,6 +125,9 @@ describe("MultiAgentView", () => {
     renderWithProviders(<MultiAgentView />);
 
     expect(await screen.findByText("No agents selected")).toBeInTheDocument();
+    expect(
+      screen.getByText("Pick at least one agent to fan out this review. Configure the run to choose agents."),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Configure run" }));
     // Expect: the CTA leads to the Agents page.
     expect(nav.push).toHaveBeenCalledWith("/agents");

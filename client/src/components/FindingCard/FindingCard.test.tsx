@@ -94,3 +94,27 @@ describe("FindingCard — Turn into eval case", () => {
     });
   }
 });
+
+describe("FindingCard — status badges and eval-case tooltips", () => {
+  it("shows Accepted / Dismissed badges and a tooltip per kind of eval case", () => {
+    const accepted = { ...FINDING, accepted_at: "2026-01-01T00:00:00Z" };
+    const dismissed = { ...FINDING, dismissed_at: "2026-01-01T00:00:00Z" };
+
+    // Expect: a "must find" tooltip on an accepted finding, with an "Accepted" badge.
+    const first = renderWithIntl(<FindingCard f={accepted} defaultExpanded onAction={() => {}} />);
+    expect(screen.getByText("Accepted")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Turn into eval case" })).toHaveAttribute(
+      "title",
+      "Create a “must find” eval case from this finding",
+    );
+    first.unmount();
+
+    // Expect: a "must NOT comment" tooltip on a dismissed finding, with a "Dismissed" badge.
+    renderWithIntl(<FindingCard f={dismissed} defaultExpanded onAction={() => {}} />);
+    expect(screen.getByText("Dismissed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Turn into eval case" })).toHaveAttribute(
+      "title",
+      "Create a “must NOT comment” eval case from this dismissal",
+    );
+  });
+});

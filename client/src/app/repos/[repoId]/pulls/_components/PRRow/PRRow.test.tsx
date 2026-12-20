@@ -44,7 +44,7 @@ describe("PRRow", () => {
 
     // The run picker sits right after the title, above the stretched link.
     await user.tab();
-    expect(screen.getAllByRole("button", { name: "Run agents" })[0]).toHaveFocus();
+    expect(screen.getAllByRole("button", { name: "Run Review" })[0]).toHaveFocus();
 
     await user.tab();
     expect(screen.getByRole("link", { name: /1 Critical, 1 Warning/ })).toHaveFocus();

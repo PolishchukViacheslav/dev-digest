@@ -22,7 +22,6 @@ export default function AgentEditorPage() {
   const search = useSearchParams();
   const router = useRouter();
   const t = useTranslations("agents");
-  const tRuns = useTranslations("runs");
   const { id } = params;
 
   const { data: agents } = useAgents();
@@ -134,7 +133,6 @@ export default function AgentEditorPage() {
                 <AgentPicker
                   kind="secondary"
                   size="sm"
-                  triggerLabel={tRuns("agentEditor.runOnPr")}
                   onConfirm={(agentIds) =>
                     router.push(`/multi-agent?new=1&agents=${agentIds.map(encodeURIComponent).join(",")}`)
                   }

@@ -28,6 +28,9 @@ describe("Disagreements", () => {
     expect(screen.getByRole("heading", { name: "Where agents disagree" })).toBeInTheDocument();
     expect(screen.getByText("src/db.ts:12-14")).toBeInTheDocument();
     expect(screen.getByText("src/api.ts:3")).toBeInTheDocument();
+    // AC17: a flagged take reads as dot + the severity word (not an icon only); the take keeps its own title.
+    expect(screen.getByText("CRITICAL")).toBeInTheDocument();
+    expect(screen.getByText("SQL injection", { selector: "div" })).toBeInTheDocument();
     expect(screen.getByText("did not flag")).toBeInTheDocument();
     expect(screen.getByText("no result")).toBeInTheDocument();
 

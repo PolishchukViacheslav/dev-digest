@@ -6,19 +6,24 @@
 /** Placeholder for "no data" (failed/cancelled run, legacy row, unknown price). */
 export const NO_VALUE = "—";
 
-/** Decimal places in a USD cost. 5, so cheap-model runs (fractions of a cent) stay readable. */
-export const COST_DECIMALS = 5;
+/** Decimal places of a cost of $1 or more (the design's CostBadge). */
+const COST_DECIMALS_LARGE = 2;
+/** Most decimal places of a cost under $1 (the design's CostBadge); trailing zeros are trimmed down to two. */
+const COST_DECIMALS_SMALL = 3;
 
 /**
- * USD cost with COST_DECIMALS decimals: `$0.00042`. Values above zero but below
- * the smallest shown step show `<$0.00001` instead of a misleading `$0.00000`.
- * Null/undefined → `—`.
+ * USD cost like the design's CostBadge: `$1.50` from $1 up, under $1 up to three decimals with
+ * trailing zeros trimmed to at least two (`$0.06`, `$0.014`, `$0.001`). A positive cost below the
+ * smallest step shows `<$0.001` instead of a misleading `$0.00`. Null/undefined → `—`.
  */
 export function formatCost(usd: number | null | undefined): string {
   if (usd == null || !Number.isFinite(usd)) return NO_VALUE;
-  const step = 10 ** -COST_DECIMALS;
-  if (usd > 0 && usd < step) return `<$${step.toFixed(COST_DECIMALS)}`;
-  return `$${usd.toFixed(COST_DECIMALS)}`;
+  if (usd >= 1) return `$${usd.toFixed(COST_DECIMALS_LARGE)}`;
+  const step = 10 ** -COST_DECIMALS_SMALL;
+  if (usd > 0 && usd < step / 2) return `<$${step.toFixed(COST_DECIMALS_SMALL)}`;
+  const fixed = usd.toFixed(COST_DECIMALS_SMALL);
+  // 0.060 → 0.06, 0.014 stays; never fewer than two decimals.
+  return `$${fixed.endsWith("0") ? fixed.slice(0, -1) : fixed}`;
 }
 
 /** One token count: integers under 1000 (`512`), otherwise `8.2K`. */

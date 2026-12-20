@@ -1,4 +1,6 @@
 import type { CSSProperties } from "react";
+import { scoreColor } from "../../helpers";
+import { DETAIL_RING_SIZE } from "./constants";
 
 export const s = {
   tabList: {
@@ -24,18 +26,20 @@ export const s = {
     whiteSpace: "nowrap",
     flexShrink: 0,
   }),
-  tabScore: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  tabScore: (score: number | null): CSSProperties => ({ fontSize: 11, fontWeight: 700, color: scoreColor(score) }),
   panel: { paddingTop: 16 } satisfies CSSProperties,
-  detail: {
+  /** The detail header: a 3px left border in the agent's colour. */
+  detail: (color: string): CSSProperties => ({
     display: "flex",
     alignItems: "flex-start",
-    gap: 16,
-    padding: "16px 18px",
+    gap: 14,
+    padding: "14px 16px",
     border: "1px solid var(--border)",
-    borderRadius: 10,
-    background: "var(--bg-surface)",
-    marginBottom: 14,
-  } satisfies CSSProperties,
+    borderLeft: `3px solid ${color}`,
+    borderRadius: 9,
+    background: "var(--bg-elevated)",
+    marginBottom: 18,
+  }),
   detailMain: { flex: 1, minWidth: 0 } satisfies CSSProperties,
   detailTitle: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10 } satisfies CSSProperties,
   detailName: { fontSize: 16, fontWeight: 600, margin: 0 } satisfies CSSProperties,
@@ -55,8 +59,8 @@ export const s = {
     overflowWrap: "anywhere",
   } satisfies CSSProperties,
   noScore: {
-    width: 56,
-    height: 56,
+    width: DETAIL_RING_SIZE,
+    height: DETAIL_RING_SIZE,
     borderRadius: 99,
     border: "2px dashed var(--border-strong)",
     display: "grid",

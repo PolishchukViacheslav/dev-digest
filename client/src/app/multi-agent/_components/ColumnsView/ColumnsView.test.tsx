@@ -26,7 +26,7 @@ describe("ColumnsView", () => {
     const security = screen.getByRole("region", { name: "Security" });
     // Expect: status word, "{s}s · ${c}", the mini-card and the count in the footer.
     expect(within(security).getByText("done")).toBeInTheDocument();
-    expect(within(security).getByText("8.2s · $0.06000")).toBeInTheDocument();
+    expect(within(security).getByText("8.2s · $0.06")).toBeInTheDocument();
     expect(within(security).getByText("SQL injection")).toBeInTheDocument();
     expect(within(security).getByText("src/db.ts:12")).toBeInTheDocument();
     expect(within(security).getByText("1 finding")).toBeInTheDocument();

@@ -4,10 +4,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { CircularScore, Button, Icon, SeverityBadge, type Severity } from "@devdigest/ui";
+import { CircularScore, Button, Icon, SEV, type Severity } from "@devdigest/ui";
 import type { AgentColumn } from "@devdigest/shared";
 import { agentColor, durationAndCost, lineRange } from "../../helpers";
 import { AgentStatus } from "../AgentStatus/AgentStatus";
+import { RING_SIZE, RING_STROKE } from "./constants";
 import { s } from "./styles";
 
 export interface ColumnsViewProps {
@@ -50,20 +51,24 @@ function Column({
       <header style={s.header}>
         <div style={s.headerMain}>
           <div style={s.nameRow}>
-            <Icon.Cpu aria-hidden="true" size={15} style={{ color, flexShrink: 0 }} />
-            <span style={s.name} title={c.agent_name}>
-              {c.agent_name}
+            <span aria-hidden="true" style={s.iconTile(color)}>
+              <Icon.Cpu size={16} />
             </span>
+            <div style={s.nameBlock}>
+              <div style={s.name} title={c.agent_name}>
+                {c.agent_name}
+              </div>
+              <div className="mono tnum" style={s.metrics}>
+                {durationAndCost(c)}
+              </div>
+            </div>
           </div>
           <div style={s.statusRow}>
             <AgentStatus status={c.status} />
-            <span className="tnum" style={s.metrics}>
-              {durationAndCost(c)}
-            </span>
           </div>
         </div>
         {c.score != null ? (
-          <CircularScore score={c.score} size={44} />
+          <CircularScore score={c.score} size={RING_SIZE} stroke={RING_STROKE} />
         ) : (
           <div aria-hidden="true" style={s.noScore}>
             —
@@ -79,13 +84,7 @@ function Column({
         {c.findings.length > 0 ? (
           <ul style={s.list}>
             {c.findings.map((f) => (
-              <li key={f.id} style={s.mini}>
-                <SeverityBadge severity={f.severity as Severity} compact />
-                <div style={s.miniTitle}>{f.title}</div>
-                <div className="mono" style={s.miniLocation}>
-                  {lineRange(f.file, f.start_line)}
-                </div>
-              </li>
+              <MiniFinding key={f.id} severity={f.severity as Severity} title={f.title} location={lineRange(f.file, f.start_line)} />
             ))}
           </ul>
         ) : (
@@ -102,5 +101,23 @@ function Column({
         </span>
       </footer>
     </section>
+  );
+}
+
+/** One finding as a compact card: a 2px left border and an icon in the severity colour, then title and file:line. */
+function MiniFinding({ severity, title, location }: { severity: Severity; title: string; location: string }) {
+  const sev = SEV[severity] ?? SEV.INFO;
+  const SeverityIcon = Icon[sev.icon];
+  return (
+    <li style={s.mini(sev.c)}>
+      <div style={s.miniHead}>
+        <SeverityIcon aria-hidden="true" size={12} style={{ color: sev.c, flexShrink: 0 }} />
+        <span className="dd-sr-only">{sev.label}</span>
+        <span style={s.miniTitle}>{title}</span>
+      </div>
+      <div className="mono" style={s.miniLocation}>
+        {location}
+      </div>
+    </li>
   );
 }

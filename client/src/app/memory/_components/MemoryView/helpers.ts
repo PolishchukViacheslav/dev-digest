@@ -4,7 +4,7 @@ import {
   ALL_KINDS,
   ALL_SCOPES,
   CONFIDENCE_MAX_PCT,
-  DAY_MS,
+  NONE_PARAM_VALUE,
   PARAM,
   REASON_ORDER,
   WIDE_SCOPES,
@@ -19,30 +19,43 @@ export function parseFilters(params: ParamReader): MemoryFilters {
   return {
     scope: csv(params.get(PARAM.scope)).filter((v): v is MemoryScope => (ALL_SCOPES as string[]).includes(v)),
     kind: csv(params.get(PARAM.kind)).filter((v): v is MemoryKind => (ALL_KINDS as string[]).includes(v)),
+    noScope: params.get(PARAM.scope) === NONE_PARAM_VALUE,
+    noKind: params.get(PARAM.kind) === NONE_PARAM_VALUE,
     includeStale: params.get(PARAM.stale) === "1",
     includeArchived: params.get(PARAM.archived) === "1",
     q: params.get(PARAM.q) ?? "",
   };
 }
 
-/** What the checkboxes show: an empty filter list means every value is ticked. */
-export function effectiveSelection<T extends string>(selected: T[], all: T[]): T[] {
+/** What the checkboxes show: an empty filter list means every value is ticked, unless none is. */
+export function effectiveSelection<T extends string>(selected: T[], all: T[], none = false): T[] {
+  if (none) return [];
   return selected.length > 0 ? selected : all;
 }
 
-/** The filter list after ticking or unticking one value; all ticked is stored as the empty list. */
-export function toggleValue<T extends string>(selected: T[], all: T[], value: T, on: boolean): T[] {
-  const current = effectiveSelection(selected, all);
+/**
+ * The filter after ticking or unticking one value. All ticked is stored as the empty list (no
+ * restriction); none ticked is stored as `none: true`, because the empty list already means all.
+ */
+export function toggleValue<T extends string>(
+  selected: T[],
+  all: T[],
+  value: T,
+  on: boolean,
+  none = false,
+): { values: T[]; none: boolean } {
+  const current = effectiveSelection(selected, all, none);
   const next = all.filter((v) => (v === value ? on : current.includes(v)));
-  return next.length === all.length ? [] : next;
+  if (next.length === all.length) return { values: [], none: false };
+  return { values: next, none: next.length === 0 };
 }
 
 /** A copy of the URL parameters with `filters` written to them (defaults are left out of the URL). */
 export function withFilters(current: URLSearchParams, f: MemoryFilters): URLSearchParams {
   const next = new URLSearchParams(current.toString());
   const set = (key: string, value: string | null) => (value ? next.set(key, value) : next.delete(key));
-  set(PARAM.scope, f.scope.length > 0 ? f.scope.join(",") : null);
-  set(PARAM.kind, f.kind.length > 0 ? f.kind.join(",") : null);
+  set(PARAM.scope, f.noScope ? NONE_PARAM_VALUE : f.scope.length > 0 ? f.scope.join(",") : null);
+  set(PARAM.kind, f.noKind ? NONE_PARAM_VALUE : f.kind.length > 0 ? f.kind.join(",") : null);
   set(PARAM.stale, f.includeStale ? "1" : null);
   set(PARAM.archived, f.includeArchived ? "1" : null);
   set(PARAM.q, f.q.trim() ? f.q : null);
@@ -69,15 +82,29 @@ export function formatShortDate(iso: string | null | undefined): string | null {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-/** Message key and values for the "used …" line of a card. */
-export function usedLabel(
-  lastUsedAt: string | null,
-  now: number,
-): { key: "neverUsed" | "usedToday" | "usedDayAgo" | "usedDaysAgo"; days: number } {
-  if (!lastUsedAt) return { key: "neverUsed", days: 0 };
-  const days = Math.max(0, Math.floor((now - Date.parse(lastUsedAt)) / DAY_MS));
-  if (days === 0) return { key: "usedToday", days };
-  return { key: days === 1 ? "usedDayAgo" : "usedDaysAgo", days };
+/** "2026-05-20" (UTC date) of a last-used timestamp; null when never used or not a date. */
+export function usedDate(lastUsedAt: string | null): string | null {
+  if (!lastUsedAt) return null;
+  const d = new Date(lastUsedAt);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+}
+
+/** A piece of entry text: plain, **bold** or `inline code`. */
+export type InlinePart = { kind: "text" | "bold" | "code"; text: string };
+
+/** Splits `**bold**` and `` `code` `` out of plain entry text (no other markdown); anything else stays text. */
+export function parseInline(text: string): InlinePart[] {
+  const parts: InlinePart[] = [];
+  const re = /\*\*([^*]+)\*\*|`([^`]+)`/g;
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    const at = m.index ?? 0;
+    if (at > last) parts.push({ kind: "text", text: text.slice(last, at) });
+    parts.push(m[1] != null ? { kind: "bold", text: m[1] } : { kind: "code", text: m[2] ?? "" });
+    last = at + m[0].length;
+  }
+  if (last < text.length) parts.push({ kind: "text", text: text.slice(last) });
+  return parts;
 }
 
 /** Distinct PR numbers of an entry's sources, in order. */

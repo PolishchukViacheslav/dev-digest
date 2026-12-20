@@ -37,10 +37,8 @@
   },
   "card": {
     "neverUsed": "never used",
-    "usedToday": "used today",
-    "usedDayAgo": "used 1d ago",
-    "usedDaysAgo": "used {days}d ago",
-    "archived": "archived"
+    "archived": "archived",
+    "used": "used {date}"
   },
   "detail": {
     "edit": "Edit",

@@ -13,7 +13,7 @@ import { useAgents } from "@/lib/hooks/agents";
 import { useGetMultiAgentRun } from "@/lib/hooks/useGetMultiAgentRun";
 import { useGetMultiAgentRuns } from "@/lib/hooks/useGetMultiAgentRuns";
 import { AGENTS_HREF, PARAM, type ResultView } from "../../constants";
-import { parseAgentIds, parseView, withParams } from "../../helpers";
+import { agentOrderIds, parseAgentIds, parseView, withParams } from "../../helpers";
 import { ConfigureRun } from "../ConfigureRun/ConfigureRun";
 import { RunResults } from "../RunResults/RunResults";
 import { s } from "./styles";
@@ -42,6 +42,7 @@ export function MultiAgentView() {
     else router.push(url, { scroll: false });
   };
 
+  const agentOrder = agentOrderIds(agents.data);
   const title = t("title");
   const crumb = [{ label: title, href: PAGE_PATH }];
 
@@ -66,7 +67,7 @@ export function MultiAgentView() {
     return (
       <AppShell crumb={crumb}>
         <EmptyState
-          icon="Users"
+          icon="Cpu"
           title={t("noAgents.title")}
           body={t("noAgents.body")}
           cta={t("noAgents.cta")}
@@ -80,11 +81,12 @@ export function MultiAgentView() {
     const preselectedPrId = search.get(PARAM.pr);
     const preselectedAgentIds = parseAgentIds(search.get(PARAM.agents));
     return (
-      <AppShell crumb={crumb}>
+      <AppShell crumb={[...crumb, { label: t("crumbConfigure") }]}>
         <ConfigureRun
           // A new URL (another PR or agent set) starts a fresh form.
           key={`${preselectedPrId ?? ""}|${preselectedAgentIds.join(",")}`}
           agents={enabled}
+          agentOrder={agentOrder}
           preselectedPrId={preselectedPrId}
           preselectedAgentIds={preselectedAgentIds}
           onStarted={(runId) =>
@@ -124,7 +126,7 @@ export function MultiAgentView() {
       <RunResults
         run={result}
         recent={recentRuns}
-        agentOrder={(agents.data ?? []).map((a) => a.id)}
+        agentOrder={agentOrder}
         view={view}
         traceRunId={search.get(PARAM.trace)}
         onView={(next) => go({ [PARAM.view]: next }, true)}

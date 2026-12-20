@@ -33,15 +33,18 @@ export const PARAM = {
   q: "q",
 } as const;
 
+/** The value of the scope / kind URL parameter when every box is unticked. */
+export const NONE_PARAM_VALUE = "none";
+
 /** The search box updates the URL (and so the query) after this pause, so one search is one request. */
 export const SEARCH_DEBOUNCE_MS = 300;
-
-export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The curator's report names entries by id; this unfiltered read resolves them (stale ones included). */
 export const CURATOR_LOOKUP_FILTERS: MemoryFilters = {
   scope: [],
   kind: [],
+  noScope: false,
+  noKind: false,
   includeStale: true,
   includeArchived: false,
   q: "",

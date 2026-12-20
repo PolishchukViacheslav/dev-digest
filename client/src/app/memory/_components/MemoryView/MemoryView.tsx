@@ -43,9 +43,10 @@ export function MemoryView() {
     return () => clearTimeout(id);
   }, [draft, paramsText, router]);
 
-  const entries = data?.entries ?? [];
+  // Every scope (or kind) box unticked means nothing is shown; the request itself stays unfiltered.
+  const nothingTicked = filters.noScope || filters.noKind;
+  const entries = nothingTicked ? [] : (data?.entries ?? []);
   const selected = entries.find((e) => e.id === selectedId) ?? entries[0];
-  const now = Date.now();
   const searching = filters.q.trim().length > 0;
 
   return (
@@ -116,7 +117,6 @@ export function MemoryView() {
                     key={entry.id}
                     entry={entry}
                     active={selected?.id === entry.id}
-                    now={now}
                     onSelect={setSelectedId}
                   />
                 ))}

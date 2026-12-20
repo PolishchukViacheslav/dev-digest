@@ -67,6 +67,11 @@ describe("AgentPicker", () => {
     expect(screen.getByRole("button", { name: "Run multi-agent review (2)" })).toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: /Style/ }));
     expect(screen.getByRole("button", { name: "Run Security" })).toBeInTheDocument();
+    // One toggling link: "Select all" while something is unchecked, "Clear" once everything is checked.
+    expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Select all" }));
+    expect(screen.getByRole("button", { name: "Run multi-agent review (2)" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Select all" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Clear" }));
     expect(screen.getByRole("button", { name: "Select an agent" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Select all" }));

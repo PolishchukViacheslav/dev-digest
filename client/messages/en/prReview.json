@@ -1,7 +1,7 @@
 {
   "finding": {
-    "accepted": "accepted",
-    "dismissed": "dismissed",
+    "accepted": "Accepted",
+    "dismissed": "Dismissed",
     "suggestedFix": "Suggested fix",
     "accept": "Accept",
     "dismiss": "Dismiss",
@@ -49,7 +49,9 @@
       "cancel": "Cancel",
       "posted": "Reply posted to GitHub",
       "error": "Could not post the reply."
-    }
+    },
+    "evalCaseTooltipNegative": "Create a “must NOT comment” eval case from this dismissal",
+    "evalCaseTooltipPositive": "Create a “must find” eval case from this finding"
   },
   "trifecta": {
     "lethal": "LETHAL TRIFECTA — ALL 3 PRESENT",
@@ -101,7 +103,6 @@
     "loadingAgents": "Loading agents…",
     "agentsError": "Could not load the agents.",
     "noEnabledAgents": "No enabled agents. Enable one on the Agents page.",
-    "rowTrigger": "Run agents",
     "started": "Started {count, plural, one {# agent} other {# agents}} on #{number}",
     "open": "Open",
     "multiRunLink": "Multi-agent run"

@@ -87,6 +87,12 @@ export const s = {
     whiteSpace: "pre-wrap",
     overflowWrap: "anywhere",
   } satisfies CSSProperties,
+  inlineCode: {
+    fontSize: 12,
+    padding: "1px 5px",
+    borderRadius: 4,
+    background: "var(--bg-hover)",
+  } satisfies CSSProperties,
   cardBottom: { display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap" } satisfies CSSProperties,
   prChip: {
     fontSize: 11,

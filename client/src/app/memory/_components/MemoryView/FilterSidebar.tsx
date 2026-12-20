@@ -18,8 +18,8 @@ type FilterSidebarProps = {
 /** Scope and Kind checkboxes with live counts, and the Freshness switches (stale, archived). */
 export function FilterSidebar({ filters, counts, onChange }: FilterSidebarProps) {
   const t = useTranslations("memory");
-  const scopes = effectiveSelection(filters.scope, ALL_SCOPES);
-  const kinds = effectiveSelection(filters.kind, ALL_KINDS);
+  const scopes = effectiveSelection(filters.scope, ALL_SCOPES, filters.noScope);
+  const kinds = effectiveSelection(filters.kind, ALL_KINDS, filters.noKind);
 
   return (
     <aside style={s.sidebar} aria-label={t("page.filterBadge")}>
@@ -30,7 +30,10 @@ export function FilterSidebar({ filters, counts, onChange }: FilterSidebarProps)
             <Checkbox
               key={value}
               checked={scopes.includes(value)}
-              onChange={(on) => onChange({ ...filters, scope: toggleValue(filters.scope, ALL_SCOPES, value, on) })}
+              onChange={(on) => {
+                const next = toggleValue(filters.scope, ALL_SCOPES, value, on, filters.noScope);
+                onChange({ ...filters, scope: next.values, noScope: next.none });
+              }}
               label={<RowLabel name={t(`scope.${value}`)} count={counts?.scope[value]} />}
             />
           ))}
@@ -44,7 +47,10 @@ export function FilterSidebar({ filters, counts, onChange }: FilterSidebarProps)
             <Checkbox
               key={value}
               checked={kinds.includes(value)}
-              onChange={(on) => onChange({ ...filters, kind: toggleValue(filters.kind, ALL_KINDS, value, on) })}
+              onChange={(on) => {
+                const next = toggleValue(filters.kind, ALL_KINDS, value, on, filters.noKind);
+                onChange({ ...filters, kind: next.values, noKind: next.none });
+              }}
               label={<RowLabel name={t(`kind.${value}`)} count={counts?.kind[value]} />}
             />
           ))}
