@@ -156,6 +156,12 @@ export class AgentStatsRepository implements StatsStore {
       .orderBy(desc(t.agentRuns.ranAt))
       .limit(20);
 
+    // Cast runHistory status to non-null since we filter out running status
+    const runHistoryWithStatus: StatsRunHistory[] = runHistory.map((r) => ({
+      ...r,
+      status: r.status as string,
+    }));
+
     return {
       agentId: agentRow.id,
       agentName: agentRow.name,
@@ -164,7 +170,7 @@ export class AgentStatsRepository implements StatsStore {
       findings,
       skills,
       memory,
-      runHistory,
+      runHistory: runHistoryWithStatus,
     };
   }
 

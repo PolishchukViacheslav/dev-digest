@@ -39,7 +39,7 @@ export interface StatsRunHistory {
   tokensIn: number | null;
   tokensOut: number | null;
   findingsCount: number | null;
-  status: string;
+  status: string | null;
 }
 
 export interface AgentTaskSet {

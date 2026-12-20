@@ -1,0 +1,285 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { rankMemory, type RankMemoryInput } from './memory.js';
+import type { CiMemoryEntry } from '@devdigest/shared';
+
+/**
+ * Tests for memory ranking (T5 coverage).
+ *
+ * Covers:
+ * - Memory ranking by overlap + confidence + recency
+ * - ≤10 entries selected
+ * - ≤2000 tokens total
+ * - Malformed line skipping
+ * - Path and identifier extraction for overlap calculation
+ */
+
+const validEntry = (overrides: Partial<CiMemoryEntry> = {}): CiMemoryEntry => ({
+  id: 'mem-1',
+  scope: 'repo',
+  kind: 'design',
+  content: 'Some memory content',
+  confidence: 0.8,
+  sources: [],
+  updated_at: new Date().toISOString(),
+  ...overrides,
+});
+
+const validJsonlLine = (entry: CiMemoryEntry): string => JSON.stringify(entry);
+
+describe('rankMemory', () => {
+  let input: RankMemoryInput;
+
+  beforeEach(() => {
+    input = {
+      changedPaths: [],
+      addedIdentifiers: [],
+      memoryJsonl: '',
+    };
+  });
+
+  describe('Basic parsing and validation', () => {
+    it('returns empty array when memoryJsonl is empty', () => {
+      input.memoryJsonl = '';
+      const result = rankMemory(input);
+      expect(result).toEqual([]);
+    });
+
+    it('returns empty array when memoryJsonl is whitespace-only', () => {
+      input.memoryJsonl = '   \n  \n';
+      const result = rankMemory(input);
+      expect(result).toEqual([]);
+    });
+
+    it('skips malformed JSON lines gracefully', () => {
+      input.memoryJsonl = `
+${validJsonlLine(validEntry({ id: 'valid-1' }))}
+{ invalid json without closing
+${validJsonlLine(validEntry({ id: 'valid-2' }))}
+`;
+      const result = rankMemory(input);
+      expect(result).toHaveLength(2);
+      expect(result.map((m) => m.id)).toEqual(['valid-1', 'valid-2']);
+    });
+
+    it('skips entries that fail Zod validation (missing required fields)', () => {
+      input.memoryJsonl = `
+${JSON.stringify({ id: 'incomplete' })}
+${validJsonlLine(validEntry({ id: 'valid-1' }))}
+`;
+      const result = rankMemory(input);
+      expect(result).toHaveLength(1);
+      expect(result[0]!.id).toBe('valid-1');
+    });
+
+    it('parses valid JSONL entries successfully', () => {
+      input.memoryJsonl = validJsonlLine(validEntry({ id: 'mem-1' }));
+      const result = rankMemory(input);
+      expect(result).toHaveLength(1);
+      expect(result[0]!.id).toBe('mem-1');
+    });
+  });
+
+  describe('Overlap calculation', () => {
+    it('prioritizes entries with matching changed paths', () => {
+      input.changedPaths = ['src/auth.ts'];
+      input.memoryJsonl = `
+${validJsonlLine(validEntry({ id: 'overlap-high', content: 'Fix in src/auth.ts for login flow', confidence: 0.5 }))}
+${validJsonlLine(validEntry({ id: 'overlap-low', content: 'General fix', confidence: 0.5 }))}
+`;
+      const result = rankMemory(input);
+      expect(result[0]!.id).toBe('overlap-high');
+    });
+
+    it('prioritizes entries with matching identifiers in added lines', () => {
+      input.addedIdentifiers = ['validateToken', 'hashPassword'];
+      input.memoryJsonl = `
+${validJsonlLine(validEntry({ id: 'with-ident', content: 'validateToken implementation details here', confidence: 0.5 }))}
+${validJsonlLine(validEntry({ id: 'without-ident', content: 'Some other content', confidence: 0.5 }))}
+`;
+      const result = rankMemory(input);
+      expect(result[0]!.id).toBe('with-ident');
+    });
+
+    it('calculates combined overlap from both paths and identifiers', () => {
+      input.changedPaths = ['src/auth.ts'];
+      input.addedIdentifiers = ['validateToken'];
+      input.memoryJsonl = `
+${validJsonlLine(validEntry({ id: 'both', content: 'src/auth.ts validateToken', confidence: 0.5 }))}
+${validJsonlLine(validEntry({ id: 'path-only', content: 'src/auth.ts', confidence: 0.5 }))}
+${validJsonlLine(validEntry({ id: 'ident-only', content: 'validateToken', confidence: 0.5 }))}
+`;
+      const result = rankMemory(input);
+      expect(result[0]!.id).toBe('both');
+    });
+  });
+
+  describe('Ranking order', () => {
+    it('sorts by overlap (desc), then confidence (desc), then recency (desc)', () => {
+      const now = new Date().getTime();
+      input.changedPaths = ['file1.ts', 'file2.ts'];
+      input.addedIdentifiers = ['func1', 'func2', 'func3'];
+      input.memoryJsonl = `
+${validJsonlLine(validEntry({ id: 'low-overlap-high-conf', content: 'func1', confidence: 0.9, updated_at: new Date(now - 1000).toISOString() }))}
+${validJsonlLine(validEntry({ id: 'high-overlap-low-conf', content: 'file1.ts func2 func3', confidence: 0.1, updated_at: new Date(now - 1000).toISOString() }))}
+${validJsonlLine(validEntry({ id: 'high-overlap-high-conf', content: 'file1.ts file2.ts func1', confidence: 0.9, updated_at: new Date(now - 10000).toISOString() }))}
+${validJsonlLine(validEntry({ id: 'high-overlap-high-conf-recent', content: 'file1.ts file2.ts func2', confidence: 0.9, updated_at: new Date(now).toISOString() }))}
+`;
+      const result = rankMemory(input);
+      // Highest overlap should come first
+      expect(result[0]!.id).toBe('high-overlap-high-conf-recent');
+      expect(result[1]!.id).toBe('high-overlap-high-conf');
+      expect(result[2]!.id).toBe('high-overlap-low-conf');
+      expect(result[3]!.id).toBe('low-overlap-high-conf');
+    });
+
+    it('breaks ties in overlap by confidence (desc)', () => {
+      input.changedPaths = ['file.ts'];
+      input.memoryJsonl = `
+${validJsonlLine(validEntry({ id: 'low-conf', content: 'file.ts', confidence: 0.3 }))}
+${validJsonlLine(validEntry({ id: 'high-conf', content: 'file.ts', confidence: 0.9 }))}
+`;
+      const result = rankMemory(input);
+      expect(result[0]!.id).toBe('high-conf');
+      expect(result[1]!.id).toBe('low-conf');
+    });
+
+    it('breaks ties in confidence by recency (desc)', () => {
+      const now = new Date().getTime();
+      input.changedPaths = ['file.ts'];
+      input.memoryJsonl = `
+${validJsonlLine(validEntry({ id: 'old', content: 'file.ts', confidence: 0.8, updated_at: new Date(now - 10000).toISOString() }))}
+${validJsonlLine(validEntry({ id: 'recent', content: 'file.ts', confidence: 0.8, updated_at: new Date(now).toISOString() }))}
+`;
+      const result = rankMemory(input);
+      expect(result[0]!.id).toBe('recent');
+      expect(result[1]!.id).toBe('old');
+    });
+  });
+
+  describe('Entry limits', () => {
+    it('returns at most 10 entries even if more are available', () => {
+      const entries = Array.from({ length: 15 }, (_, i) =>
+        validJsonlLine(validEntry({ id: `mem-${i}` }))
+      ).join('\n');
+      input.memoryJsonl = entries;
+      const result = rankMemory(input);
+      expect(result).toHaveLength(10);
+    });
+
+    it('truncates entry content to 500 characters', () => {
+      const longContent = 'x'.repeat(1000);
+      input.memoryJsonl = validJsonlLine(validEntry({ id: 'long', content: longContent }));
+      const result = rankMemory(input);
+      expect(result[0]!.text.length).toBe(500);
+      expect(result[0]!.text).toBe(longContent.slice(0, 500));
+    });
+
+    it('keeps entry content under 500 characters if already short', () => {
+      const content = 'Short content';
+      input.memoryJsonl = validJsonlLine(validEntry({ id: 'short', content }));
+      const result = rankMemory(input);
+      expect(result[0]!.text).toBe(content);
+    });
+  });
+
+  describe('Token limits', () => {
+    it('stops adding entries when total tokens would exceed 2000', () => {
+      // Rough token estimate: ~1 token per 4 characters
+      // Create entries that together would exceed 2000 tokens
+      const entries = Array.from({ length: 5 }, (_, i) =>
+        validJsonlLine(
+          validEntry({
+            id: `mem-${i}`,
+            content: 'word '.repeat(500), // ~500 tokens per entry
+          })
+        )
+      ).join('\n');
+      input.memoryJsonl = entries;
+      const result = rankMemory(input);
+      // Should stop before reaching 5 entries due to token limit
+      expect(result.length).toBeLessThan(5);
+    });
+
+    it('includes entries up to and within the 2000 token budget', () => {
+      // Create entries with moderate token count
+      const entries = Array.from({ length: 10 }, (_, i) =>
+        validJsonlLine(
+          validEntry({
+            id: `mem-${i}`,
+            content: 'Some reasonable content. '.repeat(10), // ~50 tokens per entry
+          })
+        )
+      ).join('\n');
+      input.memoryJsonl = entries;
+      const result = rankMemory(input);
+      // All 10 should fit well within 2000 tokens
+      expect(result).toHaveLength(10);
+    });
+  });
+
+  describe('Output format', () => {
+    it('returns CiArtifactMemory format (id, scope, kind, text)', () => {
+      input.memoryJsonl = validJsonlLine(
+        validEntry({ id: 'mem-1', scope: 'global', kind: 'decision' })
+      );
+      const result = rankMemory(input);
+      expect(result[0]).toEqual({
+        id: 'mem-1',
+        scope: 'global',
+        kind: 'decision',
+        text: expect.any(String),
+      });
+      expect(result[0]!.text).toBeTruthy();
+    });
+
+    it('preserves entry metadata (scope, kind)', () => {
+      input.memoryJsonl = `
+${validJsonlLine(validEntry({ id: 'mem-1', scope: 'repo', kind: 'design' }))}
+${validJsonlLine(validEntry({ id: 'mem-2', scope: 'global', kind: 'decision' }))}
+`;
+      const result = rankMemory(input);
+      expect(result[0]!.scope).toBe('repo');
+      expect(result[0]!.kind).toBe('design');
+      expect(result[1]!.scope).toBe('global');
+      expect(result[1]!.kind).toBe('decision');
+    });
+  });
+
+  describe('Edge cases', () => {
+    it('handles entries with null confidence', () => {
+      input.changedPaths = ['file.ts'];
+      input.memoryJsonl = `
+${validJsonlLine(validEntry({ id: 'null-conf', content: 'file.ts', confidence: null }))}
+${validJsonlLine(validEntry({ id: 'low-conf', content: 'file.ts', confidence: 0.3 }))}
+`;
+      const result = rankMemory(input);
+      // null confidence treated as 0, so low-conf should rank higher
+      expect(result[0]!.id).toBe('low-conf');
+    });
+
+    it('handles entries with identical overlap, confidence, and timestamp', () => {
+      const timestamp = new Date().toISOString();
+      input.changedPaths = ['file.ts'];
+      input.memoryJsonl = `
+${validJsonlLine(validEntry({ id: 'first', content: 'file.ts', confidence: 0.5, updated_at: timestamp }))}
+${validJsonlLine(validEntry({ id: 'second', content: 'file.ts', confidence: 0.5, updated_at: timestamp }))}
+`;
+      const result = rankMemory(input);
+      // Order should be stable (first insertion order)
+      expect(result).toHaveLength(2);
+      expect([result[0]!.id, result[1]!.id]).toContain('first');
+      expect([result[0]!.id, result[1]!.id]).toContain('second');
+    });
+
+    it('handles paths with slashes and dots in identifier matching', () => {
+      input.changedPaths = ['src/utils/auth.ts', 'lib/core.js'];
+      input.addedIdentifiers = ['createToken', 'validateAuth'];
+      input.memoryJsonl = validJsonlLine(
+        validEntry({ id: 'matches', content: 'src/utils/auth.ts createToken' })
+      );
+      const result = rankMemory(input);
+      expect(result).toHaveLength(1);
+      expect(result[0]!.id).toBe('matches');
+    });
+  });
+});
