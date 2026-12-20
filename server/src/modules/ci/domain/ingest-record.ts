@@ -46,8 +46,8 @@ export function buildIngestRecord(
   const trace: RunTrace = {
     config: {
       agent: agentName,
-      model: outcome.model || prov.model,
-      provider: outcome.provider || prov.provider,
+      model: prov.model || 'unknown',
+      provider: prov.provider || 'unknown',
       version: String(prov.manifest_version ?? ''),
       source: 'ci',
       commit_sha: prov.config_sha,
