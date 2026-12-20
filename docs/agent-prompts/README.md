@@ -47,7 +47,7 @@ delimiter-wrapped (`prompt.ts:104-122`):
 ## PR description        (untrusted, author-controlled, truncated to 4000 chars)
 ## PR intent & scope     (untrusted, derived intent: summary, in/out of scope, missing context)
 ## Skills / rules        (linked skill bodies)
-## Relevant memory       (curated memory items)
+## Relevant memory       (untrusted, wrapped: memory text is learned from reviewed code)
 ## Repo skeleton         (untrusted, repo-derived)
 ## Project context       (untrusted spec chunks)
 ## Callers of changed symbols  (untrusted, repo-derived)

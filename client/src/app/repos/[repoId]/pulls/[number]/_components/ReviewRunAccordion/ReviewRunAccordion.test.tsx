@@ -54,3 +54,15 @@ describe("ReviewRunAccordion", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 });
+
+describe("ReviewRunAccordion — multi-agent run link (AC20)", () => {
+  it("links the review run of a multi-agent run to its results, and shows no link otherwise", () => {
+    const first = renderWithProviders(<ReviewRunAccordion review={REVIEW} prId="pr1" multiRunId="mr1" />);
+    expect(screen.getByRole("link", { name: "Multi-agent run" })).toHaveAttribute("href", "/multi-agent?run=mr1");
+    first.unmount();
+
+    renderWithProviders(<ReviewRunAccordion review={REVIEW} prId="pr1" />);
+    expect(screen.queryByRole("link", { name: "Multi-agent run" })).not.toBeInTheDocument();
+  });
+});
+

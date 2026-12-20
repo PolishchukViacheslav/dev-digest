@@ -2,7 +2,8 @@
 
 import { useCallback } from "react";
 import { Icon, Avatar, Badge, Button, ButtonLink, Tabs } from "@devdigest/ui";
-import { RunReviewDropdown } from "../RunReviewDropdown";
+import { AgentPicker } from "@/components/AgentPicker/AgentPicker";
+import { useStartMultiAgentRun } from "@/lib/hooks/useStartMultiAgentRun";
 import { s } from "./styles";
 import type { PrDetail } from "@/lib/types";
 
@@ -28,13 +29,17 @@ export function PrDetailHeader({
   onRunStart,
   onRunsStarted,
 }: PrDetailHeaderProps) {
-  const handleRunStart = useCallback(() => {
-    onRunStart();
-  }, [onRunStart]);
-
-  const handleRunsStarted = useCallback(() => {
-    onRunsStarted();
-  }, [onRunsStarted]);
+  const start = useStartMultiAgentRun();
+  // `mutate` (not `mutateAsync`): a failure (e.g. the 429 rate limit) is reported by the global
+  // mutation error toast, so there is no rejected promise left unhandled.
+  const handleConfirm = useCallback(
+    (agentIds: string[]) => {
+      if (!prId) return;
+      onRunStart();
+      start.mutate({ prId, agentIds }, { onSuccess: () => onRunsStarted() });
+    },
+    [prId, start, onRunStart, onRunsStarted],
+  );
 
   const statusColor =
     pr.status === "merged"
@@ -96,11 +101,12 @@ export function PrDetailHeader({
             </Button>
           )}
           {prId && (
-            <RunReviewDropdown
-              prId={prId}
+            <AgentPicker
+              kind="secondary"
+              size="sm"
+              pending={start.isPending}
               warnMerged={pr.status === "merged" || pr.status === "closed"}
-              onRunStart={handleRunStart}
-              onRunsStarted={handleRunsStarted}
+              onConfirm={handleConfirm}
             />
           )}
         </div>

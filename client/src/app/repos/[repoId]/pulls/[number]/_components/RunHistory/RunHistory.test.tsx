@@ -31,6 +31,7 @@ function run(o: Partial<RunSummary>): RunSummary {
     ran_at: "2026-06-11T18:44:34.000Z",
     score: null,
     blockers: null,
+    multi_run_id: null,
     ...o,
   };
 }
@@ -166,3 +167,16 @@ describe("RunHistory — severity icons + findings popover", () => {
     expect(screen.getByText(/3 finding\(s\)/)).toBeInTheDocument();
   });
 });
+
+describe("RunHistory — multi-agent run link (AC20)", () => {
+  it("a run that belongs to a multi-agent run links to its results; a single run has no link", () => {
+    renderRuns([
+      run({ run_id: "r-multi", agent_name: "Security Reviewer", multi_run_id: "mr1" }),
+      run({ run_id: "r-single", agent_name: "Style Reviewer", multi_run_id: null }),
+    ]);
+    const links = screen.getAllByRole("link", { name: "Multi-agent run" });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute("href", "/multi-agent?run=mr1");
+  });
+});
+

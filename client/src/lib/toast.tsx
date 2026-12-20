@@ -4,19 +4,29 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 
 type ToastKind = "success" | "error" | "info";
+/** An optional link shown after the message (e.g. "Open" → the run the toast is about). */
+export interface ToastAction {
+  label: string;
+  href: string;
+}
+export interface ToastOptions {
+  action?: ToastAction;
+}
 interface Toast {
   id: number;
   kind: ToastKind;
   message: string;
+  action?: ToastAction;
 }
 
 interface ToastApi {
-  toast: (message: string, kind?: ToastKind) => void;
-  success: (m: string) => void;
-  error: (m: string) => void;
-  info: (m: string) => void;
+  toast: (message: string, kind?: ToastKind, options?: ToastOptions) => void;
+  success: (m: string, options?: ToastOptions) => void;
+  error: (m: string, options?: ToastOptions) => void;
+  info: (m: string, options?: ToastOptions) => void;
 }
 
 const ToastCtx = React.createContext<ToastApi | null>(null);
@@ -29,13 +39,13 @@ export function useToast(): ToastApi {
 
 /* Module-level bridge so non-React code (e.g. the React Query cache) can raise
    toasts without the hook. The mounted <ToastProvider> registers its pusher. */
-type Pusher = (message: string, kind?: ToastKind) => void;
+type Pusher = (message: string, kind?: ToastKind, options?: ToastOptions) => void;
 let activePusher: Pusher | null = null;
 export const notify = {
-  toast: (m: string, k?: ToastKind) => activePusher?.(m, k),
-  success: (m: string) => activePusher?.(m, "success"),
-  error: (m: string) => activePusher?.(m, "error"),
-  info: (m: string) => activePusher?.(m, "info"),
+  toast: (m: string, k?: ToastKind, o?: ToastOptions) => activePusher?.(m, k, o),
+  success: (m: string, o?: ToastOptions) => activePusher?.(m, "success", o),
+  error: (m: string, o?: ToastOptions) => activePusher?.(m, "error", o),
+  info: (m: string, o?: ToastOptions) => activePusher?.(m, "info", o),
 };
 
 const COLORS: Record<ToastKind, { bg: string; border: string; icon: string }> = {
@@ -60,9 +70,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const push = React.useCallback(
-    (message: string, kind: ToastKind = "info") => {
+    (message: string, kind: ToastKind = "info", options?: ToastOptions) => {
       const id = seq.current++;
-      setItems((prev) => [...prev, { id, kind, message }]);
+      setItems((prev) => [...prev, { id, kind, message, action: options?.action }]);
       timers.current.set(
         id,
         setTimeout(() => dismiss(id), TOAST_DURATION_MS),
@@ -82,9 +92,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const api = React.useMemo<ToastApi>(
     () => ({
       toast: push,
-      success: (m) => push(m, "success"),
-      error: (m) => push(m, "error"),
-      info: (m) => push(m, "info"),
+      success: (m, o) => push(m, "success", o),
+      error: (m, o) => push(m, "error", o),
+      info: (m, o) => push(m, "info", o),
     }),
     [push],
   );
@@ -135,6 +145,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             >
               <span style={{ color: c.border, fontWeight: 700 }}>{c.icon}</span>
               <span style={{ flex: 1 }}>{t.message}</span>
+              {t.action && (
+                <Link
+                  href={t.action.href}
+                  onClick={() => dismiss(t.id)}
+                  style={{ color: "var(--accent-text)", fontWeight: 600, textDecoration: "underline" }}
+                >
+                  {t.action.label}
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={() => dismiss(t.id)}

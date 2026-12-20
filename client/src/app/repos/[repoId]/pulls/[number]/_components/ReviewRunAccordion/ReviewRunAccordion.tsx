@@ -6,6 +6,8 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Icon, Badge } from "@devdigest/ui";
 import type { ReviewRecord, Verdict } from "@devdigest/shared";
 import { FindingsPanel } from "../FindingsPanel";
@@ -32,6 +34,7 @@ export function ReviewRunAccordion({
   headSha,
   targetRunId = null,
   targetNonce = 0,
+  multiRunId = null,
 }: {
   review: ReviewRecord;
   prId: string;
@@ -42,7 +45,10 @@ export function ReviewRunAccordion({
    *  (driven from the Timeline: clicking an agent name navigates here). */
   targetRunId?: string | null;
   targetNonce?: number;
+  /** Multi-agent run this review's run belongs to, when it does: the header links to its results. */
+  multiRunId?: string | null;
 }) {
+  const t = useTranslations("prReview");
   const [open, setOpen] = React.useState(defaultOpen);
   const bodyId = React.useId();
   const rootRef = React.useRef<HTMLDivElement | null>(null);
@@ -95,6 +101,11 @@ export function ReviewRunAccordion({
           </span>
         </button>
         <span style={s.spacer} />
+        {multiRunId && (
+          <Link href={`/multi-agent?run=${encodeURIComponent(multiRunId)}`} style={s.multiRunLink}>
+            {t("runReview.multiRunLink")}
+          </Link>
+        )}
         {review.score != null && (
           <Badge mono color="var(--text-secondary)">
             {review.score}

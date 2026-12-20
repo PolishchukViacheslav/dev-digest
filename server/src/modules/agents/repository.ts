@@ -51,8 +51,13 @@ export interface LinkedSkillRow {
 export class AgentsRepository {
   constructor(private db: Db) {}
 
+  /** In creation order (oldest first; id breaks ties): the multi-agent view colours agents by this order (DEC9). */
   async list(workspaceId: string): Promise<AgentRow[]> {
-    return this.db.select().from(t.agents).where(eq(t.agents.workspaceId, workspaceId));
+    return this.db
+      .select()
+      .from(t.agents)
+      .where(eq(t.agents.workspaceId, workspaceId))
+      .orderBy(asc(t.agents.createdAt), asc(t.agents.id));
   }
 
   async listEnabled(workspaceId: string): Promise<AgentRow[]> {

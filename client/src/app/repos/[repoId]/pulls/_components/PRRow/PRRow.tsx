@@ -4,9 +4,13 @@
    get one Tab stop per row. The FINDINGS cell sits above the link with its own popover. */
 "use client";
 
+import React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, CircularScore } from "@devdigest/ui";
+import { AgentPicker } from "@/components/AgentPicker/AgentPicker";
+import { useStartMultiAgentRun } from "@/lib/hooks/useStartMultiAgentRun";
+import { notify } from "@/lib/toast";
 import type { PrMeta } from "@/lib/types";
 import { SIZE_COLOR, STATUS_META } from "../../constants";
 import { relativeTime, sizeOf } from "../../helpers";
@@ -20,8 +24,32 @@ export function PRRow({ pr, repoId }: { pr: PrMeta; repoId: string }) {
   const st = STATUS_META[pr.status] ?? STATUS_META.needs_review;
   const { size, lines } = sizeOf(pr);
   const reviewed = pr.score != null; // null score ⇒ PR has never been reviewed
+  const start = useStartMultiAgentRun();
+  const [hovered, setHovered] = React.useState(false);
+  // The row never opened the PR, so its files may not be synced yet: sync first, then run.
+  const prId = pr.id;
+  const runAgents = (agentIds: string[]) => {
+    if (!prId) return;
+    start.mutate(
+      { prId, agentIds, syncFirst: true },
+      {
+        onSuccess: (res) =>
+          notify.success(
+            t("runReview.started", { count: res.runs.length || agentIds.length, number: pr.number }),
+            res.multi_run_id
+              ? { action: { label: t("runReview.open"), href: `/multi-agent?run=${res.multi_run_id}` } }
+              : undefined,
+          ),
+      },
+    );
+  };
   return (
-    <div className="dd-pr-row" style={s.row}>
+    <div
+      className="dd-pr-row"
+      style={s.row}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+    >
       <div style={s.rowTitleCell}>
         <Icon.GitPullRequest aria-hidden="true" size={15} style={s.rowIcon(st.c)} />
         <div style={s.rowTitleWrap}>
@@ -37,6 +65,17 @@ export function PRRow({ pr, repoId }: { pr: PrMeta; repoId: string }) {
             #{pr.number}
           </span>
         </div>
+        {prId && (
+          <div style={s.rowPickerSlot}>
+            <AgentPicker
+              kind="ghost"
+              size="sm"
+              pending={start.isPending}
+              triggerStyle={s.rowPickerTrigger(hovered)}
+              onConfirm={runAgents}
+            />
+          </div>
+        )}
       </div>
       <div style={s.authorCell}>
         <Avatar name={pr.author} size={18} />

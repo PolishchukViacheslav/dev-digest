@@ -21,6 +21,10 @@ export type ReviewRow = typeof t.reviews.$inferSelect;
 import * as reviewRepo from './repository/review.repo.js';
 import * as runRepo from './repository/run.repo.js';
 import * as pullRepo from './repository/pull.repo.js';
+import * as multiRunRepo from './repository/multi-run.repo.js';
+import type { NewMultiRun } from './repository/multi-run.repo.js';
+import type { DoneRunSample } from './domain/estimates.js';
+import type { MultiRunAggregate, MultiRunListRow } from './domain/multi-run.js';
 
 export class ReviewRepository {
   constructor(private db: Db) {}
@@ -181,5 +185,29 @@ export class ReviewRepository {
 
   getRunTrace(runId: string): Promise<RunTrace | undefined> {
     return runRepo.getRunTrace(this.db, runId);
+  }
+
+  // ---- multi-agent runs ---------------------------------------------------
+
+  /** One transaction: the multi-agent run plus its agent runs (status running), in `agents` order. */
+  createMultiRunWithRuns(input: NewMultiRun): Promise<{ multiRunId: string; runIds: string[] }> {
+    return multiRunRepo.createMultiRunWithRuns(this.db, input);
+  }
+
+  multiRunIdOfRun(runId: string): Promise<string | null> {
+    return multiRunRepo.multiRunIdOfRun(this.db, runId);
+  }
+
+  listRecentMultiRuns(workspaceId: string, limit: number): Promise<MultiRunListRow[]> {
+    return multiRunRepo.listRecentMultiRuns(this.db, workspaceId, limit);
+  }
+
+  getMultiRunAggregate(workspaceId: string, multiRunId: string): Promise<MultiRunAggregate | undefined> {
+    return multiRunRepo.getMultiRunAggregate(this.db, workspaceId, multiRunId);
+  }
+
+  /** An agent's most recent completed runs, newest first. */
+  recentDoneRuns(workspaceId: string, agentId: string, limit: number): Promise<DoneRunSample[]> {
+    return multiRunRepo.recentDoneRuns(this.db, workspaceId, agentId, limit);
   }
 }

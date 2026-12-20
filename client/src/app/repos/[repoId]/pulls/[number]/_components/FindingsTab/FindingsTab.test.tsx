@@ -31,6 +31,7 @@ const doneRun: RunSummary = {
   ran_at: "2026-11-22T10:00:00.000Z",
   score: 60,
   blockers: 0,
+  multi_run_id: null,
 };
 
 function tab(liveRunIds: string[], prRuns: RunSummary[]) {

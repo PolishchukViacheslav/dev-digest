@@ -1,0 +1,73 @@
+import type { CSSProperties } from "react";
+import { scoreColor } from "../../helpers";
+import { DETAIL_RING_SIZE } from "./constants";
+
+export const s = {
+  tabList: {
+    display: "flex",
+    gap: 8,
+    overflowX: "auto",
+    borderBottom: "1px solid var(--border)",
+    paddingBottom: 0,
+  } satisfies CSSProperties,
+  tab: (selected: boolean, color: string): CSSProperties => ({
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    padding: "10px 14px",
+    border: "none",
+    borderBottom: `2px solid ${selected ? color : "transparent"}`,
+    marginBottom: -1,
+    background: "transparent",
+    cursor: "pointer",
+    fontSize: 14,
+    fontWeight: selected ? 600 : 500,
+    color: selected ? "var(--text-primary)" : "var(--text-secondary)",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+  }),
+  tabScore: (score: number | null): CSSProperties => ({ fontSize: 11, fontWeight: 700, color: scoreColor(score) }),
+  panel: { paddingTop: 16 } satisfies CSSProperties,
+  /** The detail header: a 3px left border in the agent's colour. */
+  detail: (color: string): CSSProperties => ({
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 14,
+    padding: "14px 16px",
+    border: "1px solid var(--border)",
+    borderLeft: `3px solid ${color}`,
+    borderRadius: 9,
+    background: "var(--bg-elevated)",
+    marginBottom: 18,
+  }),
+  detailMain: { flex: 1, minWidth: 0 } satisfies CSSProperties,
+  detailTitle: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10 } satisfies CSSProperties,
+  detailName: { fontSize: 16, fontWeight: 600, margin: 0 } satisfies CSSProperties,
+  metrics: { fontSize: 12.5, color: "var(--text-muted)" } satisfies CSSProperties,
+  summary: {
+    fontSize: 14,
+    lineHeight: 1.6,
+    color: "var(--text-secondary)",
+    margin: "8px 0 0",
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
+  } satisfies CSSProperties,
+  error: {
+    fontSize: 13,
+    color: "var(--crit)",
+    margin: "8px 0 0",
+    overflowWrap: "anywhere",
+  } satisfies CSSProperties,
+  noScore: {
+    width: DETAIL_RING_SIZE,
+    height: DETAIL_RING_SIZE,
+    borderRadius: 99,
+    border: "2px dashed var(--border-strong)",
+    display: "grid",
+    placeItems: "center",
+    color: "var(--text-muted)",
+    flexShrink: 0,
+  } satisfies CSSProperties,
+  list: { display: "flex", flexDirection: "column", gap: 10 } satisfies CSSProperties,
+  note: { fontSize: 14, color: "var(--text-muted)", margin: 0 } satisfies CSSProperties,
+} as const;

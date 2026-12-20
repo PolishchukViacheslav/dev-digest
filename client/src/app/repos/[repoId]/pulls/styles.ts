@@ -32,6 +32,13 @@ export const s = {
     overflow: "hidden",
     textOverflow: "ellipsis",
   } satisfies CSSProperties,
+  /** The row's run picker sits at the end of the title cell, above the stretched title link. */
+  rowPickerSlot: { marginLeft: "auto", flexShrink: 0 } satisfies CSSProperties,
+  /** Dim until the row is hovered, so the dashboard stays calm. */
+  rowPickerTrigger: (rowHovered: boolean): CSSProperties => ({
+    opacity: rowHovered ? 1 : 0.55,
+    transition: "opacity .12s",
+  }),
   rowNumber: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   authorCell: {
     display: "flex",

@@ -19,6 +19,7 @@ const run = (run_id: string, status: string, findings_count: number | null = nul
   ran_at: null,
   score: null,
   blockers: null,
+  multi_run_id: null,
 });
 
 describe("runAnnouncement", () => {
