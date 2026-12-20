@@ -118,9 +118,26 @@ export const MemoryKind = z.enum([
 ]);
 export type MemoryKind = z.infer<typeof MemoryKind>;
 
+/**
+ * Where a memory entry came from. `pr` + `context` are the original fields; the
+ * provenance fields are optional so entries stored before they existed keep parsing.
+ */
 export const MemorySource = z.object({
   pr: z.number().int().nullish(),
   context: z.string(),
+  repo_id: z.string().nullish(),
+  finding_id: z.string().nullish(),
+  run_id: z.string().nullish(),
+  multi_run_id: z.string().nullish(),
+  agent_id: z.string().nullish(),
+  agent_name: z.string().nullish(),
+  /** What the reviewer decided about the finding this entry was learned from. */
+  decision: z.enum(['accepted', 'dismissed']).nullish(),
+  file: z.string().nullish(),
+  start_line: z.number().int().nullish(),
+  end_line: z.number().int().nullish(),
+  title: z.string().nullish(),
+  category: z.string().nullish(),
 });
 export type MemorySource = z.infer<typeof MemorySource>;
 
@@ -132,6 +149,81 @@ export const MemoryItem = z.object({
   sources: z.array(MemorySource),
 });
 export type MemoryItem = z.infer<typeof MemoryItem>;
+
+/** Archived entries are kept (restorable) but never reach a prompt. */
+export const MemoryState = z.enum(['active', 'archived']);
+export type MemoryState = z.infer<typeof MemoryState>;
+
+/** One line of an entry's history. */
+export const MemoryEvent = z.object({
+  action: z.enum(['created', 'edited', 'archived', 'merged', 'restored']),
+  at: z.string(),
+  by: z.string(),
+  reason: z.string().nullable(),
+  related_ids: z.array(z.string()),
+});
+export type MemoryEvent = z.infer<typeof MemoryEvent>;
+
+/** A stored memory entry as the Memory page and the API see it. */
+export const MemoryEntry = MemoryItem.extend({
+  id: z.string(),
+  /** Null for global / team entries. */
+  repo_id: z.string().nullable(),
+  repo_full_name: z.string().nullable(),
+  state: MemoryState,
+  created_at: z.string(),
+  updated_at: z.string(),
+  last_used_at: z.string().nullable(),
+  history: z.array(MemoryEvent),
+});
+export type MemoryEntry = z.infer<typeof MemoryEntry>;
+
+/**
+ * Body of the `learn` finding action. `confirm_wide_scope` must be true when the
+ * scope is not `repo`: that rule is NOT a Zod refine, because it has to answer
+ * 422 `wide_scope_unconfirmed` through the domain policy.
+ */
+export const LearnRequest = z.object({
+  content: z.string().min(1).max(2000),
+  kind: MemoryKind,
+  scope: MemoryScope,
+  confidence: z.number().min(0).max(1),
+  confirm_wide_scope: z.boolean(),
+});
+export type LearnRequest = z.infer<typeof LearnRequest>;
+
+/** `created` is false when the finding already had an entry. */
+export const LearnResponse = z.object({
+  memory_id: z.string(),
+  created: z.boolean(),
+});
+export type LearnResponse = z.infer<typeof LearnResponse>;
+
+/** Partial edit of an entry; same wide-scope rule as LearnRequest (checked in the domain). */
+export const MemoryUpdate = LearnRequest.partial();
+export type MemoryUpdate = z.infer<typeof MemoryUpdate>;
+
+/** Query of `GET /memory` (comma-separated lists are split by the route). */
+export const MemoryListQuery = z.object({
+  scope: z.array(MemoryScope).default([]),
+  kind: z.array(MemoryKind).default([]),
+  include_stale: z.boolean().default(false),
+  include_archived: z.boolean().default(false),
+  q: z.string().optional(),
+});
+export type MemoryListQuery = z.infer<typeof MemoryListQuery>;
+
+export const MemoryList = z.object({
+  entries: z.array(MemoryEntry),
+  counts: z.object({
+    scope: z.record(MemoryScope, z.number().int().min(0)),
+    kind: z.record(MemoryKind, z.number().int().min(0)),
+  }),
+  /** 'semantic' only when embeddings are enabled and the query was embedded. */
+  search_mode: z.enum(['semantic', 'keyword']),
+  last_curated_at: z.string().nullable(),
+});
+export type MemoryList = z.infer<typeof MemoryList>;
 
 // ---- Skills ----
 export const SkillType = z.enum(['rubric', 'convention', 'security', 'custom']);

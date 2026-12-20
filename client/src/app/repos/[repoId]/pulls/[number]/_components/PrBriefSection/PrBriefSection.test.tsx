@@ -91,6 +91,7 @@ const runSummary = (over: Partial<RunSummary> = {}): RunSummary => ({
   ran_at: null,
   score: 90,
   blockers: 0,
+  multi_run_id: null,
   ...over,
 });
 

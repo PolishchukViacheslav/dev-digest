@@ -24,8 +24,17 @@ export const memory = pgTable(
     createdAt: now(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    /** Archived entries are kept (restorable) but never reach a prompt. */
+    state: text('state', { enum: ['active', 'archived'] }).notNull().default('active'),
+    /** MemoryEvent[]: created / edited / archived / merged / restored. */
+    history: jsonb('history').notNull().default([]),
+    /** Finding this entry was learned from. No FK: provenance outlives a deleted run. */
+    findingId: uuid('finding_id'),
   },
-  (t) => ({ wsIdx: index('memory_ws_idx').on(t.workspaceId) }),
+  (t) => ({
+    wsIdx: index('memory_ws_idx').on(t.workspaceId),
+    wsFindingIdx: index('memory_ws_finding_idx').on(t.workspaceId, t.findingId),
+  }),
 );
 
 export const conventions = pgTable(

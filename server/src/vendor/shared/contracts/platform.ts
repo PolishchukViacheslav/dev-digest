@@ -265,9 +265,33 @@ export const IndexStatus = z.object({
 export type IndexStatus = z.infer<typeof IndexStatus>;
 
 // ---- Run request (review trigger; owned by A2, contract lives here) ----
-export const RunRequest = z.object({
+// Exactly one form per request: `agentId` (one agent), `all: true` (every enabled
+// agent, legacy) or `agentIds` (a multi-agent run: 1-10 distinct ids). Only
+// `agentIds` creates a multi-agent run. This is a ZodEffects: never `.extend()`/
+// `.shape` it; derive from `RunRequestBase` if a variant is ever needed.
+export const RunRequestBase = z.object({
   agentId: z.string().optional(),
   all: z.boolean().optional(),
+  agentIds: z.array(z.string().min(1)).min(1).max(10).optional(),
+});
+export const RunRequest = RunRequestBase.superRefine((req, ctx) => {
+  const forms =
+    (req.agentId !== undefined ? 1 : 0) +
+    (req.all === true ? 1 : 0) +
+    (req.agentIds !== undefined ? 1 : 0);
+  if (forms !== 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Provide exactly one of agentId, all: true or agentIds',
+    });
+  }
+  if (req.agentIds && new Set(req.agentIds).size !== req.agentIds.length) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['agentIds'],
+      message: 'agentIds must be distinct',
+    });
+  }
 });
 export type RunRequest = z.infer<typeof RunRequest>;
 
