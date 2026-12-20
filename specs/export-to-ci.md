@@ -319,13 +319,9 @@ task_count (distinct repo+PR), run_history: ≤ 20 × AgentRunRow }`.
 `AgentRunRow { run_id, ran_at, source: local | ci, repo | null, pr_number | null, tokens | null, cost_usd | null,
 findings_count | null, status }`.
 
-**New: `AgentPerformance`** (same block; `GET /agent-performance?days=7|30|90`).
-`{ window_days, totals: { runs, runs_by_day, cost_usd, cost_prev_usd | null, cost_unknown_runs, accepted, dismissed,
-untriaged, accept_rate | null }, most_active: { agent_id, name, runs, accept_rate | null } | null,
-agents: AgentPerfRow[], comparable: bool, shared_task_count, cost_by_agent: { label, usd }[], cost_by_model: { label, usd }[] }`.
-`AgentPerfRow { agent_id, name, enabled, runs, runs_local, runs_ci, avg_cost_usd | null, avg_duration_ms | null, accepted,
-dismissed, untriaged, accept_rate | null, accept_rate_prev | null, last_run_at | null, task_count,
-recent: ≤ 5 × { ran_at, duration_ms | null, cost_usd | null } }`.
+**New: `AgentPerformance`** (same block; `GET /agent-performance?days=7|30|90`). Shape as implemented (aligned 2026-12-21; the totals are flattened, same information):
+`{ window_days, agents: AgentStatsRow[], comparable: bool, shared_task_count, runs_total, runs_by_day, cost_total_usd | null, cost_total_prev_usd | null, cost_unknown_runs, accept_rate_avg | null, most_active_agent: { agent_id, name, runs, accept_rate | null } | null, cost_by_agent: { label, usd }[], cost_by_model: { label, usd }[] }`.
+`AgentStatsRow { agent_id, name, enabled, runs, runs_local, runs_ci, avg_cost_usd | null, avg_duration_ms | null, accepted, dismissed, pending (= untriaged), accept_rate | null, accept_rate_prev | null, cost_usd_prev | null, task_count, last_run_at | null, recent: ≤ 5 × { ran_at, duration_ms | null, cost_usd | null } }`. The client sums the rows' accepted / dismissed / pending for the page-level denominator.
 
 **Definitions.**
 - A run is any agent run in the window that is not running.
@@ -632,46 +628,48 @@ their numbers are kept for the references above.
 Filled after implementation from the plan-verifier's final matrix. Until then the live copy is the AC coverage table in
 `docs/plans/export-to-ci.md`.
 
-| AC-ID | Plan task | Test / check | Commit |
-|---|---|---|---|
-| CI-AC1 | | | |
-| CI-AC2 | | | |
-| CI-AC3 | | | |
-| CI-AC4 | | | |
-| CI-AC5 | | | |
-| CI-AC6 | | | |
-| CI-AC7 | | | |
-| CI-AC8 | | | |
-| CI-AC9 | | | |
-| CI-AC10 | | | |
-| CI-AC11 | | | |
-| CI-AC12 | | | |
-| CI-AC13 | | | |
-| CI-AC14 | | | |
-| CI-AC15 | | | |
-| CI-AC16 | | | |
-| CI-AC17 | | | |
-| CI-AC18 | | | |
-| CI-AC19 | | | |
-| CI-AC20 | | | |
-| CI-AC21 | | | |
-| CI-AC22 | | | |
-| CI-AC23 | | | |
-| CI-AC24 | | | |
-| CI-AC25 | | | |
-| CI-AC26 | | | |
-| CI-AC27 | | | |
-| CI-AC28 | | | |
-| CI-AC29 | | | |
-| CI-AC30 | | | |
-| CI-AC31 | | | |
-| CI-AC32 | | | |
-| CI-AC33 | | | |
-| CI-AC34 | | | |
-| CI-AC35 | | | |
-| CI-AC36 | | | |
-| CI-AC37 | | | |
-| CI-AC38 | | | |
+From the final plan-verifier matrix (`docs/plans/export-to-ci.verify.md`, 2026-12-21). Short paths: `S/` = `server/src/`, `T/` = `server/test/`, `C/` = `client/src/`, `R/` = `agent-runner/src/`, `Tab/` = `client/src/app/agents/[id]/_components/AgentEditor/_components/`. All 38 ACs closed; the live rows were confirmed on the demo repository.
+
+| AC-ID | Plan task | Test / check | Commit | Status |
+|---|---|---|---|---|
+| CI-AC1 | T3 | `ExportWizard.test.tsx:153`; `CiTab.test.tsx:333,354` | 0430515 | closed |
+| CI-AC2 | T3 | `ExportWizard.test.tsx:166-173` (cards and labels); outline shown in code only | 0430515 | closed |
+| CI-AC3 | T2, T3 | `T/ci-export-service.test.ts:194`; `T/ci-routes.it.test.ts:178`; `ExportWizard.test.tsx:184-227` | 772bcad, 0430515 | closed |
+| CI-AC4 | T2, T3 | `T/ci-domain.test.ts:179`; `ExportWizard.test.tsx:230-258`, `:307` (Q15, Q16) | 772bcad, 0430515 | closed |
+| CI-AC5 | T1–T3 | `T/ci-export-service.test.ts:344,379`; `T/ci-octokit.test.ts:60,69,79`; `T/ci-routes.it.test.ts:200`; `ExportWizard.test.tsx:279-304` | 0776071, 5e8c201, 772bcad, 0430515 | closed · live: Actions run 50685948059 on PolishchukViacheslav/devdigest-ci-demo PR #2 (2026-12-21) |
+| CI-AC6 | T2, T3 | `T/ci-export-service.test.ts:544,563`; `T/ci-routes.it.test.ts:200` (zip part); `ExportWizard.test.tsx:403-416` | 0776071, 0430515 | closed |
+| CI-AC7 | T2, T3 | `T/ci-export-service.test.ts:454-540`; `T/ci-domain.test.ts:894-916`; `T/ci-routes.it.test.ts:222`; `ExportWizard.test.tsx:375` | 0776071, 772bcad, 0430515 | closed |
+| CI-AC8 | T1, T2, T5 | `T/ci-domain.test.ts:549` (runs `git grep`), `:568`; `R/manifest.test.ts:78`; `R/run.test.ts:713-717` | 593617f, 6b25a9a | closed |
+| CI-AC9 | T2 | `T/ci-domain.test.ts:167,222` | 9c6ecf8, 772bcad | closed · live: Actions run 50685948059 on PolishchukViacheslav/devdigest-ci-demo PR #2 (2026-12-21) |
+| CI-AC10 | T2 | `T/ci-domain.test.ts:193` | 9c6ecf8 | closed · whether the 3 SHAs exist on GitHub can only be confirmed in DC-12 |
+| CI-AC11 | T2, T5 | `T/ci-domain.test.ts:222` | 9c6ecf8 | closed · live: Actions run 50685948059 on PolishchukViacheslav/devdigest-ci-demo PR #2 (2026-12-21) |
+| CI-AC12 | T5 | `R/run.test.ts:404,415,546` | 6b25a9a, 5b9d563 | closed · live: Actions run 50685948059 on PolishchukViacheslav/devdigest-ci-demo PR #2 (2026-12-21). The job name "DevDigest Review" (`ci-files.ts:57`) is not asserted |
+| CI-AC13 | T5 | `R/run.test.ts:274,289,301,546`, `:356` (payload parity, inline comments included) | a0168c0, 6b25a9a | closed · live: Actions run 50685948059 on PolishchukViacheslav/devdigest-ci-demo PR #2 (2026-12-21) |
+| CI-AC14 | T5 | `R/run.test.ts:563,610`; `R/memory.test.ts:120,170,196,328` | 6b25a9a, 772bcad | closed · live: Actions run 50685948059 on PolishchukViacheslav/devdigest-ci-demo PR #2 (2026-12-21) |
+| CI-AC15 | T2 | `T/ci-domain.test.ts:647-704`; `T/ci-store.it.test.ts:167`; `T/ci-export-service.test.ts:229,297,312`; `server/test/ci-domain.test.ts` (all global entries written, newest first; 200-line / 256 KB caps), `server/test/ci-export-service.test.ts` (Preview and Install publish repo + all global entries, no visibility call), `server/test/ci-store.it.test.ts` (team and archived excluded) | 9c6ecf8, 772bcad, b949974 | closed |
+| CI-AC16 | T1, T2, T5 | `R/artifact.test.ts:74,94`; `R/run.test.ts:313,632,644,660`. **No test covers the upload step**; `server/test/ci-domain.test.ts:236-247` (Upload artifact step `if: always() && …`, name `devdigest-result`, path `devdigest-result.json`, job "DevDigest Review"); live: Actions run 50685948059 uploaded the artifact on a failed job and it was ingested | a0168c0, 6b25a9a, 9c6ecf8, b949974 | closed |
+| CI-AC17 | T1, T2 | `T/ci-domain.test.ts:737` (`it.each`, 26 cases); `T/ci-refresh-service.test.ts:211` (logs `reason: 'sha_mismatch'`); `T/ci-octokit.test.ts:103`; `T/ci-routes.it.test.ts:258` | 9c6ecf8, 0776071 | closed |
+| CI-AC18 | T1, T2 | `T/ci-store.it.test.ts:306,356` (concurrent); `T/ci-domain.test.ts:776,795,821`; `T/ci-refresh-service.test.ts:188,336`; `T/ci-routes.it.test.ts:258` | 0776071, 5e8c201, 772bcad | closed |
+| CI-AC19 | T2, T3 | `T/ci-refresh-service.test.ts:222-317`; `CiRunsView.test.tsx:110,307`; `CiTab.test.tsx:276-277` | 0776071, 0430515 | closed |
+| CI-AC20 | T2, T3 | `CiRunsTable.test.tsx:38,105`; `CiRunsView.test.tsx:110,138`; `T/ci-store.it.test.ts:388,411`; `T/ci-routes.it.test.ts:258` | 0430515, 5e8c201, 772bcad | closed · spec's "UI check after DC-12" still open |
+| CI-AC21 | T2, T3 | `CiRunsView.test.tsx:208`; `T/ci-store.it.test.ts:425,435`; `T/ci-routes.it.test.ts:154,258` | 0776071, 0430515 | closed |
+| CI-AC22 | T2, T3 | `CiTab.test.tsx:225`; `T/ci-store.it.test.ts:266,376`; `T/ci-routes.it.test.ts:246` | 0776071, 0430515 | closed |
+| CI-AC23 | T2, T3 | `CiTab.test.tsx:303,323`; `T/ci-export-service.test.ts:235` | 0430515 | closed |
+| CI-AC24 | T1–T3 | `CiTab.test.tsx:303,354`; `T/ci-store.it.test.ts:266`; `T/ci-export-service.test.ts:396,410`; `T/ci-octokit.test.ts:60,69` | 0430515, 772bcad | closed · live: Actions run 50685948059 on PolishchukViacheslav/devdigest-ci-demo PR #2 (2026-12-21) |
+| CI-AC25 | T3 | `CiTab.test.tsx:333`; `CiRunsView.test.tsx:252,269`; `ci-runs/…/helpers.test.ts:40` | 0430515 | closed |
+| CI-AC26 | T4 | `T/agent-stats.it.test.ts:182` (matches SQL counts), `:218`; `T/agent-stats-domain.test.ts:44,157`; `T/agent-stats-service.test.ts:119,136,156`; `AcceptRate.test.tsx:7,32`; StatsTab `:192,293`; AgentPerformanceView `:169,194,200`; AgentCard `:121` | 0a8bc2c, 964bbae | closed |
+| CI-AC27 | T4 | `StatsTab.test.tsx:167,282`; `T/agent-stats-service.test.ts:163`; `T/agent-stats.it.test.ts:256` | 0a8bc2c, 964bbae | closed |
+| CI-AC28 | T4 | `StatsTab.test.tsx:194-210`; `T/agent-stats-service.test.ts:194,215`; `T/agent-stats.it.test.ts:279,305`; `T/agent-stats-domain.test.ts:98,125,239` | 0a8bc2c, 964bbae | closed |
+| CI-AC29 | T4 | `StatsTab.test.tsx:212-239,242`; `T/agent-stats-service.test.ts:242`; `T/agent-stats.it.test.ts:226,326` | 964bbae, 772bcad | closed |
+| CI-AC30 | T4 | `AgentPerformanceView.test.tsx:141,221,258`; `T/agent-stats-service.test.ts:394`; `C/lib/agentStats.test.ts:44` (stable colour) | 0a8bc2c, 964bbae | closed |
+| CI-AC31 | T4 | `AgentPerformanceView.test.tsx:221` | 964bbae | closed |
+| CI-AC32 | T4 | `AgentPerformanceView.test.tsx:208-218`; `T/agent-stats.it.test.ts:348,368`; `T/agent-stats-service.test.ts:364`; `T/agent-stats-domain.test.ts:188` | 0a8bc2c, 964bbae | closed |
+| CI-AC33 | T4 | `T/agent-stats-domain.test.ts:62-96`; `T/agent-stats-service.test.ts:308,327`; `T/agent-stats.it.test.ts:390,402`; `AgentPerformanceView.test.tsx:176-181,258` | 0a8bc2c, 964bbae | closed |
+| CI-AC34 | T1 | `C/vendor/ui/nav.test.ts:33-67` (entries only; active state not tested) | 593617f | closed (shown in code) |
+| CI-AC35 | T4 | `AgentCard.test.tsx:87` | 964bbae | closed |
+| CI-AC36 | T1, T2, M4 | `TraceBody.test.tsx:151,170`; `CiRunsView.test.tsx:138`; `StatsTab.test.tsx:242`; `CiTab.test.tsx:280`; `T/ci-domain.test.ts:795` | 772bcad | closed · real-run check after DC-12 |
+| CI-AC37 | T2, T3 | `T/ci-domain.test.ts:535`; `ExportWizard.test.tsx:348` (CircleCI only in the UI test) | 9c6ecf8, 0430515 | closed |
+| CI-AC38 | T2 | `T/ci-domain.test.ts:285-531` (runs the generated shell for real) | 0776071, 772bcad | closed (`circleci config validate` not run; it is optional) |
 
 ## Self-check
 
