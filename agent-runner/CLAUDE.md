@@ -37,7 +37,7 @@ agent-runner/
 1. **Resolves CI context**: reads `GITHUB_REPOSITORY`, `PR_NUMBER`, `ci_system`, and PR title/body from env + event payload.
 2. **Loads configuration**: reads `.devdigest/agents/<slug>.yaml` manifest and `.devdigest/skills/*.md` bodies, validates both.
 3. **Ranks memory**: reads `.devdigest/memory.jsonl` (optional), ranks ≤10 entries by overlap with diff + confidence + recency, ≤2000 tokens.
-4. **Fetches the diff**: from GitHub API; strips `.devdigest/` and `.github/workflows/` before parsing.
+4. **Fetches the diff**: from GitHub API; drops only the exact files DevDigest generates (`GENERATED_FILES` in `src/diff.ts`: the CI file, manifest, memory, bundled runner), not all of `.devdigest/` or `.github/workflows/`, before parsing.
 5. **Reviews via reviewer-core**: runs the same pipeline as local reviews (`assemblePrompt` / `wrapUntrusted` / `groundFindings` / deterministic gate).
 6. **Builds v2 artifact**: `CiResultArtifact` with full provenance (ci_system, repository_id, run_id, head_sha, config_sha), outcome (status, error_kind, verdict, findings, grounding, stats), and memory_pulled, clamped to ≤50 findings and ≤256KB total.
 7. **Posts per policy**: posts to PR as `github_review` (REQUEST_CHANGES or COMMENT), `pr_comment`, or nothing.
