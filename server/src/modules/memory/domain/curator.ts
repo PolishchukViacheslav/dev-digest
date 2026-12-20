@@ -7,7 +7,7 @@ import type {
 } from '@devdigest/shared';
 import { similarSubstance, sameSpot, titleJaccard } from '../../_shared/finding-similarity.js';
 import { DUPLICATE_CONTENT_JACCARD } from '../constants.js';
-import { isStale, isWideScope, scopesOverlap } from './policy.js';
+import { isStale, sameScope, scopesOverlap } from './policy.js';
 
 export type Decision = 'accepted' | 'dismissed';
 
@@ -74,19 +74,21 @@ export interface MergedEntry {
 
 /**
  * The entry a merge produces: the content, kind and confidence of the most confident entry
- * (newest on ties), the union of all sources, and the widest scope of the group so that
- * nothing the originals covered is lost.
+ * (newest on ties), the union of all sources, and the group's one scope. Entries of different
+ * scopes (or repositories) are never merged — that would widen a repo entry to every repository
+ * without the confirmation of MAR-AC26 — so a mixed group is a programming error and throws.
  */
 export function mergeEntries(entries: MemoryEntry[]): MergedEntry {
   const base = mergeBase(entries);
-  const wide = entries.filter((e) => isWideScope(e.scope));
-  const scopeSource = wide.length > 0 ? (wide.find((e) => e.id === base.id) ?? mergeBase(wide)) : base;
+  if (entries.some((e) => !sameScope(e, base))) {
+    throw new Error('mergeEntries: entries of different scopes are never merged');
+  }
   return {
     kept_id: base.id,
     content: base.content,
     kind: base.kind,
-    scope: scopeSource.scope,
-    repo_id: isWideScope(scopeSource.scope) ? null : scopeSource.repo_id,
+    scope: base.scope,
+    repo_id: base.repo_id,
     confidence: Math.max(...entries.map((e) => e.confidence)),
     sources: unionSources(entries),
   };
@@ -102,8 +104,9 @@ const round2 = (n: number): number => Math.round(n * 100) / 100;
 
 /**
  * MAR-AC33 / DEC15: the dry-run report over the ACTIVE entries. Pure; nothing is applied.
- * - duplicate (→ merge): overlapping scope, same decision, and the same finding or content Jaccard >= 0.6;
- *   transitive groups become one proposal.
+ * - duplicate (→ merge): the SAME scope (and repository for `repo`), same decision, and the same finding
+ *   or content Jaccard >= 0.6; transitive groups become one proposal. A global/team entry never absorbs
+ *   a repo entry (MAR-AC26: widening needs an explicit confirmation).
  * - conflict (→ archive one side): overlapping scope, same finding, opposite decisions.
  * - stale (→ archive): unused for over 60 days; skipped for entries already in a duplicate or conflict proposal.
  * Every proposal carries the provenance of every entry involved.
@@ -133,7 +136,7 @@ export function buildCuratorReport(activeEntries: MemoryEntry[], now: Date): Cur
         if (sameFound) conflicts.push([a, b]);
         continue;
       }
-      if (da !== db) continue;
+      if (da !== db || !sameScope(a, b)) continue;
       const jaccard = titleJaccard(a.content, b.content);
       if (sameFound || jaccard >= DUPLICATE_CONTENT_JACCARD) {
         parent.set(find(a.id), find(b.id));

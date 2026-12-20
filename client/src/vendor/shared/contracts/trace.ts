@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Severity } from './findings.js';
 import { MemoryKind, MemoryScope } from './knowledge.js';
 
 /**
@@ -142,6 +143,8 @@ export const RunTrace = z.object({
     .array(
       z.object({
         title: z.string(),
+        /** Severity of the suppressed finding; absent in traces stored before it was recorded. */
+        severity: Severity.optional(),
         file: z.string(),
         start_line: z.number().int(),
         memory_id: z.string(),

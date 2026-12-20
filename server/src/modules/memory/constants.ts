@@ -24,6 +24,12 @@ export const CONTENT_MAX = 2000;
 /** Terms shorter than this are ignored when comparing entries with a diff. */
 export const MIN_TERM_LENGTH = 3;
 
+/**
+ * An alphanumeric run longer than this (a hash, a base64 blob, minified code) is dropped whole
+ * before camelCase splitting: it carries no meaning and is attacker-sized diff text.
+ */
+export const MAX_TERM_TOKEN_LENGTH = 64;
+
 /** Only this much of the raw diff is scanned for terms. */
 export const MAX_DIFF_SCAN_CHARS = 500_000;
 

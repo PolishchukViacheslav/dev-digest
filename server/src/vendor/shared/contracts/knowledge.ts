@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Severity } from './findings.js';
 
 /**
  * Conformance, Onboarding, Memory, Conventions, Skills,
@@ -138,6 +139,8 @@ export const MemorySource = z.object({
   end_line: z.number().int().nullish(),
   title: z.string().nullish(),
   category: z.string().nullish(),
+  /** Severity of the finding this entry was learned from; a learned dismissal never hides a more severe finding. */
+  severity: Severity.nullish(),
 });
 export type MemorySource = z.infer<typeof MemorySource>;
 

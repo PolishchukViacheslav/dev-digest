@@ -1,6 +1,9 @@
 /**
- * The one deterministic "same finding" rule, shared by cross-agent grouping (MAR-AC16),
- * suppression of learned dismissals (MAR-AC29) and the memory curator. Pure; no model call.
+ * The one deterministic "same finding" rule, shared by cross-agent grouping (MAR-AC16) and the
+ * memory curator. Pure; no model call. Suppression of learned dismissals (MAR-AC29) builds a
+ * STRICTER predicate from `sameSpot` + `titleJaccard` (reviews/domain/suppression.ts): it must not
+ * weaken or reuse `similarSubstance`, whose "same category alone" is fine for grouping but would
+ * hide unrelated findings.
  *
  * Two findings are the same finding when they sit on the same spot (same file, overlapping
  * line ranges) AND have similar substance (same category, or titles that share enough words).

@@ -11,6 +11,7 @@ import type {
   RunEventKind,
   RunTrace,
 } from '@devdigest/shared';
+import { Severity } from '@devdigest/shared';
 import { AppError, NotFoundError } from '../../platform/errors.js';
 import type { AgentRow } from '../../db/rows.js';
 import { ReviewRepository } from './repository.js';
@@ -242,6 +243,8 @@ export class ReviewService {
       end_line: finding.endLine,
       title: redactSecrets(finding.title),
       category: finding.category,
+      // A learned dismissal never suppresses a finding more severe than this one (MAR-AC29).
+      severity: Severity.safeParse(finding.severity).data ?? null,
       pr: pull.number,
       context: redactSecrets(`${decision} finding "${finding.title}" on ${repoName}#${pull.number}`),
     };

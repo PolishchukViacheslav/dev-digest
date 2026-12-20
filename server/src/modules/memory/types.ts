@@ -3,6 +3,7 @@ import type {
   LearnResponse,
   MemoryPulled,
   MemorySource,
+  Severity,
   UnifiedDiff,
 } from '@devdigest/shared';
 
@@ -30,6 +31,8 @@ export interface LearnedDismissal {
   end_line: number;
   title: string;
   category: string | null;
+  /** Severity of the dismissed finding; null for entries learned before it was recorded. */
+  severity: Severity | null;
 }
 
 export interface MemoryFacade {

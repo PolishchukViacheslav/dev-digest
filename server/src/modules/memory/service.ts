@@ -99,6 +99,7 @@ export class MemoryService implements MemoryFacade {
           end_line: s.end_line != null && s.end_line >= s.start_line ? s.end_line : s.start_line,
           title: s.title,
           category: s.category ?? null,
+          severity: s.severity ?? null,
         });
       }
     }

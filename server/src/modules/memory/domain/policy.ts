@@ -26,7 +26,20 @@ export function scopeCoversRepo(entry: Pick<MemoryEntry, 'scope' | 'repo_id'>, r
   return isWideScope(entry.scope) || entry.repo_id === repoId;
 }
 
-/** Whether two entries can both apply to some repository (used by the curator). */
+/**
+ * Whether two entries have exactly the same scope: the same `global`/`team` scope, or `repo` bound to
+ * the same repository. Only such entries may be merged by the curator: merging across scopes would
+ * widen an entry to every repository without the confirmation MAR-AC26 requires.
+ */
+export function sameScope(
+  a: Pick<MemoryEntry, 'scope' | 'repo_id'>,
+  b: Pick<MemoryEntry, 'scope' | 'repo_id'>,
+): boolean {
+  if (a.scope !== b.scope) return false;
+  return isWideScope(a.scope) || a.repo_id === b.repo_id;
+}
+
+/** Whether two entries can both apply to some repository (used by the curator for conflicts). */
 export function scopesOverlap(
   a: Pick<MemoryEntry, 'scope' | 'repo_id'>,
   b: Pick<MemoryEntry, 'scope' | 'repo_id'>,
