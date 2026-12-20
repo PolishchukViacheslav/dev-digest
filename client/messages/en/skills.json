@@ -41,6 +41,7 @@
       "tabs": {
         "config": "Config",
         "preview": "Preview",
+        "evals": "Evals",
         "versions": "Versions",
         "stats": "Stats",
         "context": "Context"
@@ -98,8 +99,15 @@
         "noAgents": "No agents linked yet.",
         "noFindings": "No findings in the last 30 days.",
         "loadError": "Could not load stats for this skill."
+      },
+      "evals": {
+        "runWith": "Run with agent",
+        "runWithHint": "This skill’s cases run with the chosen agent’s prompt, model and strategy, with only this skill attached.",
+        "noAgents": "No agents yet. Create an agent to run this skill’s eval cases.",
+        "agentDisabled": "{name} (disabled)"
       }
-    }
+    },
+    "runOnEvals": "Run on evals"
   },
   "drawer": {
     "title": "Add a skill",

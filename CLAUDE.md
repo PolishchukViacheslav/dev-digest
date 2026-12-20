@@ -15,6 +15,7 @@ Next.js 15 + React 19 · TanStack Query 5 · Vitest 2
 | `reviewer-core/` | pure engine: diff → prompt → LLM → grounding → `reviewer-core/CLAUDE.md` | npm |
 | `e2e/` | deterministic browser flows, no LLM → `e2e/CLAUDE.md` | npm |
 | `mcp-server/` | devdigest-mcp: stdio MCP adapter over the API, started on demand by MCP clients → `mcp-server/CLAUDE.md` | pnpm |
+| `evals/` | harness evals for `.claude/` skills, agents and the workflow (vitest + Agent SDK) → `evals/CLAUDE.md` | pnpm |
 | `scripts/` | `dev.sh` full local boot · `e2e.sh` hermetic e2e | — |
 
 ## Commands
@@ -22,6 +23,13 @@ Next.js 15 + React 19 · TanStack Query 5 · Vitest 2
 - Per-package test / typecheck: see the package CLAUDE.md
 - Pre-PR self-review: `/pr-self-review` (whole branch) · `scripts/install-hooks.sh` once → runs on every commit;
   one verified CRITICAL blocks (`PR_SELF_REVIEW_MODE=warn` reports only)
+- Harness evals (`cd evals && pnpm install`; model runs use the Claude Code login): `pnpm eval:quality` (static, no model) ·
+  `pnpm exec vitest run skills/<name>` · `pnpm exec vitest run agents/<name>` · `pnpm eval:workflow` ·
+  series: `pnpm eval:repeat <path> -n 5 --label <l>` → `pnpm eval:delta <a> <b>` · `pnpm eval:benchmark <path> -n 5` (with vs without).
+  Never run the full `pnpm eval` for a single change.
+- Changed `.claude/skills/<s>/` → `eval:quality` + `skills/<s>` · changed `.claude/agents/<a>.md` → `agents/<a>` ·
+  changed `CLAUDE.md` (any level), a skill/agent description or other routing → `eval:workflow`. No `evals/skills/<s>/` or
+  `evals/agents/<a>/` yet → `pnpm eval:scaffold <s>` / `--agent <a>` first. CI (`.github/workflows/evals.yml`) runs the same mapping on PRs.
 
 ## Cross-package gotchas
 - NOT a workspace: no root package.json — install and run commands inside each package.
@@ -43,7 +51,7 @@ Next.js 15 + React 19 · TanStack Query 5 · Vitest 2
 - Reviewer agent prompts and how prompts are assembled → `docs/agent-prompts/`
 - Cross-package design docs / ADRs → `docs/`
 - Specs for features spanning ≥2 packages → `specs/` (template `specs/_template.md`)
-- Cross-package lessons learned → `INSIGHTS.md`
+- Cross-package findings from past sessions → `INSIGHTS.md`
 
 ## Insights loop (mandatory)
 - Start: when a request concerns code, read the `INSIGHTS.md` nearest to the files involved

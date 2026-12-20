@@ -23,3 +23,6 @@ test-results/
 
 # emdash worktree config (local)
 .emdash.json
+
+# skill-creator run output (per-iteration workspaces next to the skill)
+.claude/skills/*-workspace/

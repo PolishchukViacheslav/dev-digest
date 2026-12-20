@@ -18,4 +18,14 @@ describe("NAV", () => {
     expect(item?.label).toBe("Onboarding Tour");
     expect(resolveHref(item?.href ?? "", "r1")).toBe("/repos/r1/tour");
   });
+
+  it("Eval Dashboard sits in the Skills/Conventions nav group after Conventions at /eval, not repo-scoped (EP-AC28)", () => {
+    const group = NAV.find((g) => g.items.some((i) => i.key === "conventions"));
+    const keys = group?.items.map((i) => i.key) ?? [];
+    expect(keys.indexOf("eval")).toBe(keys.indexOf("conventions") + 1);
+    const item = group?.items.find((i) => i.key === "eval");
+    expect(item?.label).toBe("Eval Dashboard");
+    expect(item?.href).toBe("/eval");
+    expect(item?.href).not.toContain(":repoId");
+  });
 });

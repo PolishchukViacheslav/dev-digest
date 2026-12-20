@@ -1,0 +1,347 @@
+# Harness evals: skills, subagents and the live workflow, on OpenRouter.
+#
+#   changes  - evals/scripts/ci-detect.mjs maps the changed files onto eval suites; also runs the
+#              engine's typecheck + unit tests (no model, no secret).
+#   skills   - content tier, one matrix entry per CHANGED skill that has evals. Blocks the PR.
+#   agents   - tool tier, one matrix entry per CHANGED agent that has evals. Blocks the PR.
+#   workflow - live harness (dispatch, skill activation, CLAUDE.md routing). Informational: never blocks.
+#   evals-gate - fixed-name check over changes/skills/agents; make THIS the required check in branch
+#              protection (matrix job names change with the skills and agents a PR touches).
+#
+# Only the evals of what changed run; the full `pnpm eval` never runs here. A manual run
+# (workflow_dispatch) treats every tracked harness file as changed, so all suites with evals run.
+#
+# Security (model jobs read a PR, so their input is untrusted):
+#   - the workflow token is read-only (permissions: contents: read) and is not kept in .git/config;
+#   - OPENROUTER_API_KEY is set only on the steps that call the model (not on install or setup steps),
+#     and those jobs run only for same-repo PRs or a manual run. Fork PRs get no secrets and run only
+#     the `changes` job;
+#   - model jobs take everything that can EXECUTE (.claude/settings*.json, .claude/hooks/, .mcp.json)
+#     from the base commit, and refuse a PR that adds `hooks:` / `mcpServers:` to an agent or skill;
+#     the PR's skill/agent text is still what gets evaluated;
+#   - every model job has timeout-minutes, a per-session turn cap (EVAL_MAX_TURNS_CAP) and
+#     max-parallel; set a spend limit on the OpenRouter key as the money budget;
+#   - nothing is uploaded as an artifact: a redacted summary goes to the job summary instead.
+name: evals
+
+on:
+  pull_request:
+    paths:
+      - '.claude/**'
+      - 'CLAUDE.md'
+      - '**/CLAUDE.md'
+      - '.mcp.json'
+      - 'evals/**'
+      - '.github/workflows/evals.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      skills: ${{ steps.detect.outputs.skills }}
+      agents: ${{ steps.detect.outputs.agents }}
+      run_workflow: ${{ steps.detect.outputs.run_workflow }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 10
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+
+      - id: detect
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            CHANGED_FILES="$(git diff --name-only "$BASE_SHA"...HEAD)"
+          else
+            CHANGED_FILES="$(git ls-files .claude CLAUDE.md .mcp.json evals)"
+          fi
+          export CHANGED_FILES
+          node evals/scripts/ci-detect.mjs
+
+      - name: Engine typecheck and unit tests (no model)
+        working-directory: evals
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm exec vitest run src
+
+  skills:
+    needs: changes
+    if: >-
+      needs.changes.outputs.skills != '[]' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        name: ${{ fromJSON(needs.changes.outputs.skills) }}
+    env:
+      EVAL_BACKEND: openrouter
+      EVAL_MODEL: deepseek/deepseek-chat
+      EVAL_JUDGE_MODEL: deepseek/deepseek-chat
+      EVAL_MAX_TURNS_CAP: '15'
+      EVAL_NAME: ${{ matrix.name }}
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take executable harness config from the base commit
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          for p in .claude/settings.json .claude/settings.local.json .claude/hooks .mcp.json; do
+            rm -rf "$p"
+            if git cat-file -e "$BASE_SHA:$p" 2>/dev/null; then git checkout "$BASE_SHA" -- "$p"; fi
+          done
+          bad=$(git diff --name-only "$BASE_SHA" HEAD -- '.claude/agents/*.md' '.claude/skills/*/SKILL.md' | while read -r f; do
+            [ -f "$f" ] && awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit} /^(hooks|mcpServers):/ {print FILENAME; exit}' "$f"
+          done)
+          if [ -n "$bad" ]; then
+            echo "::error::This PR adds hooks or MCP servers to: $bad. Model evals do not run on PR-supplied executable config; review it and run the evals manually."
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 10
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Require the OpenRouter secret
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::error::Repository secret OPENROUTER_API_KEY is not set (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+
+      - name: Static skill check (no model)
+        run: pnpm eval:quality "$EVAL_NAME"
+
+      - name: Skill evals
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: pnpm exec vitest run "skills/$EVAL_NAME"
+
+      - name: Summary
+        if: always()
+        run: |
+          node scripts/ci-summary.mjs "skill: $EVAL_NAME"
+
+  agents:
+    needs: changes
+    if: >-
+      needs.changes.outputs.agents != '[]' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        name: ${{ fromJSON(needs.changes.outputs.agents) }}
+    env:
+      EVAL_BACKEND: openrouter
+      EVAL_MODEL: anthropic/claude-haiku-4.5
+      EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+      # Ceiling, not a behaviour change: the largest agent case asks for maxTurns 25.
+      EVAL_MAX_TURNS_CAP: '25'
+      EVAL_NAME: ${{ matrix.name }}
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take executable harness config from the base commit
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          for p in .claude/settings.json .claude/settings.local.json .claude/hooks .mcp.json; do
+            rm -rf "$p"
+            if git cat-file -e "$BASE_SHA:$p" 2>/dev/null; then git checkout "$BASE_SHA" -- "$p"; fi
+          done
+          bad=$(git diff --name-only "$BASE_SHA" HEAD -- '.claude/agents/*.md' '.claude/skills/*/SKILL.md' | while read -r f; do
+            [ -f "$f" ] && awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit} /^(hooks|mcpServers):/ {print FILENAME; exit}' "$f"
+          done)
+          if [ -n "$bad" ]; then
+            echo "::error::This PR adds hooks or MCP servers to: $bad. Model evals do not run on PR-supplied executable config; review it and run the evals manually."
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 10
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Require the OpenRouter secret
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::error::Repository secret OPENROUTER_API_KEY is not set (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+
+      - name: Agent evals
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: pnpm exec vitest run "agents/$EVAL_NAME"
+
+      - name: Summary
+        if: always()
+        run: |
+          node scripts/ci-summary.mjs "agent: $EVAL_NAME"
+
+  workflow:
+    needs: changes
+    if: >-
+      needs.changes.outputs.run_workflow == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Live-harness signal only: a red run is reported as a warning, never a merge gate.
+    continue-on-error: true
+    env:
+      EVAL_BACKEND: openrouter
+      EVAL_MODEL: anthropic/claude-haiku-4.5
+      EVAL_JUDGE_MODEL: anthropic/claude-haiku-4.5
+      EVAL_MAX_TURNS_CAP: '25'
+    defaults:
+      run:
+        working-directory: evals
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Take executable harness config from the base commit
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          for p in .claude/settings.json .claude/settings.local.json .claude/hooks .mcp.json; do
+            rm -rf "$p"
+            if git cat-file -e "$BASE_SHA:$p" 2>/dev/null; then git checkout "$BASE_SHA" -- "$p"; fi
+          done
+          bad=$(git diff --name-only "$BASE_SHA" HEAD -- '.claude/agents/*.md' '.claude/skills/*/SKILL.md' | while read -r f; do
+            [ -f "$f" ] && awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit} /^(hooks|mcpServers):/ {print FILENAME; exit}' "$f"
+          done)
+          if [ -n "$bad" ]; then
+            echo "::error::This PR adds hooks or MCP servers to: $bad. Model evals do not run on PR-supplied executable config; review it and run the evals manually."
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 10
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: evals/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Workflow evals (informational)
+        id: run
+        continue-on-error: true
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::warning::OPENROUTER_API_KEY is not set; workflow evals skipped."
+            exit 0
+          fi
+          pnpm exec vitest run workflow
+
+      - name: Report without blocking
+        if: steps.run.outcome == 'failure'
+        run: echo "::warning title=workflow evals::Live-harness evals failed. Informational only, the PR is not blocked."
+
+      - name: Summary
+        if: always()
+        run: node scripts/ci-summary.mjs "workflow"
+
+  evals-gate:
+    # The one check to mark as required in branch protection: the skills/agents matrix job names change
+    # with the skills and agents a PR touches, so they cannot be required by name. Passes when the
+    # blocking jobs succeeded or were skipped (nothing to evaluate, or a fork PR); fails when one failed
+    # or was cancelled. The workflow job is informational and is not part of the gate.
+    needs: [changes, skills, agents]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail if a blocking eval job failed or was cancelled
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          SKILLS: ${{ needs.skills.result }}
+          AGENTS: ${{ needs.agents.result }}
+          SKILL_LIST: ${{ needs.changes.outputs.skills }}
+          AGENT_LIST: ${{ needs.changes.outputs.agents }}
+        run: |
+          echo "changes=$CHANGES skills=$SKILLS agents=$AGENTS"
+          for r in "$CHANGES" "$SKILLS" "$AGENTS"; do
+            case "$r" in
+              success|skipped) ;;
+              *) echo "::error::A blocking eval job ended with '$r'."; exit 1 ;;
+            esac
+          done
+          # A fork PR skips the model jobs (no secrets), so the gate passes without evaluating anything.
+          # Say so, so a maintainer runs workflow_dispatch on the branch before merging.
+          if { [ "$SKILLS" = skipped ] && [ -n "$SKILL_LIST" ] && [ "$SKILL_LIST" != "[]" ]; } ||
+             { [ "$AGENTS" = skipped ] && [ -n "$AGENT_LIST" ] && [ "$AGENT_LIST" != "[]" ]; }; then
+            echo "::warning title=evals skipped::Changed skills ($SKILL_LIST) or agents ($AGENT_LIST) were not evaluated (fork PR). Run this workflow manually before merging."
+          fi

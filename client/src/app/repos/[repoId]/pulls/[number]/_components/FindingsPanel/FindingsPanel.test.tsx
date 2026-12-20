@@ -1,8 +1,8 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, renderHook, screen, cleanup, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord, Severity } from "@devdigest/shared";
+import { renderWithProviders } from "@/test/utils";
 import messages from "../../../../../../../../messages/en/prReview.json";
 
 const { mutate, push } = vi.hoisted(() => ({ mutate: vi.fn(), push: vi.fn() }));
@@ -47,11 +47,7 @@ const FINDINGS: FindingRecord[] = [
 ];
 
 function renderWithIntl(ui: React.ReactElement) {
-  return render(
-    <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-      {ui}
-    </NextIntlClientProvider>,
-  );
+  return renderWithProviders(ui);
 }
 
 describe("FindingsPanel (smoke)", () => {
@@ -229,20 +225,12 @@ describe("FindingsPanel — keyboard shortcuts", () => {
     await user.type(screen.getByRole("textbox", { name: "Notes" }), "jkad");
     expect(mutate).not.toHaveBeenCalled();
 
-    rerender(
-      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-        {ui(true)}
-      </NextIntlClientProvider>,
-    );
+    rerender(ui(true));
     await focusPanel(user, panel());
     await user.keyboard("a");
     expect(mutate).not.toHaveBeenCalled();
 
-    rerender(
-      <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
-        {ui(false)}
-      </NextIntlClientProvider>,
-    );
+    rerender(ui(false));
     await user.keyboard("a");
     expect(mutate).toHaveBeenCalledTimes(1);
     expect(mutate).toHaveBeenCalledWith({ findingId: "a1", action: "accept", prId: "pr1" });
