@@ -2,29 +2,6 @@ import { CiMemoryEntry } from '@devdigest/shared';
 import { MEMORY_LINES_MAX, MEMORY_BYTES_MAX } from '../constants.js';
 
 /**
- * True when a `global` entry was learned outside the target repository: one of its sources names
- * another repository, or names none (provenance unknown, so it may come from anywhere).
- * Entries without any source were written by hand and carry no other repository's findings.
- */
-export function isForeignGlobal(entry: CiMemoryEntry, repoId: string): boolean {
-  return entry.scope === 'global' && entry.sources.some((s) => s.repo_id !== repoId);
-}
-
-/**
- * The entries that may be committed to the target repository. `memory.jsonl` is published with the
- * repository, so a repository that is not private (public, or internal to an enterprise) never
- * receives `global` entries learned in other repositories (their text and provenance would leak).
- * Every `repo` entry here is the target repository's own (the store selects them by repository).
- */
-export function publishableMemory(
-  entries: CiMemoryEntry[],
-  target: { repoId: string; isPrivate: boolean },
-): CiMemoryEntry[] {
-  if (target.isPrivate) return entries;
-  return entries.filter((e) => !isForeignGlobal(e, target.repoId));
-}
-
-/**
  * Format memory entries as JSONL (one entry per line).
  * Respects the line and byte limits (CI-AC15):
  * - Max 200 lines

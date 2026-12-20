@@ -117,7 +117,7 @@
       "readOnly": "read-only",
       "editorLabel": "Contents of {path}",
       "runnerNote": "Bundled agent-runner file, {size}. It ships as built; its content is not shown here.",
-      "memoryPublished": "memory.jsonl is published with the repository: anyone who can read the repository can read it. Unless the repository is private, global memory learned in other repositories is left out.",
+      "memoryPublished": "memory.jsonl is committed to the repository: anyone who can read the repository can read it.",
       "error": "The files could not be generated: {message}"
     },
     "configure": {

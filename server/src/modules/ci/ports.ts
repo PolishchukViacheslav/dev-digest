@@ -55,7 +55,7 @@ export interface CiStore {
   /**
    * Memory exported to `.devdigest/memory.jsonl` (decision Q4): every ACTIVE `repo`-scope entry of the
    * target repository plus every active `global` entry of the workspace; `team` and archived entries
-   * excluded. Newest first, ≤ 200. What a public repository may receive is decided in the domain.
+   * excluded. Newest first, ≤ 200.
    */
   memoryForExport(workspaceId: string, repoId: string): Promise<CiMemoryEntry[]>;
 
@@ -139,7 +139,6 @@ export type CiGitHub = Pick<
   | 'listWorkflowRuns'
   | 'listRunArtifacts'
   | 'downloadArtifact'
-  | 'getRepoVisibility'
 >;
 
 /** Resolves the GitHub client; rejects when no token is configured. */

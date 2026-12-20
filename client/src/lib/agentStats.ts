@@ -1,7 +1,7 @@
 /* agentStats — pure helpers shared by the agent Stats tab, Agent Performance and the agent
    cards: periods, accept rate, cost and duration formatting, and the stable agent colour.
    No React, no I/O. Definitions follow specs/export-to-ci.md (decisions Q5, Q14, Q18, Q25). */
-import { NO_VALUE } from "./format";
+import { NO_VALUE, formatCost } from "./format";
 
 /** Selectable periods in days (decision Q14). */
 export const STATS_PERIODS = [7, 30, 90] as const;
@@ -15,9 +15,6 @@ export const RECENT_PERIOD: StatsPeriod = 30;
 
 /** An accept rate at or above this share is shown green, below it amber (CI-AC35, design §12). */
 export const ACCEPT_GOOD_THRESHOLD = 0.6;
-
-/** Below this a cost shows as `<$0.00001` instead of an exponent. */
-const SMALLEST_COST = 0.00001;
 
 const PURPLE = "#8b5cf6";
 const PINK = "#ec4899";
@@ -72,16 +69,9 @@ export function acceptColor(rate: number): string {
   return rate >= ACCEPT_GOOD_THRESHOLD ? "var(--ok)" : "var(--warn)";
 }
 
-/**
- * A non-negative USD amount: `$8.74`, `$0.04`; amounts under a cent keep two significant digits
- * (`$0.00042`) so cheap models don't read as free. Null (unknown cost) → `—`, never `$0`.
- */
+/** A USD amount in the app-wide cost format (`formatCost`); null (unknown cost) → `—`, never `$0`. */
 export function formatUsd(usd: number | null | undefined): string {
-  if (usd == null || !Number.isFinite(usd)) return NO_VALUE;
-  if (usd === 0) return "$0.00";
-  if (usd >= 0.01) return `$${usd.toFixed(2)}`;
-  if (usd < SMALLEST_COST) return `<$${SMALLEST_COST.toFixed(5)}`;
-  return `$${Number(usd.toPrecision(2))}`;
+  return formatCost(usd);
 }
 
 /** Signed change of a cost: `-$0.01`, `+$1.20`, `$0.00`. */

@@ -47,7 +47,7 @@ export function verifyArtifact(
   if (typeof parsed !== 'object' || parsed === null) {
     return { ok: false, reason: 'schema' };
   }
-  if ((parsed as any).schema_version !== 2) {
+  if (!('schema_version' in parsed) || parsed.schema_version !== 2) {
     return { ok: false, reason: 'unsupported_version' };
   }
 

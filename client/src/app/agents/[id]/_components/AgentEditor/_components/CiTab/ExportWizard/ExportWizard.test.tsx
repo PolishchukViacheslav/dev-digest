@@ -200,10 +200,10 @@ describe("ExportWizard", () => {
       "name: DevDigest Review\ntypes: [opened, synchronize]\npost_as: github_review\n",
     );
     expect(within(dialog).getByText("editable")).toBeInTheDocument();
-    // memory.jsonl ships with the repository, and the Preview says so in one line
+    // memory.jsonl is committed with the repository, and the Preview says so in one line
     expect(
       within(dialog).getByText(
-        "memory.jsonl is published with the repository: anyone who can read the repository can read it. Unless the repository is private, global memory learned in other repositories is left out.",
+        "memory.jsonl is committed to the repository: anyone who can read the repository can read it.",
       ),
     ).toBeInTheDocument();
 

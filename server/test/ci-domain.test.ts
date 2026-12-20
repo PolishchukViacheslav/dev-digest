@@ -48,7 +48,7 @@ import {
 import { verifyArtifact } from '../src/modules/ci/domain/artifact-check.js';
 import { buildManifest, manifestToYaml, manifestPath } from '../src/modules/ci/domain/manifest.js';
 import { agentSlug, assignSkillSlugs, deduplicateSlugs } from '../src/modules/ci/domain/slug.js';
-import { memoryToJsonl, estimateMemoryBytes, isForeignGlobal, publishableMemory } from '../src/modules/ci/domain/memory-export.js';
+import { memoryToJsonl, estimateMemoryBytes } from '../src/modules/ci/domain/memory-export.js';
 import { buildIngestRecord } from '../src/modules/ci/domain/ingest-record.js';
 import { validateCiFile } from '../src/modules/ci/domain/ci-file-check.js';
 import { createZip, extractArtifactFromZip } from '../src/modules/ci/domain/zip.js';
@@ -238,6 +238,20 @@ describe('generateGhaWorkflow', () => {
     }
     // the bundled runner (not an npm install) is what runs
     expect(steps.find((s) => s.name === 'Run DevDigest Review')!.run).toBe('node .devdigest/runner/index.js');
+  });
+
+  it('uploads the result artifact even when the review fails, and names the required check (CI-AC16)', () => {
+    const doc = yamlParse(gha()) as any;
+    const steps = doc.jobs.review.steps as Array<Record<string, any>>;
+
+    // the job name is what branch protection lists as the required status check
+    expect(doc.jobs.review.name).toBe('DevDigest Review');
+
+    // a failing review (Fail CI on) must still publish the result for the studio to ingest
+    const upload = steps.find((s) => s.name === 'Upload artifact')!;
+    expect(upload.if).toBe("always() && steps.check-runner.outputs.present == 'true'");
+    expect(upload.with.name).toBe('devdigest-result');
+    expect(upload.with.path).toBe('devdigest-result.json');
   });
 });
 
@@ -684,33 +698,20 @@ describe('memoryToJsonl (CI-AC15)', () => {
   });
 });
 
-describe('publishableMemory: memory.jsonl is published with the repository', () => {
+describe('memoryToJsonl: memory.jsonl carries the repository entries and every global entry (Q4, CI-AC15)', () => {
   const TARGET = 'repo-target';
   const OTHER = 'repo-other';
   const entries: CiMemoryEntry[] = [
     memoryEntry(1, { id: 'own-repo', scope: 'repo', sources: [{ pr: 1, context: 'c', repo_id: TARGET }] }),
     memoryEntry(2, { id: 'global-here', scope: 'global', sources: [{ pr: 2, context: 'c', repo_id: TARGET }] }),
-    memoryEntry(3, { id: 'global-by-hand', scope: 'global', sources: [] }),
-    memoryEntry(4, { id: 'global-elsewhere', scope: 'global', sources: [{ pr: 3, context: 'secret plan', repo_id: OTHER }] }),
-    memoryEntry(5, { id: 'global-mixed', scope: 'global', sources: [{ pr: 4, context: 'c', repo_id: TARGET }, { pr: 5, context: 'c', repo_id: OTHER }] }),
-    memoryEntry(6, { id: 'global-unknown', scope: 'global', sources: [{ pr: 6, context: 'legacy, no repo id' }] }),
+    memoryEntry(3, { id: 'global-elsewhere', scope: 'global', sources: [{ pr: 3, context: 'c', repo_id: OTHER }] }),
+    memoryEntry(4, { id: 'global-by-hand', scope: 'global', sources: [] }),
   ];
 
-  it('keeps every entry for a private repository', () => {
-    // Q4: the repository's entries plus every global entry
-    expect(publishableMemory(entries, { repoId: TARGET, isPrivate: true }).map((e) => e.id)).toEqual(entries.map((e) => e.id));
-  });
-
-  it('drops global entries learned in other repositories, or of unknown origin, for a repository that is not private', () => {
-    const kept = publishableMemory(entries, { repoId: TARGET, isPrivate: false }).map((e) => e.id);
-    // own entries and global entries learned here (or written by hand) stay; anything that may come from elsewhere goes
-    expect(kept).toEqual(['own-repo', 'global-here', 'global-by-hand']);
-    // the decision the export service uses to ask GitHub for the visibility at all
-    expect(entries.filter((e) => isForeignGlobal(e, TARGET)).map((e) => e.id)).toEqual([
-      'global-elsewhere',
-      'global-mixed',
-      'global-unknown',
-    ]);
+  it('writes every global entry, whichever repository it was learned in, newest first', () => {
+    const ids = memoryToJsonl(entries).trimEnd().split('\n').map((l) => JSON.parse(l).id as string);
+    // no visibility filter: all four entries are written, newest (highest updated_at) first
+    expect(ids).toEqual(['global-by-hand', 'global-elsewhere', 'global-here', 'own-repo']);
   });
 });
 

@@ -12,7 +12,7 @@ export class BashSyntaxCheck implements ShellSyntaxCheck {
       // Use stdin by passing the script as input through a child process
       const result = await new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
         const proc = execFile('bash', ['-n'], { timeout: 5000 }, (err, stdout, stderr) => {
-          if (err && (err as any).code !== 0) {
+          if (err && (err as { code?: number | string }).code !== 0) {
             reject({ stderr, message: err.message });
           } else {
             resolve({ stdout, stderr });
@@ -22,9 +22,10 @@ export class BashSyntaxCheck implements ShellSyntaxCheck {
         proc.stdin?.end();
       });
       return { valid: true };
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const failure = err as { stderr?: string; message?: string };
       // Extract the first line of stderr as the error reason
-      const stderr = err.stderr || err.message || String(err);
+      const stderr = failure.stderr || failure.message || String(err);
       const lines = stderr.split('\n');
       const reason = lines[0] || 'Unknown syntax error';
       return { valid: false, reason };

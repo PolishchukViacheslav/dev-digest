@@ -11,7 +11,6 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
-  RepoVisibility,
   WorkflowRunMeta,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
@@ -472,7 +471,7 @@ export class OctokitGitHubClient implements GitHubClient {
             archive_format: 'zip',
           });
 
-          const buffer = Buffer.from(res.data as any);
+          const buffer = Buffer.from(res.data as unknown as ArrayBuffer);
           if (buffer.length > maxBytes) {
             throw new Error(`Artifact exceeds ${maxBytes} bytes: ${buffer.length}`);
           }
@@ -500,22 +499,6 @@ export class OctokitGitHubClient implements GitHubClient {
             return 'closed';
           }
           return 'open';
-        })(),
-        TIMEOUT,
-      ),
-    );
-  }
-
-  async getRepoVisibility(repo: RepoRef): Promise<RepoVisibility> {
-    return withRetry(() =>
-      withTimeout(
-        (async () => {
-          const { data } = await this.octokit.rest.repos.get({ owner: repo.owner, repo: repo.name });
-          if (data.visibility === 'public' || data.visibility === 'private' || data.visibility === 'internal') {
-            return data.visibility;
-          }
-          // `visibility` is absent on some GitHub versions; `private` is always there.
-          return data.private ? 'private' : 'public';
         })(),
         TIMEOUT,
       ),

@@ -28,9 +28,11 @@ describe("agentStats helpers", () => {
     expect(formatUsd(0)).toBe("$0.00");
     expect(formatUsd(8.744)).toBe("$8.74");
     expect(formatUsd(0.04)).toBe("$0.04");
-    // cheap models keep two significant digits instead of rounding to $0.00
-    expect(formatUsd(0.00042)).toBe("$0.00042");
-    expect(formatUsd(0.000001)).toBe("<$0.00001");
+    // the shared app-wide format: up to 3 decimals under $1, tiny positive amounts collapse to <$0.001
+    expect(formatUsd(0.00072)).toBe("$0.001");
+    expect(formatUsd(0.014)).toBe("$0.014");
+    expect(formatUsd(0.00042)).toBe("<$0.001");
+    expect(formatUsd(0.000001)).toBe("<$0.001");
 
     expect(costDelta(0.04, 0.05)).toBeCloseTo(-0.01);
     expect(costDelta(0.04, null)).toBeNull();

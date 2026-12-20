@@ -5,7 +5,7 @@ import { generateCiFile } from '../domain/ci-files.js';
 import { validateCiFile } from '../domain/ci-file-check.js';
 import { createZip } from '../domain/zip.js';
 import { ciFileVersion, prNumberFromUrl } from '../domain/installation.js';
-import { isForeignGlobal, memoryToJsonl, publishableMemory } from '../domain/memory-export.js';
+import { memoryToJsonl } from '../domain/memory-export.js';
 import { agentSlug, assignSkillSlugs } from '../domain/slug.js';
 import { CI_BRANCH, CI_MEMORY_FILE, CI_RUNNER_DIR, CI_SKILLS_DIR, SETUP_PR_TITLE } from '../constants.js';
 import type {
@@ -106,8 +106,7 @@ export class CiExportService {
   constructor(private readonly deps: CiExportServiceDeps) {}
 
   /**
-   * The files that would be created (CI-AC3). Nothing is written. GitHub is asked only for the
-   * repository's visibility, and only when global memory from other repositories is at stake.
+   * The files that would be created (CI-AC3). Nothing is written and GitHub is not called.
    */
   async preview(workspaceId: string, agentId: string, input: CiExportInput): Promise<CiExport> {
     const { files } = await this.assemble(workspaceId, agentId, input, { forWrite: false });
@@ -254,7 +253,7 @@ export class CiExportService {
     });
     // an update reuses the stored manifest path, so renaming the agent never leaves two manifests
     const mPath = ownInstallation?.manifest_path ?? manifestPath(agent.name);
-    const memory = memoryToJsonl(await this.exportableMemory(workspaceId, repo));
+    const memory = memoryToJsonl(await this.deps.store.memoryForExport(workspaceId, repo.id));
 
     const generated = generateCiFile({
       target: input.target,
@@ -279,29 +278,6 @@ export class CiExportService {
       ciFile,
     ];
     return { agent, repo, manifestPath: mPath, ciFile, files };
-  }
-
-  /**
-   * Memory for `.devdigest/memory.jsonl` (Q4: the repository's entries + global ones). The file is
-   * published with the repository, so global entries learned in other repositories are kept only
-   * when GitHub says the repository is private. The visibility is asked only when such an entry
-   * exists (Install stays within its GitHub call budget otherwise); when it cannot be read, the
-   * repository is treated as public (fail closed).
-   */
-  private async exportableMemory(workspaceId: string, repo: CiRepoRef) {
-    const entries = await this.deps.store.memoryForExport(workspaceId, repo.id);
-    if (!entries.some((e) => isForeignGlobal(e, repo.id))) return entries;
-    let isPrivate = false;
-    try {
-      const github = await this.deps.github();
-      isPrivate = (await github.getRepoVisibility(repoRef(repo.fullName))) === 'private';
-    } catch (err) {
-      this.deps.logger.warn('ci.export.visibility_unknown', {
-        repo: repo.fullName,
-        reason: err instanceof Error ? err.message : String(err),
-      });
-    }
-    return publishableMemory(entries, { repoId: repo.id, isPrivate });
   }
 
   /** CI-AC7: YAML targets must parse, the CLI script must pass `bash -n`. */
