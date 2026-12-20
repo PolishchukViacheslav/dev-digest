@@ -130,3 +130,12 @@ All paths are relative to ``. Short forms: `S/` = `server/src/`, `T/` = `server/
 | DC-8 evals | `pnpm eval:quality` 17 skills, 0 failures. `eval:workflow` 5/6; the failing case (insights loop → `reviewer-core/INSIGHTS.md`) is flaky on main too: 5 repeats gave main 2/5, this branch 1/5, same failure (the model reads the root `INSIGHTS.md`) — not caused by this branch | — |
 
 Counts after the addendum: P1 20/20, P2 17/17, P3 1/1 — **38/38 closed**. Process notes (DC-5 more than two fix rounds, DC-6 two files outside the ownership table after the merge wiring) are recorded in `docs/retros/`.
+
+## Addendum — integrated check on the merged branch (2026-12-21)
+
+Both features on one branch (multi-agent review merged in), stack on API :3201 / DB `devdigest_ci`:
+
+- Multi-agent run on demo PR #2 (Security + General): 7.4 s total, $0.00115, 4 + 5 findings, 1 disagreement group (multi-run 311958d3).
+- The same PR's CI run ingested by Refresh shows in CI Runs with Trace and Actions links in view at 1440 px (`9b14ed5`), and its trace opens in the shared drawer with CI provenance.
+- Sidebar GLOBAL shows Memory, Multi-Agent Review, Agent Performance and CI Runs; the export wizard's four steps are captured in `specs/assets/export-to-ci/screens/export-wizard-*.png`.
+- Merging into `main` and the post-merge product check stay with the owner (DC-9, DC-10).
