@@ -1,11 +1,5 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { ciQueries } from "../queries/ciQueries";
+import { useQuery } from "@tanstack/react-query";
+import { ciQueries, type CiRunsFilter } from "../queries/ciQueries";
 
-export const useGetCiRuns = (filters?: {
-  days?: number;
-  agent?: string;
-  repo?: string;
-  status?: string;
-  source?: string;
-  limit?: number;
-}) => useSuspenseQuery(ciQueries.runs(filters));
+/** Ingested CI runs, newest first. A plain query: callers render their own skeleton and error state. */
+export const useGetCiRuns = (filter: CiRunsFilter = {}) => useQuery(ciQueries.runs(filter));

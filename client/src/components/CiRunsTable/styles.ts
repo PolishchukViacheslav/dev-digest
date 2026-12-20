@@ -1,63 +1,144 @@
 import type { CSSProperties } from "react";
-import type { CiRunStatus } from "@devdigest/shared";
 
 export const s = {
+  frame: {
+    border: "1px solid var(--border)",
+    borderRadius: 10,
+    background: "var(--bg-elevated)",
+    overflowX: "auto",
+  } satisfies CSSProperties,
   table: {
     width: "100%",
     borderCollapse: "collapse",
-    fontSize: 13,
+    fontSize: 12.5,
   } satisfies CSSProperties,
   th: {
     textAlign: "left",
-    padding: "8px 12px",
-    fontSize: 11,
-    fontWeight: 600,
+    padding: "10px 12px",
+    fontSize: 10.5,
+    fontWeight: 700,
+    letterSpacing: "0.04em",
+    textTransform: "uppercase",
     color: "var(--text-muted)",
+    background: "var(--bg-surface)",
     borderBottom: "1px solid var(--border)",
+    whiteSpace: "nowrap",
   } satisfies CSSProperties,
   td: {
-    padding: "10px 12px",
+    padding: "12px 12px",
     borderBottom: "1px solid var(--border)",
+    verticalAlign: "middle",
   } satisfies CSSProperties,
-  prColumn: {
+  timestamp: {
+    fontSize: 11,
+    color: "var(--text-secondary)",
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties,
+  prCell: {
     display: "flex",
     flexDirection: "column",
     gap: 2,
+    minWidth: 180,
+    maxWidth: 360,
+  } satisfies CSSProperties,
+  prRepo: {
+    fontSize: 11,
+    color: "var(--text-muted)",
+  } satisfies CSSProperties,
+  prLine: {
+    display: "flex",
+    alignItems: "baseline",
+    gap: 6,
+    minWidth: 0,
   } satisfies CSSProperties,
   prNumber: {
-    fontWeight: 600,
-    color: "var(--text-primary)",
+    fontSize: 11,
+    color: "var(--accent-text)",
+    flexShrink: 0,
   } satisfies CSSProperties,
   prTitle: {
+    fontSize: 12.5,
+    color: "var(--text-primary)",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    minWidth: 0,
+  } satisfies CSSProperties,
+  agent: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
     fontSize: 12,
     color: "var(--text-secondary)",
+    whiteSpace: "nowrap",
   } satisfies CSSProperties,
-  findingsGroup: {
-    display: "flex",
-    gap: 4,
-  } satisfies CSSProperties,
-  statusBadge: (status: CiRunStatus): CSSProperties => ({
-    display: "inline-block",
-    padding: "2px 8px",
-    borderRadius: 4,
-    fontSize: 11,
-    fontWeight: 600,
-    backgroundColor:
-      status === "succeeded"
-        ? "var(--ok-bg)"
-        : status === "no_findings"
-          ? "var(--info-bg)"
-          : "var(--crit-bg)",
-    color: status === "succeeded" ? "var(--ok)" : status === "no_findings" ? "var(--info)" : "var(--crit)",
-  }),
-  actions: {
-    textAlign: "right",
-    padding: "10px 12px",
-    borderBottom: "1px solid var(--border)",
+  agentIcon: { color: "var(--text-muted)", flexShrink: 0 } satisfies CSSProperties,
+  num: {
     fontSize: 12,
+    whiteSpace: "nowrap",
   } satisfies CSSProperties,
-  actionLink: {
-    color: "var(--accent)",
-    textDecoration: "none",
+  muted: {
+    fontSize: 12,
+    color: "var(--text-muted)",
   } satisfies CSSProperties,
+  cost: {
+    fontSize: 12,
+    color: "var(--text-secondary)",
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties,
+  findings: {
+    display: "flex",
+    gap: 7,
+  } satisfies CSSProperties,
+  finding: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 3,
+    fontSize: 11.5,
+    fontWeight: 600,
+  } satisfies CSSProperties,
+  verdict: {
+    fontSize: 12,
+    color: "var(--text-secondary)",
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties,
+  links: {
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties,
+  link: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+    fontSize: 12,
+    color: "var(--accent-text)",
+  } satisfies CSSProperties,
+  skeleton: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 10,
+    padding: 16,
+  } satisfies CSSProperties,
+  notice: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 8,
+    padding: "9px 12px",
+    borderRadius: 8,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: "var(--border)",
+    background: "var(--bg-surface)",
+    fontSize: 12.5,
+    color: "var(--text-secondary)",
+    lineHeight: 1.5,
+  } satisfies CSSProperties,
+  noticeWarn: {
+    borderColor: "var(--warn)",
+    background: "var(--warn-bg)",
+    color: "var(--text-primary)",
+  } satisfies CSSProperties,
+  noticeIcon: { flexShrink: 0, marginTop: 2 } satisfies CSSProperties,
 } as const;

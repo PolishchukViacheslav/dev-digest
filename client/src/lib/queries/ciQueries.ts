@@ -1,48 +1,73 @@
-/* ciQueries — CI installations, runs, preview. No 'use client': server prefetch can
-   import it too. Reads only: nothing here starts a network call except the preview,
-   which is a query that burns an API call each time. */
+/* ciQueries — CI installations, runs and the export preview. No 'use client': server prefetch can
+   import it too. The preview is a dry-run POST; it writes nothing and calls no GitHub API. */
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
-import type { CiExport, CiExportInputBody, CiInstallation, CiRun, CiRefreshResult } from "@devdigest/shared";
+import type {
+  CiExport,
+  CiInstallation,
+  CiRun,
+  CiRunStatus,
+  CiPostAs,
+  CiTarget,
+  CiTrigger,
+} from "@devdigest/shared";
 import { api } from "../api";
+
+/** Filters of `GET /ci/runs`; every field is optional and absent means "all". */
+export interface CiRunsFilter {
+  days?: 7 | 30 | 90;
+  agent?: string;
+  repo?: string;
+  status?: CiRunStatus;
+  source?: "gha";
+  limit?: number;
+}
+
+/** What the preview is generated from. The CI-file override is left out on purpose: the server
+ *  previews the generated file, and an edit must not refetch the preview on every keystroke. */
+export interface CiPreviewInput {
+  repo: string;
+  target: CiTarget;
+  triggers: CiTrigger[];
+  post_as: CiPostAs;
+}
+
+function runsSearch(filter: CiRunsFilter): string {
+  const params = new URLSearchParams();
+  if (filter.days) params.set("days", String(filter.days));
+  if (filter.agent) params.set("agent", filter.agent);
+  if (filter.repo) params.set("repo", filter.repo);
+  if (filter.status) params.set("status", filter.status);
+  if (filter.source) params.set("source", filter.source);
+  if (filter.limit) params.set("limit", String(filter.limit));
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
 
 export const ciQueries = {
   all: () => ["ci"] as const,
 
-  /** All installations for an agent. */
+  /** Prefix of every agent's installations list (refresh and install invalidate it). */
+  installationsAll: () => [...ciQueries.all(), "installations"] as const,
+  /** All installations of one agent, with update_available, runs_ingested and last_run. */
   installations: (agentId: string) =>
     queryOptions({
-      queryKey: [...ciQueries.all(), "installations", agentId] as const,
+      queryKey: [...ciQueries.installationsAll(), agentId] as const,
       queryFn: () => api.get<CiInstallation[]>(`/agents/${encodeURIComponent(agentId)}/ci-installations`),
     }),
 
-  /** All CI runs with optional filters. */
-  runs: (filters?: {
-    days?: number;
-    agent?: string;
-    repo?: string;
-    status?: string;
-    source?: string;
-    limit?: number;
-  }) => {
-    const params = new URLSearchParams();
-    if (filters?.days) params.append("days", String(filters.days));
-    if (filters?.agent) params.append("agent", filters.agent);
-    if (filters?.repo) params.append("repo", filters.repo);
-    if (filters?.status) params.append("status", filters.status);
-    if (filters?.source) params.append("source", filters.source);
-    if (filters?.limit) params.append("limit", String(filters.limit));
-
-    const queryStr = params.toString();
-    return queryOptions({
-      queryKey: [...ciQueries.all(), "runs", filters] as const,
-      queryFn: () => api.get<CiRun[]>(`/ci/runs?${queryStr}`),
+  /** Prefix of every CI runs list (refresh and install invalidate it). */
+  runsAll: () => [...ciQueries.all(), "runs"] as const,
+  /** Ingested CI runs, newest first. Keeps the previous rows on screen while a new filter loads. */
+  runs: (filter: CiRunsFilter = {}) =>
+    queryOptions({
+      queryKey: [...ciQueries.runsAll(), filter] as const,
+      queryFn: () => api.get<CiRun[]>(`/ci/runs${runsSearch(filter)}`),
       placeholderData: keepPreviousData,
-    });
-  },
+    }),
 
-  /** Preview of CI export — files to be created. POST as a query since it
-      takes parameters and has no server-side effects (dry run). Always fresh. */
-  preview: (agentId: string, input: CiExportInputBody) =>
+  /** The files an export would create (dry run). Always fresh: the agent, its skills and memory
+   *  may have changed since the last look. */
+  preview: (agentId: string, input: CiPreviewInput) =>
     queryOptions({
       queryKey: [...ciQueries.all(), "preview", agentId, input] as const,
       queryFn: () =>

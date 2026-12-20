@@ -1,1 +1,0 @@
-export { CiRunsTable } from "./CiRunsTable";
