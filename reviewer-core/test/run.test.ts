@@ -1,4 +1,10 @@
-import { describe, it, expect } from 'vitest';
+// Covers:
+// - reviewPullRequest reports one calls[] entry per model call, with per-call tokens, cost and duration
+// - map-reduce labels calls by file path; single-pass records exactly one call
+// - outcome token/cost totals equal the sum of calls[]; an unknown call cost makes the total unknown (null)
+// - sections describes the same prompt assembly as `assembly` (memory section present only with memory)
+// - grounding "{kept}/{total} passed" is paired with every dropped finding and its reason
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { LLMProvider, StructuredResult } from '@devdigest/shared';
 import { MockLLMProvider, MockGitClient } from '../../server/src/adapters/mocks.js';
 import { reviewPullRequest } from '../src/index.js';
@@ -134,5 +140,141 @@ describe('reviewPullRequest (engine)', () => {
     await reviewPullRequest({ systemPrompt: 's', model: 'm', diff, llm: recorder, sessionId: 'sess-abc' });
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((s) => s === 'sess-abc')).toBe(true);
+  });
+});
+
+describe('reviewPullRequest — per-call usage tracking (MAR-AC22)', () => {
+  const FILES = ['src/a.ts', 'src/b.ts'];
+  const rawDiff = FILES.map(
+    (f) =>
+      `diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n@@ -10,3 +10,4 @@\n   port: 3000,\n+  key: "x",\n   other: y,`,
+  ).join('\n');
+
+  const finding = (id: string, file: string, line: number) => ({
+    id,
+    severity: 'WARNING',
+    category: 'bug',
+    title: `finding ${id}`,
+    file,
+    start_line: line,
+    end_line: line,
+    rationale: 'r',
+    confidence: 0.9,
+    kind: 'finding',
+  });
+
+  // Deterministic provider: usage per call is fixed; the finding returned depends on
+  // which file's diff slice the prompt carries. a.ts also yields one phantom line.
+  function fakeLlm(usage: { tokensIn: number; tokensOut: number; costUsd: number | null }[]): LLMProvider {
+    let i = 0;
+    return {
+      id: 'openrouter',
+      async completeStructured<T>(req): Promise<StructuredResult<T>> {
+        const u = usage[i++]!;
+        const user = req.messages[1]!.content;
+        const findings = [] as unknown[];
+        if (user.includes('a/src/a.ts')) {
+          findings.push(finding('a1', 'src/a.ts', 11), finding('a-phantom', 'src/a.ts', 999));
+        }
+        if (user.includes('a/src/b.ts')) findings.push(finding('b1', 'src/b.ts', 11));
+        const data = { verdict: 'comment', summary: 's', score: 50, findings };
+        return { data: data as unknown as T, model: req.model, ...u, raw: 'raw', attempts: 1 };
+      },
+      async listModels() {
+        return [];
+      },
+      async complete() {
+        throw new Error('not used');
+      },
+      async embed() {
+        return [];
+      },
+    };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('map-reduce records one call per file; totals are their sum; sections and grounding are reported', async () => {
+    const diff = await new MockGitClient({ diff: rawDiff }).diff();
+    const outcome = await reviewPullRequest({
+      systemPrompt: 'sys',
+      model: 'm',
+      diff,
+      llm: fakeLlm([
+        { tokensIn: 100, tokensOut: 10, costUsd: 0.5 },
+        { tokensIn: 200, tokensOut: 20, costUsd: 0.25 },
+      ]),
+      strategy: 'map-reduce',
+      memory: ['prefer early returns'],
+    });
+
+    // one model call per file, labelled by path, each with tokens in/out, cost and duration
+    expect(outcome.mode).toBe('map-reduce');
+    expect(outcome.calls).toHaveLength(2);
+    expect(outcome.calls.map((c) => c.label)).toEqual(FILES);
+    expect(outcome.calls[0]).toMatchObject({ tokensIn: 100, tokensOut: 10, costUsd: 0.5, ms: expect.any(Number) });
+    expect(outcome.calls[1]).toMatchObject({ tokensIn: 200, tokensOut: 20, costUsd: 0.25, ms: expect.any(Number) });
+
+    // run totals equal the sum of the per-call usage
+    expect(outcome.tokensIn).toBe(300);
+    expect(outcome.tokensOut).toBe(30);
+    expect(outcome.costUsd).toBe(0.75);
+
+    // prompt section stats are reported for the trace, including the memory block
+    expect(outcome.sections.length).toBeGreaterThan(0);
+    expect(outcome.sections.find((s) => s.section === 'memory')).toMatchObject({
+      trusted: false,
+      estTokens: expect.any(Number),
+    });
+    expect(outcome.sections.find((s) => s.section === 'diff')).toBeDefined();
+    expect(outcome.assembly.memory).toContain('prefer early returns');
+
+    // grounding gate: "{kept}/{total} passed" with every dropped finding and a reason
+    expect(outcome.grounding).toBe('2/3 passed');
+    expect(outcome.dropped).toHaveLength(1);
+    expect(outcome.dropped[0]).toMatchObject({
+      finding: { id: 'a-phantom' },
+      reason: expect.any(String),
+    });
+  });
+
+  it('single-pass records exactly one call labelled "all files"', async () => {
+    const diff = await new MockGitClient({ diff: rawDiff }).diff();
+    const outcome = await reviewPullRequest({
+      systemPrompt: 'sys',
+      model: 'm',
+      diff,
+      llm: fakeLlm([{ tokensIn: 7, tokensOut: 3, costUsd: 0.01 }]),
+      strategy: 'single-pass',
+    });
+
+    expect(outcome.calls).toHaveLength(1);
+    expect(outcome.calls[0]).toMatchObject({ label: 'all files', tokensIn: 7, tokensOut: 3, costUsd: 0.01 });
+    // without memory there is no memory section
+    expect(outcome.sections.some((s) => s.section === 'memory')).toBe(false);
+  });
+
+  it('an unknown call cost stays null per call and makes the total null (never coerced to 0)', async () => {
+    const diff = await new MockGitClient({ diff: rawDiff }).diff();
+    const outcome = await reviewPullRequest({
+      systemPrompt: 'sys',
+      model: 'm',
+      diff,
+      llm: fakeLlm([
+        { tokensIn: 1, tokensOut: 1, costUsd: 0.5 },
+        { tokensIn: 1, tokensOut: 1, costUsd: null },
+      ]),
+      strategy: 'map-reduce',
+    });
+
+    expect(outcome.calls[0]!.costUsd).toBe(0.5);
+    expect(outcome.calls[1]!.costUsd).toBeNull();
+    expect(outcome.costUsd).toBeNull();
   });
 });
