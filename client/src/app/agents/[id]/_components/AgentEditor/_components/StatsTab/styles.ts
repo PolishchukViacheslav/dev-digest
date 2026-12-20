@@ -86,5 +86,4 @@ export const s = {
     color: "var(--text-secondary)",
     textUnderlineOffset: 2,
   } satisfies CSSProperties,
-  traceNone: { fontSize: 12.5, color: "var(--text-muted)" } satisfies CSSProperties,
 } as const;

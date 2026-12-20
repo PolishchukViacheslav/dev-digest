@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { CiRefreshResult, CiRun } from "@devdigest/shared";
+import type { CiRefreshResult, CiRun, RunTrace } from "@devdigest/shared";
 import { jsonResponse, renderWithProviders } from "@/test/utils";
 import { CiRunsView } from "./CiRunsView";
 
@@ -64,6 +64,8 @@ type Api = {
   runsStatus?: number;
   refresh: CiRefreshResult;
   agents?: typeof AGENTS;
+  /** Stored traces by agent run id (`GET /runs/:id/trace`). */
+  traces?: Record<string, RunTrace>;
   calls: { method: string; path: string; search: string }[];
 };
 
@@ -82,6 +84,9 @@ function mockApi(api: Api) {
       if (url.pathname === "/ci/refresh" && method === "POST") return jsonResponse(api.refresh);
       if (url.pathname === "/agents") return jsonResponse(api.agents ?? AGENTS);
       if (url.pathname === "/repos") return jsonResponse([]);
+      const traceRunId = /^\/runs\/([^/]+)\/trace$/.exec(url.pathname)?.[1];
+      const trace = traceRunId ? api.traces?.[traceRunId] : undefined;
+      if (trace) return jsonResponse(trace);
       return jsonResponse({ error: { code: "not_found", message: "not found" } }, 404);
     }),
   );
@@ -128,6 +133,76 @@ describe("CiRunsView", () => {
     expect(await screen.findByText("Fix flaky checkout test")).toBeInTheDocument();
     expect(await screen.findByText("1 new CI run ingested")).toBeInTheDocument();
     expect(count(api, "POST", "/ci/refresh")).toBe(2);
+  });
+
+  it("opens a run's trace in place from its Trace link, with the CI provenance, and keeps the filters on close (CI-AC20, CI-AC36)", async () => {
+    const ciTrace: RunTrace = {
+      config: {
+        agent: "Security Reviewer",
+        version: "5",
+        provider: "openrouter",
+        model: "m-1",
+        pr: 482,
+        source: "ci",
+        commit_sha: "fedcba9876543210fedcba9876543210fedcba98",
+        config_sha: null,
+        runner_version: "0.9.0",
+        dependencies: { reviewer_core: "0.4.0", node: "22.12.0" },
+        repository: "acme/payments-api",
+        actions_run_url: "https://github.com/acme/payments-api/actions/runs/1",
+      },
+      stats: {
+        duration_ms: 7000,
+        tokens_in: 900,
+        tokens_out: 100,
+        findings: 1,
+        grounding: "1/1 passed",
+        cost_usd: 0.05,
+      },
+      prompt_assembly: { system: "", user: "" },
+      tool_calls: [],
+      raw_output: "",
+      memory_pulled: [],
+      specs_read: [],
+      log: [{ t: "00.20", kind: "info", msg: "[agent-runner] diff: 3 files" }],
+    };
+    const api: Api = {
+      runs: [ciRun("a", "Add rate limiting")],
+      refresh: REFRESHED,
+      traces: { "run-a": ciTrace },
+      calls: [],
+    };
+    mockApi(api);
+    const user = userEvent.setup();
+
+    nav.search = "days=30";
+    const { unmount } = renderWithProviders(<CiRunsView />);
+    // the Trace link opens the drawer on this page, keeping the filters
+    expect(await screen.findByRole("link", { name: "Trace of #482" })).toHaveAttribute(
+      "href",
+      "/ci-runs?days=30&trace=run-a",
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    unmount();
+
+    nav.search = "days=30&trace=run-a";
+    renderWithProviders(<CiRunsView />);
+    const drawer = await screen.findByRole("dialog", { name: "Agent run · Security Reviewer" });
+    // CI-AC36: source CI, manifest version, short commit, runner and dependency versions, Actions link
+    expect(await within(drawer).findByText("v5")).toBeInTheDocument();
+    expect(within(drawer).getByText("fedcba9")).toBeInTheDocument();
+    expect(within(drawer).getByText("0.9.0")).toBeInTheDocument();
+    expect(within(drawer).getByText("reviewer_core 0.4.0 · node 22.12.0")).toBeInTheDocument();
+    expect(within(drawer).getByRole("link", { name: "Open on GitHub Actions" })).toHaveAttribute(
+      "href",
+      "https://github.com/acme/payments-api/actions/runs/1",
+    );
+    // the runner log is on the Live log tab
+    await user.click(within(drawer).getByText("log"));
+    expect(within(drawer).getByText("[agent-runner] diff: 3 files")).toBeInTheDocument();
+
+    await user.click(within(drawer).getByRole("button", { name: "Close" }));
+    expect(nav.router.replace).toHaveBeenLastCalledWith("/ci-runs?days=30", { scroll: false });
   });
 
   it("reads the filters from the URL and writes chip choices back to it (CI-AC21)", async () => {

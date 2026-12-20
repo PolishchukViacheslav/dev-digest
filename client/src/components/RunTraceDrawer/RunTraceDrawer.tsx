@@ -22,7 +22,8 @@ export interface RunTraceDrawerProps {
   /** Title context (agent name / PR number). */
   agentName?: string | null;
   prNumber?: number | null;
-  /** Persisted findings of this run (shown in the Findings section). */
+  /** Persisted findings of this run (the Findings section). Omitted: the section is not shown (a page
+   *  that opens a run by id only, e.g. from `?trace=`, has no findings to list). */
   findings?: FindingRecord[];
   /** When true, the drawer defaults to the live log and streams SSE. */
   running?: boolean;
@@ -38,7 +39,7 @@ export function RunTraceDrawer({
   runId,
   agentName,
   prNumber,
-  findings = [],
+  findings,
   running = false,
   onClose,
 }: RunTraceDrawerProps) {
@@ -72,7 +73,9 @@ export function RunTraceDrawer({
   const persistedLog: LogLine[] = traceLog(trace);
   const shownLog = running ? log : persistedLog;
 
-  const prCtx = prNumber != null ? `${t("drawer.pr", { number: prNumber })} · ` : "";
+  // Opened by run id only (`?trace=`), the PR number comes from the trace itself.
+  const pr = prNumber ?? trace?.config.pr ?? null;
+  const prCtx = pr != null ? `${t("drawer.pr", { number: pr })} · ` : "";
   const subtitle = `${prCtx}${stillRunning ? t("drawer.running") : t("drawer.completed")}`;
 
   return (

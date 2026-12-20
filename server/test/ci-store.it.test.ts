@@ -1,6 +1,7 @@
 // Covers:
 // - findRepoByFullName is workspace-scoped and returns the default branch
-// - memoryForExport: repo entries of the target repo + global entries, no team, no other repo or workspace (Q4, CI-AC15)
+// - memoryForExport: repo entries of the target repo + global entries, no team, no other repo or workspace (Q4, CI-AC15);
+//   archived entries are never exported; learned entries keep their provenance sources (repo_id, severity, …)
 // - installations: upsert inserts then updates one row per (workspace, repo); read back in the CiInstallation shape
 //   with update_available, runs_ingested and last_run (scoped to the installation) (CI-AC22, CI-AC24)
 // - one repository can be served by only one agent per workspace (CI-AC7)
@@ -183,6 +184,54 @@ d('CiRepository (Testcontainers pg)', () => {
     expect(entries[0]).toMatchObject({ scope: 'global', confidence: 1, sources: [] });
     expect(entries[0]!.content).toHaveLength(2000);
     expect(entries[1]).toMatchObject({ scope: 'repo', kind: 'convention', confidence: 0.8, sources: [{ pr: 3, context: 'c' }] });
+  });
+
+  it('never exports archived entries, and maps entries learned by the multi-agent memory with full provenance', async () => {
+    const at = (iso: string) => new Date(iso);
+    const learned = {
+      pr: 12,
+      context: 'Learned from a dismissed finding',
+      repo_id: repoId,
+      finding_id: 'f-1',
+      run_id: 'run-1',
+      multi_run_id: 'mr-1',
+      agent_id: agentA,
+      agent_name: 'Agent A',
+      decision: 'dismissed',
+      file: 'src/a.ts',
+      start_line: 4,
+      end_line: 6,
+      title: 'Use const',
+      category: 'style',
+      severity: 'SUGGESTION',
+    } as const;
+    const history = [{ action: 'created', at: '2026-12-01T00:00:00Z', by: 'u', reason: null, related_ids: [] }];
+    await db()
+      .insert(t.memory)
+      .values([
+        { workspaceId: ws, repoId, scope: 'repo', kind: 'learning', content: 'active learned', confidence: 0.6, sources: [learned], state: 'active', history, findingId: '00000000-0000-4000-8000-0000000000f1', lastUsedAt: at('2026-12-07T00:00:00Z'), updatedAt: at('2026-12-02T00:00:00Z') },
+        { workspaceId: ws, repoId, scope: 'repo', kind: 'learning', content: 'archived repo entry', state: 'archived', history, updatedAt: at('2026-12-05T00:00:00Z') },
+        { workspaceId: ws, repoId: null, scope: 'global', kind: 'decision', content: 'archived global entry', state: 'archived', updatedAt: at('2026-12-06T00:00:00Z') },
+        { workspaceId: ws, repoId: null, scope: 'global', kind: 'convention', content: 'active global', confidence: 0.9, sources: [{ ...learned, repo_id: otherRepoId }], updatedAt: at('2026-12-03T00:00:00Z') },
+      ]);
+
+    const entries = await store.memoryForExport(ws, repoId);
+
+    // archived entries (repo or global) are left out; the active repo + global entries stay, newest first
+    expect(entries.map((e) => e.content)).toEqual(['active global', 'active learned']);
+    // every line still satisfies the shared contract, with the new provenance fields kept and state/history not exported
+    for (const e of entries) expect(CiMemoryEntry.safeParse(e).success).toBe(true);
+    expect(entries[1]).toEqual({
+      id: expect.any(String),
+      scope: 'repo',
+      kind: 'learning',
+      content: 'active learned',
+      confidence: 0.6,
+      sources: [learned],
+      updated_at: '2026-12-02T00:00:00.000Z',
+    });
+    // the global entry keeps the repository it was learned in, so the export can tell it is foreign
+    expect(entries[0]!.sources[0]).toMatchObject({ repo_id: otherRepoId, severity: 'SUGGESTION' });
   });
 
   it('upserts one installation per (workspace, repo) and returns it in the CiInstallation shape', async () => {

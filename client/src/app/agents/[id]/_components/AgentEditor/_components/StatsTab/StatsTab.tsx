@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 import { Card, Donut, EmptyState, ErrorState, SectionLabel, Skeleton } from "@devdigest/ui";
+import { RunTraceSlot } from "@/components/RunTraceSlot/RunTraceSlot";
 import { MEMORY_BAR_COLOR } from "@/lib/agentStats";
 import { useGetAgentStats } from "@/lib/hooks/useGetAgentStats";
 import { categorySegments } from "./helpers";
@@ -15,8 +16,18 @@ const SKELETON_CARDS = ["runs", "cost", "duration", "accept"] as const;
 
 const formatCount = (n: number) => String(n);
 
-/** The agent editor's Stats tab: the last 30 days of local and CI runs (CI-AC26–29, design §9). */
+/** The agent editor's Stats tab: the last 30 days of local and CI runs (CI-AC26–29, design §9).
+ *  "View trace" in the run history opens the run's trace in place (`?trace=`). */
 export function StatsTab({ agentId }: { agentId: string }) {
+  return (
+    <>
+      <StatsContent agentId={agentId} />
+      <RunTraceSlot />
+    </>
+  );
+}
+
+function StatsContent({ agentId }: { agentId: string }) {
   const t = useTranslations("agentPerformance.statsTab");
   const { data: stats, isLoading, isError, refetch } = useGetAgentStats(agentId);
 

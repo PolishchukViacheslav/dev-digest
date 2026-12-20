@@ -4,7 +4,8 @@
 // - findings and runs outside the window, of another agent or another workspace are not counted
 // - CI runs: their findings count in severity / category totals but never in the accept rate (Q5); their repository
 //   and PR number come from ci_runs, cost and duration from agent_runs (CI-AC27, CI-AC29)
-// - previous-period cost and accept rate; six weekly severity bars; top skills / memory from run traces (CI-AC27, 28)
+// - previous-period cost and accept rate; six weekly severity bars; top skills / memory from run traces (CI-AC27, 28);
+//   memory is counted per entry id (an edited entry once, two entries with equal text twice)
 // - runs split into local and CI; the newest 20 appear in the run history (CI-AC29, Q24)
 // - an unknown agent or one from another workspace is refused
 // - performance: cost by agent and by model excludes runs with unknown cost; unknown-cost runs are counted (CI-AC32)
@@ -298,6 +299,27 @@ d('agent stats (Testcontainers pg)', () => {
     expect(stats.top_memory).toEqual([
       { text: 'Prefer small PRs', share: 1 },
       { text: `Use parameterised queries ${'x'.repeat(200)}`.slice(0, 120), share: 0.5 },
+    ]);
+  });
+
+  it('counts most-pulled memory per entry in the shape memory selection writes ({ id, scope, kind, pr, text }) (CI-AC28)', async () => {
+    const pulled = (id: string, text: string) => ({ id, scope: 'repo', kind: 'convention', pr: null, text });
+    const r1 = await addRun({ agentId: agentA, ranAt: daysAgo(3) });
+    const r2 = await addRun({ agentId: agentA, ranAt: daysAgo(2) });
+    const r3 = await addRun({ agentId: agentA, ranAt: daysAgo(1) });
+    await addTrace(r1, { memory_pulled: [pulled('mem-1', 'Prefer small PRs'), pulled('mem-2', 'Use parameterised queries')] });
+    // mem-1 was edited before the second run
+    await addTrace(r2, { memory_pulled: [pulled('mem-1', 'Prefer small, focused PRs')] });
+    // a different entry with the same text as mem-2
+    await addTrace(r3, { memory_pulled: [pulled('mem-3', 'Use parameterised queries')] });
+
+    const stats = await service.stats(ws, agentA, 30);
+
+    // mem-1 counts once per run under its newest text; mem-2 and mem-3 stay two entries despite equal text
+    expect(stats.top_memory).toEqual([
+      { text: 'Prefer small, focused PRs', share: 2 / 3 },
+      { text: 'Use parameterised queries', share: 1 / 3 },
+      { text: 'Use parameterised queries', share: 1 / 3 },
     ]);
   });
 

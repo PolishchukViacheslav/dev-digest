@@ -3,6 +3,8 @@
 // - workflow (GHA): every uses: is actions/* pinned to 40 hex, timeout <= 15, secret only in env, no PR text in run: (CI-AC10)
 // - DEVDIGEST_POST_AS and the pull_request types follow the wizard choices (CI-AC4)
 // - CircleCI / Jenkins / CLI files: runner only, no secret literal, PR number validated, non-PR builds skipped, artifact kept (CI-AC38)
+// - Jenkins: fork PRs skipped before credentials are bound; .devdigest/ restored from origin/$CHANGE_TARGET before the
+//   runner (real git checkout: the PR's own runner never runs); missing target fails closed; header states the trust model
 // - CircleCI is a standalone 2.1 config and Jenkins a declarative pipeline; their shell steps and the CLI script run
 //   under bash with a stub runner: PR_NUMBER exported, head SHA read from the shell, bad PR numbers refused (CI-AC38)
 // - each CI target writes to its own CI file path (CI-AC37)
@@ -10,16 +12,19 @@
 // - manifest: built from the agent, validated, YAML round-trips, skill slugs deduplicated and never paths
 // - agent slug and manifest path rules
 // - memory.jsonl: one CiMemoryEntry per line, newest first, <= 200 lines, <= 256 KB, empty file for no entries (CI-AC15)
-// - verifyArtifact rejects version 1, schema, ci system, repo id, fork, PR, SHA, run id and repository mismatches (CI-AC17)
+// - a repository that is not private never receives global entries learned in other repositories (or of unknown origin)
+// - verifyArtifact rejects version 1, schema, ci system, repo id, fork, PR, SHA, run id and repository mismatches (CI-AC17),
+//   and numbers no run produces: Infinity (1e400), negatives, fractions and values above the sane maximums
 // - ingest record: source ci, agent name, head SHA, manifest version, model, provider, runner and dependency versions,
-//   Actions link, PR number, status, cost, tokens, duration; the trace validates against RunTrace (CI-AC18, CI-AC36)
+//   Actions link, PR number, status, cost, tokens, duration; the trace validates against RunTrace (CI-AC18, CI-AC36);
+//   counts and status come from the findings list, never from the artifact's own count fields
 // - CI file validation rejects empty, oversized and malformed files with a reason (CI-AC7)
 // - zip helpers: round-trip, missing result file, size cap
 // - installation helpers: ci file version is a stable 12-hex hash, update-available and runs-ingested rules,
 //   PR number from a PR URL, setup-PR state to installation status (merged → active, closed → pr_closed)
 import { describe, it, expect, afterEach } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,7 +48,7 @@ import {
 import { verifyArtifact } from '../src/modules/ci/domain/artifact-check.js';
 import { buildManifest, manifestToYaml, manifestPath } from '../src/modules/ci/domain/manifest.js';
 import { agentSlug, assignSkillSlugs, deduplicateSlugs } from '../src/modules/ci/domain/slug.js';
-import { memoryToJsonl, estimateMemoryBytes } from '../src/modules/ci/domain/memory-export.js';
+import { memoryToJsonl, estimateMemoryBytes, isForeignGlobal, publishableMemory } from '../src/modules/ci/domain/memory-export.js';
 import { buildIngestRecord } from '../src/modules/ci/domain/ingest-record.js';
 import { validateCiFile } from '../src/modules/ci/domain/ci-file-check.js';
 import { createZip, extractArtifactFromZip } from '../src/modules/ci/domain/zip.js';
@@ -290,10 +295,11 @@ describe('non-GHA CI files (CI-AC38)', () => {
       expect(text, target).toContain('GITHUB_REPOSITORY');
       expect(text, target).toContain(REPO);
     }
-    // CircleCI and Jenkins check out the PR head, so the file must say that base isolation is GHA-only
+    // CircleCI and the CLI run the PR's checked-out .devdigest/, so the file must say that base isolation is GHA-only
     expect(files.circle).toMatch(/base-commit isolation/);
-    expect(files.jenkins).toMatch(/base-commit isolation/);
     expect(files.cli).toMatch(/base-commit isolation/);
+    // Jenkins restores .devdigest/ from the target branch and says so
+    expect(files.jenkins).toMatch(/restored from the target branch/);
   });
 
   describe('CircleCI', () => {
@@ -359,16 +365,84 @@ describe('non-GHA CI files (CI-AC38)', () => {
     const stageEnv = Object.fromEntries(
       [...files.jenkins.matchAll(/^\s+([A-Z_]+) = '([^']*)'$/gm)].map((m) => [m[1]!, m[2]!]),
     );
+    /** The header comment as one line of prose. */
+    const header = files.jenkins.slice(0, files.jenkins.indexOf('\npipeline {')).replace(/\n\/\/ ?/g, ' ');
+    const stubRunner = (which: string) =>
+      'const e = process.env;\n' +
+      `console.log(JSON.stringify({ which: '${which}', pr: e.PR_NUMBER, repo: e.GITHUB_REPOSITORY, sha: e.PR_HEAD_SHA, ci: e.DEVDIGEST_CI_SYSTEM, post: e.DEVDIGEST_POST_AS }));\n` +
+      'process.exit(Number(e.STUB_EXIT || 0));\n';
 
-    it('is a declarative pipeline that runs the review stage on pull requests only, with credentials', () => {
+    /**
+     * A real Multibranch-like checkout: `main` on origin holds the base .devdigest/ (runner reporting "base");
+     * the checked-out PR head replaces that runner with one reporting "pr" and adds a file of its own. The
+     * remote-tracking ref of main is removed, so the stage has to fetch the target branch itself.
+     */
+    const runJenkins = (env: Record<string, string>, opts: { baseRunner?: boolean; withOrigin?: boolean } = {}) => {
+      if (dir) rmSync(dir, { recursive: true, force: true });
+      dir = mkdtempSync(join(tmpdir(), 'devdigest-jenkins-'));
+      const gitEnv = {
+        PATH: process.env.PATH ?? '',
+        HOME: dir,
+        GIT_CONFIG_NOSYSTEM: '1',
+        GIT_AUTHOR_NAME: 't',
+        GIT_AUTHOR_EMAIL: 't@example.com',
+        GIT_COMMITTER_NAME: 't',
+        GIT_COMMITTER_EMAIL: 't@example.com',
+      };
+      const git = (cwd: string, ...args: string[]) =>
+        execFileSync('git', args, { cwd, env: gitEnv, encoding: 'utf-8' }).trim();
+      const origin = join(dir, 'origin.git');
+      const work = join(dir, 'work');
+      git(dir, 'init', '-q', '--bare', origin);
+      git(dir, 'init', '-q', work);
+      git(work, 'checkout', '-q', '-b', 'main');
+      writeFileSync(join(work, 'README.md'), 'base\n');
+      if (opts.baseRunner !== false) {
+        mkdirSync(join(work, '.devdigest', 'runner'), { recursive: true });
+        writeFileSync(join(work, '.devdigest', 'runner', 'index.js'), stubRunner('base'));
+      }
+      git(work, 'add', '-A');
+      git(work, 'commit', '-q', '-m', 'base');
+      git(work, 'remote', 'add', 'origin', origin);
+      git(work, 'push', '-q', 'origin', 'main');
+      git(work, 'checkout', '-q', '-b', 'pr-12');
+      mkdirSync(join(work, '.devdigest', 'runner'), { recursive: true });
+      writeFileSync(join(work, '.devdigest', 'runner', 'index.js'), stubRunner('pr'));
+      writeFileSync(join(work, '.devdigest', 'pr-only.txt'), 'planted by the PR\n');
+      git(work, 'add', '-A');
+      git(work, 'commit', '-q', '-m', 'pr');
+      const head = git(work, 'rev-parse', 'HEAD');
+      git(work, 'update-ref', '-d', 'refs/remotes/origin/main');
+      if (opts.withOrigin === false) git(work, 'remote', 'remove', 'origin');
+
+      const file = join(dir, 'stage.sh');
+      writeFileSync(file, shBody, { mode: 0o755 });
+      const res = spawnSync('bash', [file], { cwd: work, env: { ...gitEnv, TMPDIR: dir, ...env }, encoding: 'utf-8' });
+      const last = res.stdout.trim().split('\n').pop() ?? '';
+      return {
+        status: res.status,
+        stdout: res.stdout,
+        stderr: res.stderr,
+        runner: last.startsWith('{') ? JSON.parse(last) : null,
+        head,
+        work,
+      };
+    };
+    const prEnv = { ...stageEnv, ...SECRETS, CHANGE_ID: '12', CHANGE_TARGET: 'main' };
+
+    it('is a declarative pipeline that runs the review stage on same-repository pull requests only, with credentials', () => {
       // a whole Jenkinsfile: pipeline { agent, options, stages { stage } }
       expect(files.jenkins).toMatch(/^pipeline \{$/m);
       expect(files.jenkins).toMatch(/agent any/);
       expect(files.jenkins).toMatch(/timeout\(time: 15, unit: 'MINUTES'\)/);
       expect(files.jenkins).toMatch(/stages \{\s+stage\('DevDigest Review'\) \{/);
       expect(files.jenkins.split('{').length).toBe(files.jenkins.split('}').length);
-      // non-PR builds skip the stage; secrets come from the Jenkins credential store
-      expect(files.jenkins).toMatch(/when \{\s+changeRequest\(\)\s+\}/);
+      // non-PR builds and fork PRs skip the stage, decided before the agent and the credentials
+      expect(files.jenkins).toMatch(
+        /when \{\s+beforeAgent true\s+allOf \{\s+changeRequest\(\)\s+expression \{ env\.CHANGE_FORK == null \}\s+\}\s+\}/,
+      );
+      expect(files.jenkins.indexOf('when {')).toBeLessThan(files.jenkins.indexOf('environment {'));
+      // secrets come from the Jenkins credential store
       expect(files.jenkins).toContain("OPENROUTER_API_KEY = credentials('OPENROUTER_API_KEY')");
       expect(files.jenkins).toContain("GITHUB_TOKEN = credentials('GITHUB_TOKEN')");
       // the result file is archived even when the stage fails
@@ -376,18 +450,46 @@ describe('non-GHA CI files (CI-AC38)', () => {
       expect(stageEnv).toEqual({ GITHUB_REPOSITORY: REPO, DEVDIGEST_CI_SYSTEM: 'jenkins', DEVDIGEST_POST_AS: 'github_review' });
     });
 
-    it('exports PR_NUMBER from CHANGE_ID and the head SHA from git, and keeps the exit code', () => {
-      const out = run(shBody, { ...stageEnv, ...SECRETS, CHANGE_ID: '12', STUB_EXIT: '3' });
-      // the runner gets the PR and head commit; its exit code is the stage result
-      expect(out.runner).toEqual({ pr: '12', repo: REPO, sha: HEAD, ci: 'jenkins', post: 'github_review' });
-      expect(out.status).toBe(3);
+    it('says in its header who runs with the credentials and where .devdigest/ comes from', () => {
+      // fork PRs are skipped; same-repository PRs run their own code with the credentials bound
+      expect(header).toMatch(/pull requests from forks are skipped/i);
+      expect(header).toMatch(/Pull requests from branches of this repository DO run with OPENROUTER_API_KEY and GITHUB_TOKEN bound/);
+      expect(header).toMatch(/\.devdigest\/ \(runner, manifest, skills, memory\) is restored from the target branch \(origin\/\$CHANGE_TARGET\)/);
     });
 
-    it('refuses a CHANGE_ID that is not a positive integer', () => {
-      const out = run(shBody, { ...stageEnv, ...SECRETS, CHANGE_ID: '12 && id' });
+    it("reviews with the target branch's .devdigest/, never the PR's own runner, and keeps the exit code", () => {
+      const out = runJenkins({ ...prEnv, STUB_EXIT: '3' });
+      // the base runner ran with the PR number and the PR head commit; its exit code is the stage result
+      expect(out.runner).toEqual({ which: 'base', pr: '12', repo: REPO, sha: out.head, ci: 'jenkins', post: 'github_review' });
+      expect(out.status).toBe(3);
+      // files the PR added under .devdigest/ are gone before the runner starts
+      expect(existsSync(join(out.work, '.devdigest', 'pr-only.txt'))).toBe(false);
+    });
+
+    it('skips (exit 0) while the target branch has no runner yet, and fails closed when it cannot be read', () => {
+      const setup = runJenkins(prEnv, { baseRunner: false });
+      // the setup PR itself: nothing to review with yet, and the PR's own runner never runs
+      expect(setup.status).toBe(0);
+      expect(setup.runner).toBeNull();
+      expect(setup.stdout).toContain('skipped until the setup PR is merged');
+      const unreadable = runJenkins(prEnv, { withOrigin: false });
+      // without the target branch the stage stops instead of running the PR's copy
+      expect(unreadable.status).toBe(2);
+      expect(unreadable.runner).toBeNull();
+      expect(unreadable.stderr).toContain('Cannot read origin/main');
+    });
+
+    it('refuses a CHANGE_ID that is not a positive integer and a CHANGE_TARGET that is not a plain branch name', () => {
+      const badPr = runJenkins({ ...prEnv, CHANGE_ID: '12 && id' });
       // validation happens in bash before the runner starts
-      expect(out.status).toBe(2);
-      expect(out.runner).toBeNull();
+      expect(badPr.status).toBe(2);
+      expect(badPr.runner).toBeNull();
+      for (const target of ['', 'main..evil', '-x', 'a b', 'main;id', '$(id)']) {
+        const out = runJenkins({ ...prEnv, CHANGE_TARGET: target });
+        // the target branch ends up in a git refspec, so anything but a plain ref name is refused
+        expect(out.status, target).toBe(2);
+        expect(out.runner, target).toBeNull();
+      }
     });
   });
 
@@ -582,6 +684,36 @@ describe('memoryToJsonl (CI-AC15)', () => {
   });
 });
 
+describe('publishableMemory: memory.jsonl is published with the repository', () => {
+  const TARGET = 'repo-target';
+  const OTHER = 'repo-other';
+  const entries: CiMemoryEntry[] = [
+    memoryEntry(1, { id: 'own-repo', scope: 'repo', sources: [{ pr: 1, context: 'c', repo_id: TARGET }] }),
+    memoryEntry(2, { id: 'global-here', scope: 'global', sources: [{ pr: 2, context: 'c', repo_id: TARGET }] }),
+    memoryEntry(3, { id: 'global-by-hand', scope: 'global', sources: [] }),
+    memoryEntry(4, { id: 'global-elsewhere', scope: 'global', sources: [{ pr: 3, context: 'secret plan', repo_id: OTHER }] }),
+    memoryEntry(5, { id: 'global-mixed', scope: 'global', sources: [{ pr: 4, context: 'c', repo_id: TARGET }, { pr: 5, context: 'c', repo_id: OTHER }] }),
+    memoryEntry(6, { id: 'global-unknown', scope: 'global', sources: [{ pr: 6, context: 'legacy, no repo id' }] }),
+  ];
+
+  it('keeps every entry for a private repository', () => {
+    // Q4: the repository's entries plus every global entry
+    expect(publishableMemory(entries, { repoId: TARGET, isPrivate: true }).map((e) => e.id)).toEqual(entries.map((e) => e.id));
+  });
+
+  it('drops global entries learned in other repositories, or of unknown origin, for a repository that is not private', () => {
+    const kept = publishableMemory(entries, { repoId: TARGET, isPrivate: false }).map((e) => e.id);
+    // own entries and global entries learned here (or written by hand) stay; anything that may come from elsewhere goes
+    expect(kept).toEqual(['own-repo', 'global-here', 'global-by-hand']);
+    // the decision the export service uses to ask GitHub for the visibility at all
+    expect(entries.filter((e) => isForeignGlobal(e, TARGET)).map((e) => e.id)).toEqual([
+      'global-elsewhere',
+      'global-mixed',
+      'global-unknown',
+    ]);
+  });
+});
+
 // ---------------------------------------------------------------- verifyArtifact
 describe('verifyArtifact (CI-AC17)', () => {
   it('accepts an artifact that matches its run', () => {
@@ -616,6 +748,20 @@ describe('verifyArtifact (CI-AC17)', () => {
     ['a different head sha', mutate((a) => (a.provenance.head_sha = 'c'.repeat(40))), runFixture(), 'sha_mismatch'],
     ['a different run id', mutate((a) => (a.provenance.run_id = 1)), runFixture(), 'run_mismatch'],
     ['another repository name', mutate((a) => (a.provenance.repository = 'evil/other')), runFixture(), 'wrong_repo'],
+    // numbers no run produces: JSON 1e400 parses to Infinity; counts and tokens never go negative
+    ['an infinite cost (1e400)', JSON.stringify(artifactFixture()).replace('"cost_usd":0.02', '"cost_usd":1e400'), runFixture(), 'schema'],
+    ['an infinite duration (1e400)', JSON.stringify(artifactFixture()).replace('"duration_ms":4000', '"duration_ms":1e400'), runFixture(), 'schema'],
+    ['a negative cost', mutate((a) => (a.outcome.cost_usd = -0.5)), runFixture(), 'schema'],
+    ['a negative count', mutate((a) => (a.outcome.critical = -1)), runFixture(), 'schema'],
+    ['negative tokens', mutate((a) => (a.outcome.tokens_in = -5)), runFixture(), 'schema'],
+    ['a negative grounding count', mutate((a) => (a.outcome.grounding.dropped = -1)), runFixture(), 'schema'],
+    ['a negative finding line', mutate((a) => (a.outcome.findings[0].start_line = -3)), runFixture(), 'schema'],
+    ['a count above the maximum', mutate((a) => (a.outcome.findings_count = 1e9)), runFixture(), 'schema'],
+    ['tokens above the maximum', mutate((a) => (a.outcome.tokens_out = 1e12)), runFixture(), 'schema'],
+    ['a cost above the maximum', mutate((a) => (a.outcome.cost_usd = 1e6)), runFixture(), 'schema'],
+    ['a duration above one day', mutate((a) => (a.outcome.duration_ms = 86_400_001)), runFixture(), 'schema'],
+    ['a fractional run id', mutate((a) => (a.provenance.run_id = 9001.5)), runFixture(), 'schema'],
+    ['a PR number above int4', mutate((a) => (a.provenance.pr_number = 2_147_483_648)), runFixture(), 'schema'],
   ] as const)('rejects %s with reason %s', (_label, artifact, run, reason) => {
     // a forged or mismatched artifact must never be ingested and must say why
     const result = verify(artifact, run as WorkflowRunMeta);
@@ -713,9 +859,28 @@ describe('buildIngestRecord (CI-AC18, CI-AC36)', () => {
   it('keeps a no-findings outcome as no_findings', () => {
     const clean = artifactFixture();
     clean.outcome.status = 'no_findings';
+    clean.outcome.findings = [];
     // CI Runs shows "No findings" for this run, and the agent run is done (not failed)
     expect(buildIngestRecord(clean, runFixture(), ctx).ciRun.status).toBe('no_findings');
     expect(buildIngestRecord(clean, runFixture(), ctx).agentRun.status).toBe('done');
+  });
+
+  it('derives counts and status from the findings list, never from the artifact count fields', () => {
+    const lying = artifactFixture();
+    // the list holds 1 CRITICAL + 1 WARNING; the count fields claim far more
+    Object.assign(lying.outcome, { status: 'no_findings', findings_count: 40, critical: 30, warning: 0, suggestion: 10, blockers: 25 });
+    const record = buildIngestRecord(lying, runFixture(), ctx);
+    // every stored count matches the list, and blockers never exceed it
+    expect(record.ciRun).toMatchObject({ status: 'succeeded', critical: 1, warning: 1, suggestion: 0 });
+    expect(record.agentRun).toMatchObject({ findingsCount: 2, blockers: 2 });
+    expect(record.runTrace.stats.findings).toBe(2);
+
+    const empty = artifactFixture();
+    // a "succeeded" claim with an empty list is shown as no findings
+    Object.assign(empty.outcome, { findings: [], findings_count: 5, critical: 5 });
+    const emptyRecord = buildIngestRecord(empty, runFixture(), ctx);
+    expect(emptyRecord.ciRun).toMatchObject({ status: 'no_findings', critical: 0, warning: 0, suggestion: 0 });
+    expect(emptyRecord.agentRun).toMatchObject({ findingsCount: 0, blockers: 0 });
   });
 
   it('truncates an untrusted PR title to 256 chars', () => {

@@ -201,7 +201,11 @@ export interface GitHubClient {
   downloadArtifact(repo: RepoRef, artifactId: number, maxBytes: number): Promise<Buffer>;
   /** Get the state of a pull request: 'open' | 'closed' | 'merged'. */
   getPullRequestState(repo: RepoRef, n: number): Promise<'open' | 'closed' | 'merged'>;
+  /** Who can read the repository: 'public', 'private', or 'internal' (every member of the enterprise). */
+  getRepoVisibility(repo: RepoRef): Promise<RepoVisibility>;
 }
+
+export type RepoVisibility = 'public' | 'private' | 'internal';
 
 // ---------- Git (simple-git, heavy) ----------
 export interface CloneOptions {

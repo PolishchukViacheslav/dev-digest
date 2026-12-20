@@ -4,6 +4,7 @@
 // - the committed tree carries every file's text unchanged, in one commit
 // - a non-404 error while reading the branch is not mistaken for "branch missing"
 // - listWorkflowRuns asks for completed pull_request runs created since the installation, in GitHub's date format
+// - getRepoVisibility reads `visibility` from GET /repos/{owner}/{repo}, falling back to `private`
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { OctokitGitHubClient } from '../src/adapters/github/octokit.js';
 
@@ -111,5 +112,24 @@ describe('OctokitGitHubClient (CI calls)', () => {
         created: '>=2026-12-01T08:30:15Z',
       }),
     );
+  });
+
+  it('reads the repository visibility, falling back to the private flag when GitHub omits it', async () => {
+    const answers = [
+      { visibility: 'public', private: false },
+      { visibility: 'internal', private: true },
+      { private: true },
+      { private: false },
+    ];
+    const get = vi.fn(async () => ({ data: answers.shift() }));
+    const client = Object.assign(new OctokitGitHubClient('test-token'), {
+      octokit: { rest: { repos: { get } } },
+    }) as OctokitGitHubClient;
+    // one GET /repos/{owner}/{repo} per call; `visibility` wins, `private` is the fallback
+    expect(await client.getRepoVisibility(REPO)).toBe('public');
+    expect(await client.getRepoVisibility(REPO)).toBe('internal');
+    expect(await client.getRepoVisibility(REPO)).toBe('private');
+    expect(await client.getRepoVisibility(REPO)).toBe('public');
+    expect(get).toHaveBeenCalledWith({ owner: 'acme', repo: 'widgets' });
   });
 });

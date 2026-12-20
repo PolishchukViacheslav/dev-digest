@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { AgentStats } from "@devdigest/shared";
 import { Badge } from "@devdigest/ui";
 import { formatUsd } from "@/lib/agentStats";
 import { NO_VALUE } from "@/lib/format";
-import { useRepos } from "@/lib/hooks/core";
-import { formatRunStamp, formatTokenTotal, runTraceHref } from "./helpers";
+import { traceHref } from "@/lib/traceLink";
+import { formatRunStamp, formatTokenTotal } from "./helpers";
 import { s } from "./styles";
 
 type RunRow = AgentStats["run_history"][number];
@@ -15,12 +16,12 @@ const SOURCE_BADGE = {
   ci: { color: "var(--warn)", bg: "var(--warn-bg)" },
 } as const satisfies Record<RunRow["source"], { color: string; bg: string }>;
 
-/** The agent's 20 newest runs, local and CI, each with a link to its trace (CI-AC29, Q24). */
+/** The agent's 20 newest runs, local and CI, each with a link that opens its trace on this page
+ *  (`?trace=<runId>`, CI-AC29, Q24). */
 export function RunHistoryTable({ runs }: { runs: RunRow[] }) {
   const t = useTranslations("agentPerformance.statsTab");
-  // "View trace" opens the PR page's trace drawer, which needs the repository id.
-  const { data: repos } = useRepos();
-  const repoIdByName = new Map((repos ?? []).map((r) => [r.full_name, r.id]));
+  const pathname = usePathname();
+  const search = useSearchParams()?.toString() ?? "";
 
   if (runs.length === 0) return <p style={s.muted}>{t("historyEmpty")}</p>;
 
@@ -54,7 +55,6 @@ export function RunHistoryTable({ runs }: { runs: RunRow[] }) {
         </thead>
         <tbody>
           {runs.map((run) => {
-            const href = runTraceHref(run, repoIdByName);
             const badge = SOURCE_BADGE[run.source];
             return (
               <tr key={run.run_id}>
@@ -79,16 +79,14 @@ export function RunHistoryTable({ runs }: { runs: RunRow[] }) {
                   </Badge>
                 </td>
                 <td style={s.td}>
-                  {href ? (
-                    <Link href={href} className="mono" style={s.traceLink}>
-                      {t("viewTrace")}
-                    </Link>
-                  ) : (
-                    <span className="mono" style={s.traceNone} title={t("traceUnavailable")}>
-                      {NO_VALUE}
-                      <span className="dd-sr-only">{t("traceUnavailable")}</span>
-                    </span>
-                  )}
+                  <Link
+                    href={traceHref(pathname ?? "", search, run.run_id)}
+                    scroll={false}
+                    className="mono"
+                    style={s.traceLink}
+                  >
+                    {t("viewTrace")}
+                  </Link>
                 </td>
               </tr>
             );

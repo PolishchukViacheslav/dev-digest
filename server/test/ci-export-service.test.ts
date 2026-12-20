@@ -10,13 +10,15 @@
 // - invalid CI file, GitHub error, missing token and missing bundle store nothing and say why (CI-AC7)
 // - zip holds exactly the preview paths with the runner bytes, and records a manual installation (CI-AC6)
 // - FileSystemRunnerBundle reads real bytes and refuses a missing, partial, empty or oversized build
+// - memory.jsonl of a repository that is not private (public, internal, or visibility unknown) leaves out global
+//   entries learned in other repositories; GitHub is asked for the visibility only when such an entry exists
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { unzipSync } from 'fflate';
 import { parse as yamlParse } from 'yaml';
-import { CiExport, type CiExportInput, type CiInstallation } from '@devdigest/shared';
+import { CiExport, type CiExportInput, type CiFile, type CiInstallation, type CiMemoryEntry, type RepoVisibility } from '@devdigest/shared';
 import { CiExportService } from '../src/modules/ci/application/export.service.js';
 import { FileSystemRunnerBundle } from '../src/modules/ci/infrastructure/runner-bundle.js';
 import { RUNNER_BUNDLE_DIR } from '../src/modules/ci/wiring.js';
@@ -127,6 +129,13 @@ class CountingGitHub extends MockGitHubClient {
   override async openPullRequest(...args: Parameters<MockGitHubClient['openPullRequest']>) {
     this.calls.push('openPullRequest');
     return super.openPullRequest(...args);
+  }
+  /** What GitHub says about the repository, or the error it fails with. */
+  visibility: RepoVisibility | Error = 'private';
+  override async getRepoVisibility() {
+    this.calls.push('getRepoVisibility');
+    if (this.visibility instanceof Error) throw this.visibility;
+    return this.visibility;
   }
 }
 
@@ -252,6 +261,81 @@ describe('CiExportService', () => {
       expect(err).toMatchObject({ code: 'runner_bundle_missing', statusCode: 409 });
       expect(err.message).toMatch(/^Runner bundle missing: build agent-runner first/);
       expect(err.message).toContain('index.js is missing');
+    });
+  });
+
+  // ------------------------------------------------------------ memory published with the repository
+  describe('memory.jsonl of a repository that is not private', () => {
+    const own: CiMemoryEntry = {
+      id: 'own',
+      scope: 'repo',
+      kind: 'convention',
+      content: 'own rule',
+      confidence: 0.9,
+      sources: [{ pr: 1, context: 'c', repo_id: REPO.id }],
+      updated_at: '2026-12-02T00:00:00.000Z',
+    };
+    const foreign: CiMemoryEntry = {
+      id: 'foreign',
+      scope: 'global',
+      kind: 'decision',
+      content: 'learned in a private repository',
+      confidence: 0.8,
+      sources: [{ pr: 9, context: 'internal plan', repo_id: 'repo-private' }],
+      updated_at: '2026-12-03T00:00:00.000Z',
+    };
+    const memoryIds = (files: Array<Pick<CiFile, 'kind' | 'contents'>>) =>
+      (files.find((f) => f.kind === 'memory')!.contents ?? '')
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line).id as string);
+
+    beforeEach(() => {
+      store.memory = [own, foreign];
+    });
+
+    it('leaves out global entries learned in other repositories when GitHub says the repository is public', async () => {
+      github.visibility = 'public';
+      const { files } = await service.preview(WS, AGENT.id, input({ action: 'preview' }));
+      // the foreign entry is not published; one read call tells the visibility
+      expect(memoryIds(files)).toEqual(['own']);
+      expect(github.calls).toEqual(['getRepoVisibility']);
+
+      github.calls = [];
+      await service.install(WS, AGENT.id, input());
+      // Install commits the same memory.jsonl, within the GitHub call budget (≤ 8)
+      const committed = github.committed[0]!.files.find((f) => f.path === '.devdigest/memory.jsonl')!;
+      expect(memoryIds([{ kind: 'memory', contents: committed.contents }])).toEqual(['own']);
+      expect(github.calls).toEqual(['getRepoVisibility', 'findOpenPr', 'commitFiles', 'openPullRequest']);
+    });
+
+    it('keeps them for a private repository, and treats internal or unknown visibility as public', async () => {
+      github.visibility = 'private';
+      // Q4: a private repository gets the global entries too
+      expect(memoryIds((await service.preview(WS, AGENT.id, input({ action: 'preview' }))).files)).toEqual(['foreign', 'own']);
+
+      github.visibility = 'internal';
+      // every member of the enterprise can read an internal repository
+      expect(memoryIds((await service.preview(WS, AGENT.id, input({ action: 'preview' }))).files)).toEqual(['own']);
+
+      github.visibility = new Error('Bad credentials');
+      // GitHub cannot tell: fail closed, and say why in the log
+      expect(memoryIds((await service.preview(WS, AGENT.id, input({ action: 'preview' }))).files)).toEqual(['own']);
+      expect(logger.warn).toHaveBeenCalledWith('ci.export.visibility_unknown', { repo: 'acme/widgets', reason: 'Bad credentials' });
+
+      const noToken = serviceWith({
+        github: () => Promise.reject(new AppError('config_error', 'GITHUB_TOKEN is not configured', 400)),
+      });
+      // no token: Preview still works and stays closed
+      expect(memoryIds((await noToken.preview(WS, AGENT.id, input({ action: 'preview' }))).files)).toEqual(['own']);
+    });
+
+    it('does not ask GitHub when no global entry comes from another repository', async () => {
+      store.memory = [own, { ...foreign, sources: [{ pr: 2, context: 'c', repo_id: REPO.id }] }];
+      const { files } = await service.preview(WS, AGENT.id, input({ action: 'preview' }));
+      // nothing to protect: no visibility call, every entry published
+      expect(memoryIds(files)).toEqual(['foreign', 'own']);
+      expect(github.calls).toEqual([]);
     });
   });
 

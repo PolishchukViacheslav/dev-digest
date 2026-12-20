@@ -1,9 +1,25 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AgentStats } from "@devdigest/shared";
+import type { AgentStats, RunTrace } from "@devdigest/shared";
 import { jsonResponse, renderWithProviders } from "@/test/utils";
 import { StatsTab } from "./StatsTab";
+
+// The agent page URL: tests set `nav.search`; closing the trace navigates through `nav.router`.
+const nav = vi.hoisted(() => ({
+  search: "tab=stats",
+  router: { push: vi.fn(), replace: vi.fn() },
+}));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/agents/ag1",
+  useSearchParams: () => new URLSearchParams(nav.search),
+  useRouter: () => nav.router,
+}));
+
+beforeEach(() => {
+  nav.search = "tab=stats";
+  nav.router.replace.mockClear();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -98,9 +114,39 @@ const STATS: AgentStats = {
   trend: [],
 };
 
-const REPOS = [{ id: "repo-1", full_name: "acme/payments-api", owner: "acme", name: "payments-api" }];
+/** The stored trace of the CI run, as the CI ingest writes it. */
+const CI_TRACE: RunTrace = {
+  config: {
+    agent: "Security Reviewer",
+    version: "3",
+    provider: "openrouter",
+    model: "m-1",
+    pr: 479,
+    source: "ci",
+    commit_sha: "0123456789abcdef0123456789abcdef01234567",
+    config_sha: null,
+    runner_version: "1.2.3",
+    dependencies: { reviewer_core: "0.4.0", node: "22.1.0" },
+    repository: "acme/payments-api",
+    actions_run_url: "https://github.com/acme/payments-api/actions/runs/9001",
+  },
+  stats: {
+    duration_ms: 4000,
+    tokens_in: 400,
+    tokens_out: 112,
+    findings: 0,
+    grounding: "0/0 passed",
+    cost_usd: 0.07,
+  },
+  prompt_assembly: { system: "", user: "", skills: "### Skill: sql-injection (ci)" },
+  tool_calls: [],
+  raw_output: "",
+  memory_pulled: [{ id: "m1", scope: "repo", kind: "convention", text: "use parameters", pr: null }],
+  specs_read: [],
+  log: [{ t: "00.10", kind: "info", msg: "[agent-runner] memory: 1 of 1 entries" }],
+};
 
-/** The API: the agent's stats (first `failures` calls fail with a 500) and the imported repositories. */
+/** The API: the agent's stats (first `failures` calls fail with a 500) and the CI run's trace. */
 function stubApi(stats: AgentStats, failures = 0) {
   let statsCalls = 0;
   const fetchMock = vi.fn(async (url: string) => {
@@ -110,7 +156,7 @@ function stubApi(stats: AgentStats, failures = 0) {
         ? jsonResponse({ error: { message: "stats store down" } }, 500)
         : jsonResponse(stats);
     }
-    if (url.endsWith("/repos")) return jsonResponse(REPOS);
+    if (url.endsWith("/runs/run-ci/trace")) return jsonResponse(CI_TRACE);
     return jsonResponse({ error: { message: "not found" } }, 404);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -163,7 +209,8 @@ describe("StatsTab", () => {
     expect(screen.getByText("48")).toBeInTheDocument();
     expect(screen.queryByText("$48.00")).not.toBeInTheDocument();
 
-    // CI-AC29: run history with a grey "local" and an amber "CI" badge, each "View trace" opening that run's trace
+    // CI-AC29: run history with a grey "local" and an amber "CI" badge, each "View trace" opening that run's
+    // trace on this page (`?trace=`, the Stats tab stays open underneath)
     const table = screen.getByRole("table");
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(3);
@@ -172,22 +219,51 @@ describe("StatsTab", () => {
     expect(within(localRow).getByText("16.2K")).toBeInTheDocument();
     expect(within(localRow).getByText("$0.06")).toBeInTheDocument();
     expect(within(localRow).getByText("local")).toHaveStyle({ color: "var(--text-secondary)" });
-    expect(await within(localRow).findByRole("link", { name: "View trace" })).toHaveAttribute(
+    expect(within(localRow).getByRole("link", { name: "View trace" })).toHaveAttribute(
       "href",
-      "/repos/repo-1/pulls/482?trace=run-local",
+      "/agents/ag1?tab=stats&trace=run-local",
     );
     expect(within(ciRow).getByText("512")).toBeInTheDocument();
     expect(within(ciRow).getByText("CI")).toHaveStyle({ color: "var(--warn)" });
     expect(within(ciRow).getByRole("link", { name: "View trace" })).toHaveAttribute(
       "href",
-      "/repos/repo-1/pulls/479?trace=run-ci",
+      "/agents/ag1?tab=stats&trace=run-ci",
     );
-    // a run in a repository that is not imported has no page to open its trace on; unknown cost is never $0
-    expect(within(elsewhereRow).queryByRole("link")).not.toBeInTheDocument();
-    expect(
-      within(elsewhereRow).getByText("No trace link: this repository is not imported in the studio"),
-    ).toBeInTheDocument();
+    // a run in a repository that is not imported in the studio opens its trace too; unknown cost is never $0
+    expect(within(elsewhereRow).getByRole("link", { name: "View trace" })).toHaveAttribute(
+      "href",
+      "/agents/ag1?tab=stats&trace=run-elsewhere",
+    );
     expect(within(elsewhereRow).queryByText("$0.00")).not.toBeInTheDocument();
+    // no trace is open until one is named in the URL
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("opens a CI run's trace in place from ?trace= with its CI provenance, and Close drops only the param (CI-AC29, CI-AC36)", async () => {
+    nav.search = "tab=stats&trace=run-ci";
+    stubApi(STATS);
+    const user = userEvent.setup();
+    renderWithProviders(<StatsTab agentId="ag1" />);
+
+    // the drawer is titled with the agent and the PR the trace names
+    const drawer = await screen.findByRole("dialog", { name: "Agent run · Security Reviewer" });
+    expect(within(drawer).getByText("PR #479 · completed")).toBeInTheDocument();
+    // CI-AC36: source, manifest version, short head commit, runner and dependency versions, Actions link
+    expect(await within(drawer).findByText("Source")).toBeInTheDocument();
+    expect(within(drawer).getByText("v3")).toBeInTheDocument();
+    expect(within(drawer).getByText("0123456")).toHaveAttribute("title", CI_TRACE.config.commit_sha);
+    expect(within(drawer).getByText("1.2.3")).toBeInTheDocument();
+    expect(within(drawer).getByText("reviewer_core 0.4.0 · node 22.1.0")).toBeInTheDocument();
+    expect(within(drawer).getByRole("link", { name: "Open on GitHub Actions" })).toHaveAttribute(
+      "href",
+      "https://github.com/acme/payments-api/actions/runs/9001",
+    );
+    // the Stats tab stays rendered under the drawer
+    expect(screen.getByRole("article", { name: "TOTAL RUNS (30D)" })).toBeInTheDocument();
+
+    await user.click(within(drawer).getByRole("button", { name: "Close" }));
+    // closing keeps the tab and drops the trace, without scrolling the page
+    expect(nav.router.replace).toHaveBeenCalledWith("/agents/ag1?tab=stats", { scroll: false });
   });
 
   it("shows an error with Retry when the stats cannot load, then the stats after a retry", async () => {

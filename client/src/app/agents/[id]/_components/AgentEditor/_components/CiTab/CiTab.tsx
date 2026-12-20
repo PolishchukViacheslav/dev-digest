@@ -7,6 +7,7 @@ import { Badge, Button, EmptyState, ErrorState, Icon, Skeleton } from "@devdiges
 import { CiRefreshNotice } from "@/components/CiRunsTable/CiRefreshNotice";
 import { CiRunsTable } from "@/components/CiRunsTable/CiRunsTable";
 import { CiRunsTableSkeleton } from "@/components/CiRunsTable/CiRunsTableSkeleton";
+import { RunTraceSlot } from "@/components/RunTraceSlot/RunTraceSlot";
 import { useGetCiInstallations } from "@/lib/hooks/useGetCiInstallations";
 import { useGetCiRuns } from "@/lib/hooks/useGetCiRuns";
 import { useRefreshCi } from "@/lib/hooks/useRefreshCi";
@@ -115,6 +116,8 @@ export function CiTab({ agent }: { agent: Agent }) {
       {/* Kept at one place in the tree: an install that turns the empty state into the list must not
           remount the wizard, which then shows its result. */}
       {wizard && <ExportWizard agent={agent} preset={wizard.preset} onClose={() => setWizard(null)} />}
+      {/* "Trace" in the run history opens the run's trace here (`?trace=`). */}
+      <RunTraceSlot />
     </div>
   );
 }

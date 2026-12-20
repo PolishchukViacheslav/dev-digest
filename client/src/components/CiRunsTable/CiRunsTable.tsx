@@ -165,6 +165,7 @@ function CiRunRow({ run, showAgent, traceTo }: { run: CiRun; showAgent: boolean;
         <span style={s.links}>
           <Link
             href={traceTo}
+            scroll={false}
             style={s.link}
             aria-label={t("runs.table.traceLabel", { number: run.pr_number })}
           >

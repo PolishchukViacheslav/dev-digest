@@ -22,7 +22,8 @@ type PreviewStepProps = {
 };
 
 /** Step 2: "FILES TO CREATE" with the selected file's own content. Only the CI file is "editable";
- *  the manifest, skills and memory are read-only and runner files show their size only (CI-AC3). */
+ *  the manifest, skills and memory are read-only and runner files show their size only (CI-AC3).
+ *  A one-line notice says that memory.jsonl is published with the repository. */
 export function PreviewStep({
   files,
   error,
@@ -53,6 +54,12 @@ export function PreviewStep({
   return (
     <div>
       {editsReplaced && <EditsReplacedNotice spaced />}
+      {files.some((f) => f.kind === "memory") && (
+        <p style={s.memoryNotice}>
+          <Icon.Info aria-hidden="true" size={14} style={s.memoryNoticeIcon} />
+          <span>{t("preview.memoryPublished")}</span>
+        </p>
+      )}
       <div style={s.preview}>
         <div style={s.tree}>
           <div id={labelId} style={s.treeLabel}>

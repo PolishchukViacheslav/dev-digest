@@ -182,14 +182,34 @@ export type CiRunStatus = z.infer<typeof CiRunStatus>;
 export const CiInstallationStatus = z.enum(['pr_open', 'active', 'pr_closed', 'manual']);
 export type CiInstallationStatus = z.infer<typeof CiInstallationStatus>;
 
+/*
+ * Bounds of the numbers in a result artifact. The artifact is untrusted input (anyone who can change
+ * the workflow can upload one) and JSON admits values no run produces: `1e400` parses to Infinity,
+ * and counts can be negative. Integer columns that store them are Postgres int4.
+ */
+const ARTIFACT_COUNT_MAX = 10_000;
+const ARTIFACT_LINE_MAX = 10_000_000;
+const ARTIFACT_TOKENS_MAX = 100_000_000;
+const ARTIFACT_COST_USD_MAX = 10_000;
+/** One day; the GitHub Actions job is capped at 15 minutes. */
+const ARTIFACT_DURATION_MS_MAX = 86_400_000;
+const ARTIFACT_RUN_ATTEMPT_MAX = 1_000;
+const PG_INT_MAX = 2_147_483_647;
+
+const artifactCount = () => z.number().int().nonnegative().max(ARTIFACT_COUNT_MAX);
+const artifactLine = () => z.number().int().nonnegative().max(ARTIFACT_LINE_MAX);
+const artifactTokens = () => z.number().int().nonnegative().max(ARTIFACT_TOKENS_MAX);
+/** A GitHub id (repository, workflow run): a positive integer that fits a JS number exactly. */
+const githubId = () => z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+
 /** Artifact finding. */
 export const CiArtifactFinding = z.object({
   severity: Severity,
   category: z.string(),
   title: z.string().max(200),
   file: z.string(),
-  start_line: z.number().int().nullable(),
-  end_line: z.number().int().nullable(),
+  start_line: artifactLine().nullable(),
+  end_line: artifactLine().nullable(),
 });
 export type CiArtifactFinding = z.infer<typeof CiArtifactFinding>;
 
@@ -219,15 +239,15 @@ export const CiResultArtifact = z
     schema_version: z.literal(2),
     provenance: z.object({
       ci_system: z.enum(['gha', 'circle', 'jenkins', 'cli']),
-      repository_id: z.number().int().nullable(),
+      repository_id: githubId().nullable(),
       repository: z.string(),
-      pr_number: z.number().int(),
+      pr_number: z.number().int().positive().max(PG_INT_MAX),
       head_sha: z.string().regex(/^[a-f0-9]{40}$/),
       config_sha: z.string().regex(/^[a-f0-9]{40}$/).nullable(),
-      run_id: z.number().nullable(),
-      run_attempt: z.number().int().nullable(),
+      run_id: githubId().nullable(),
+      run_attempt: z.number().int().positive().max(ARTIFACT_RUN_ATTEMPT_MAX).nullable(),
       agent: z.string(),
-      manifest_version: z.number().int().nullable(),
+      manifest_version: z.number().int().nonnegative().max(PG_INT_MAX).nullable(),
       skills: z.array(CiSlug),
       model: z.string(),
       provider: z.string(),
@@ -241,17 +261,18 @@ export const CiResultArtifact = z
       verdict: CiVerdict.nullable(),
       fail_on: CiFailOn.nullable(),
       gate_triggered: z.boolean().nullable(),
-      blockers: z.number().int().nullable(),
-      findings_count: z.number().int(),
-      critical: z.number().int(),
-      warning: z.number().int(),
-      suggestion: z.number().int(),
+      blockers: artifactCount().nullable(),
+      // The counts are informational: ingest derives them from `findings` (the runner writes them that way).
+      findings_count: artifactCount(),
+      critical: artifactCount(),
+      warning: artifactCount(),
+      suggestion: artifactCount(),
       findings: z.array(CiArtifactFinding).max(50),
-      grounding: z.object({ kept: z.number().int(), dropped: z.number().int() }).nullable(),
-      tokens_in: z.number().int().nullable(),
-      tokens_out: z.number().int().nullable(),
-      cost_usd: z.number().nullable(),
-      duration_ms: z.number().int(),
+      grounding: z.object({ kept: artifactCount(), dropped: artifactCount() }).nullable(),
+      tokens_in: artifactTokens().nullable(),
+      tokens_out: artifactTokens().nullable(),
+      cost_usd: z.number().finite().nonnegative().max(ARTIFACT_COST_USD_MAX).nullable(),
+      duration_ms: z.number().int().nonnegative().max(ARTIFACT_DURATION_MS_MAX),
       memory_pulled: z.array(CiArtifactMemory).max(10),
       log: z.array(CiArtifactLogLine).max(200),
     }),

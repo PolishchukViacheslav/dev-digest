@@ -265,6 +265,16 @@ export const s = {
   } satisfies CSSProperties,
   replacedSpaced: { marginBottom: 12 } satisfies CSSProperties,
   replacedIcon: { color: "var(--warn)", flexShrink: 0, marginTop: 2 } satisfies CSSProperties,
+  memoryNotice: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 8,
+    margin: "0 0 12px",
+    fontSize: 12.5,
+    color: "var(--text-secondary)",
+    lineHeight: 1.5,
+  } satisfies CSSProperties,
+  memoryNoticeIcon: { color: "var(--text-muted)", flexShrink: 0, marginTop: 2 } satisfies CSSProperties,
   // Install
   install: {
     maxWidth: 600,

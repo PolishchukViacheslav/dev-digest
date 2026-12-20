@@ -50,6 +50,8 @@ export class CiRepository implements CiStore {
       .where(
         and(
           eq(t.memory.workspaceId, workspaceId),
+          // archived entries never reach a prompt, so they are never published either
+          eq(t.memory.state, 'active'),
           or(and(eq(t.memory.scope, 'repo'), eq(t.memory.repoId, repoId)), eq(t.memory.scope, 'global')),
         ),
       )

@@ -154,9 +154,13 @@ export class AgentStatsRepository implements StatsStore {
     return toUsageCounts(rows as Iterable<Record<string, unknown>>);
   }
 
+  // One item per memory ENTRY: `memory_pulled` items carry the entry id (local and CI traces alike), so an
+  // entry edited between runs counts once, under its newest text. Traces stored before ids existed
+  // ({ pr, text }) fall back to their text.
   async memoryUsage(workspaceId: string, agentId: string, since: Date): Promise<UsageCount[]> {
     const rows = await this.db.execute(sql`
-      SELECT left(e.value ->> 'text', 120) AS label, count(DISTINCT rt.run_id)::int AS runs
+      SELECT (array_agg(left(e.value ->> 'text', 120) ORDER BY ar.ran_at DESC, ar.id))[1] AS label,
+             count(DISTINCT rt.run_id)::int AS runs
       FROM run_traces rt
       JOIN agent_runs ar ON ar.id = rt.run_id
       CROSS JOIN LATERAL jsonb_array_elements(
@@ -166,8 +170,9 @@ export class AgentStatsRepository implements StatsStore {
         AND ar.agent_id = ${agentId}
         AND ar.ran_at >= ${since.toISOString()}::timestamptz
         AND ar.status IS DISTINCT FROM 'running'
+        AND jsonb_typeof(e.value) = 'object'
         AND coalesce(e.value ->> 'text', '') <> ''
-      GROUP BY 1
+      GROUP BY coalesce('id:' || nullif(e.value ->> 'id', ''), 'text:' || left(e.value ->> 'text', 120))
       ORDER BY runs DESC, label
     `);
     return toUsageCounts(rows as Iterable<Record<string, unknown>>);

@@ -1,6 +1,6 @@
 import type { CiArtifactMemory } from '@devdigest/shared';
 import { CiMemoryEntry } from '@devdigest/shared';
-import { estimateTokens, wrapUntrusted } from '@devdigest/reviewer-core';
+import { estimateTokens } from '@devdigest/reviewer-core';
 
 /**
  * Memory selection for CI runs (CI-AC14, decision Q10). Reads the lines of
@@ -10,18 +10,19 @@ import { estimateTokens, wrapUntrusted } from '@devdigest/reviewer-core';
  * identifiers, then confidence, then recency, and keeps at most 10 entries
  * whose prompt text totals at most 2,000 tokens.
  *
- * Memory content is derived from findings and user text, so it is UNTRUSTED:
- * every entry handed to the prompt is wrapped with reviewer-core's
- * `wrapUntrusted` (the same fence the diff and PR body get), which the
- * injection guard in the system prompt tells the model to treat as data.
+ * Memory content is derived from findings and user text, so it is UNTRUSTED.
+ * reviewer-core's `assemblePrompt` puts the whole `## Relevant memory` section
+ * inside ONE `wrapUntrusted('memory', …)` fence (the fence the diff and PR body
+ * get, with any closing tag in the content escaped), which the injection guard
+ * in the system prompt tells the model to treat as data. Entries are therefore
+ * handed over as plain `[scope/kind] content` lines, like local runs; fencing
+ * each entry again would nest fences whose closing tags the outer fence escapes.
  */
 
 export const MEMORY_MAX_ENTRIES = 10;
 export const MEMORY_MAX_TOKENS = 2000;
 /** `CiArtifactMemory.text` limit in the result artifact. */
 export const MEMORY_ARTIFACT_TEXT_MAX = 500;
-/** `source` label of the untrusted fence around each memory entry in the prompt. */
-export const MEMORY_UNTRUSTED_LABEL = 'memory';
 
 export interface RankMemoryInput {
   /** The changed paths from the diff (file paths that were added/modified/deleted). */
@@ -35,7 +36,7 @@ export interface RankMemoryInput {
 export interface MemorySelection {
   /** Selected entries as listed in the artifact's `memory_pulled` (text ≤ 500 chars). */
   pulled: CiArtifactMemory[];
-  /** The same entries, in the same order, as untrusted-wrapped blocks for the prompt's memory section. */
+  /** The same entries, in the same order, as `[scope/kind] content` lines for the prompt's (fenced) memory section. */
   promptEntries: string[];
   /** Valid entries (scope repo or global) found in the file — the "m" of "memory: n of m entries". */
   available: number;
@@ -97,9 +98,12 @@ function updatedAtMs(entry: CiMemoryEntry): number {
   return Number.isNaN(ms) ? 0 : ms;
 }
 
-/** One memory entry as it enters the prompt: scope and kind (schema enums) plus the content, fenced as untrusted data. */
+/**
+ * One memory entry as it enters the prompt: scope and kind (schema enums) plus the content. The
+ * line lands inside reviewer-core's untrusted memory fence, never in a trusted section.
+ */
 export function memoryPromptEntry(entry: CiMemoryEntry): string {
-  return wrapUntrusted(MEMORY_UNTRUSTED_LABEL, `[${entry.scope}/${entry.kind}] ${entry.content}`);
+  return `[${entry.scope}/${entry.kind}] ${entry.content}`;
 }
 
 /**

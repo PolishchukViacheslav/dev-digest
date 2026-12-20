@@ -14,6 +14,7 @@ import { AgentEditor } from "./_components/AgentEditor";
 import { TABS } from "./_components/AgentEditor/constants";
 import { useAgents, useAgent, useUpdateAgent } from "../../../lib/hooks/agents";
 import { ApiError } from "../../../lib/api";
+import { TRACE_PARAM } from "@/lib/traceLink";
 
 const VALID_TABS = TABS.map((tb) => tb.key);
 
@@ -33,6 +34,8 @@ export default function AgentEditorPage() {
   const setTab = (t: string) => {
     const sp = new URLSearchParams(search.toString());
     sp.set("tab", t);
+    // An open run trace belongs to the tab that listed the run.
+    sp.delete(TRACE_PARAM);
     router.replace(`/agents/${id}?${sp.toString()}`);
   };
 

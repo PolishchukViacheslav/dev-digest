@@ -17,6 +17,7 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  RepoVisibility,
   GitClient,
   CloneOptions,
   UnifiedDiff,
@@ -130,6 +131,8 @@ export interface MockGitHubOptions {
   comments?: PrReviewComment[];
   /** PR numbers getPullRequest reports as missing (NotFoundError, as the real adapter does). */
   missingPulls?: number[];
+  /** What getRepoVisibility answers (default 'private'). */
+  visibility?: RepoVisibility;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -262,6 +265,10 @@ export class MockGitHubClient implements GitHubClient {
   async getPullRequestState(): Promise<'open' | 'closed' | 'merged'> {
     // T2 implementation: get PR state
     return 'open';
+  }
+
+  async getRepoVisibility(_repo: RepoRef): Promise<RepoVisibility> {
+    return this.opts.visibility ?? 'private';
   }
 }
 

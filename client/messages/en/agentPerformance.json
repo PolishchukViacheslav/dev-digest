@@ -112,7 +112,6 @@
       "ci": "CI"
     },
     "prNumber": "#{number}",
-    "viewTrace": "View trace",
-    "traceUnavailable": "No trace link: this repository is not imported in the studio"
+    "viewTrace": "View trace"
   }
 }

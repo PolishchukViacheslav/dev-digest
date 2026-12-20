@@ -185,8 +185,8 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
     log.info(`[agent-runner] diff: ${diff.files.length} files`);
 
     // 7. Select memory entries (CI-AC14): repo/global scope, ranked by overlap,
-    //    confidence, recency; ≤ 10 entries and ≤ 2,000 tokens; each one wrapped
-    //    as untrusted data for the prompt.
+    //    confidence, recency; ≤ 10 entries and ≤ 2,000 tokens. reviewer-core
+    //    fences the whole memory section as untrusted data.
     const changedPaths = getChangedPaths(diff);
     const addedIdentifiers = getAddedIdentifiers(diff);
     const memory = selectMemory({ changedPaths, addedIdentifiers, memoryJsonl });
@@ -211,7 +211,7 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
         skills,
         prDescription: ctx.body,
         task,
-        // Untrusted-wrapped entries, never raw memory text (CI-AC14).
+        // Plain entry lines: assemblePrompt wraps the memory section with wrapUntrusted (CI-AC14).
         memory: memory.promptEntries,
       });
     } catch (err) {

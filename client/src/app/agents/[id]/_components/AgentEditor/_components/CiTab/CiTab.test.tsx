@@ -1,11 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { Agent, CiInstallation, CiRun } from "@devdigest/shared";
+import type { Agent, CiInstallation, CiRun, RunTrace } from "@devdigest/shared";
 import { useAgent } from "@/lib/hooks/agents";
 import { RepoProvider } from "@/lib/repo-context";
 import { jsonResponse, renderWithProviders } from "@/test/utils";
 import { CiTab } from "./CiTab";
+
+// The agent page URL: tests set `nav.search`; closing a trace navigates through `nav.router`.
+const nav = vi.hoisted(() => ({
+  search: "tab=ci",
+  router: { push: vi.fn(), replace: vi.fn() },
+}));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/agents/ag1",
+  useSearchParams: () => new URLSearchParams(nav.search),
+  useRouter: () => nav.router,
+}));
 
 const AGENT: Agent = {
   id: "ag1",
@@ -106,6 +117,38 @@ const RUN: CiRun = {
   actions_run_url: "https://github.com/acme/payments-api/actions/runs/1",
 };
 
+/** The stored trace of RUN (CI ingest). */
+const RUN_TRACE: RunTrace = {
+  config: {
+    agent: "Security Reviewer",
+    version: "3",
+    provider: "openai",
+    model: "gpt-4.1",
+    pr: 482,
+    source: "ci",
+    commit_sha: "a".repeat(40),
+    config_sha: null,
+    runner_version: "1.2.3",
+    dependencies: { reviewer_core: "0.4.0", node: "22.1.0" },
+    repository: "acme/payments-api",
+    actions_run_url: "https://github.com/acme/payments-api/actions/runs/1",
+  },
+  stats: {
+    duration_ms: 7000,
+    tokens_in: 900,
+    tokens_out: 100,
+    findings: 2,
+    grounding: "2/2 passed",
+    cost_usd: 0.07,
+  },
+  prompt_assembly: { system: "", user: "" },
+  tool_calls: [],
+  raw_output: "",
+  memory_pulled: [],
+  specs_read: [],
+  log: [],
+};
+
 type Api = {
   agent: Agent;
   installations: CiInstallation[];
@@ -146,6 +189,7 @@ function mockApi(api: Api) {
         });
       }
       if (path === "/repos") return jsonResponse(REPOS);
+      if (path === "/runs/run1/trace") return jsonResponse(RUN_TRACE);
       if (path === "/agents/ag1/export-ci")
         return jsonResponse({ installation: null, files: [], pr_url: null });
       return jsonResponse({ error: { code: "not_found", message: "not found" } }, 404);
@@ -170,7 +214,11 @@ const count = (api: Api, method: string, path: string) =>
   api.calls.filter((c) => c.method === method && c.path === path).length;
 const rowOf = (repoName: string) => screen.getByText(repoName).closest("li") as HTMLElement;
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  nav.search = "tab=ci";
+  nav.router.replace.mockClear();
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe("CiTab", () => {
@@ -227,6 +275,29 @@ describe("CiTab", () => {
     // Opening the tab refreshed CI results once.
     await waitFor(() => expect(count(api, "POST", "/ci/refresh")).toBe(1));
     expect(await screen.findByText("No new CI runs")).toBeInTheDocument();
+  });
+
+  it("opens a CI run's trace in place from the run history and closes back to the CI tab (CI-AC22, CI-AC36)", async () => {
+    mockApi({ agent: AGENT, installations: installations(), runs: [RUN], calls: [] });
+    const user = userEvent.setup();
+    const { unmount } = renderTab();
+    const history = await screen.findByRole("region", { name: "CI run history" });
+    // "Trace" keeps the agent page and its tab, and names the run
+    expect(await within(history).findByRole("link", { name: "Trace of #482" })).toHaveAttribute(
+      "href",
+      "/agents/ag1?tab=ci&trace=run1",
+    );
+    expect(screen.queryByRole("dialog", { name: /Agent run/ })).not.toBeInTheDocument();
+    unmount();
+
+    nav.search = "tab=ci&trace=run1";
+    renderTab();
+    const drawer = await screen.findByRole("dialog", { name: "Agent run · Security Reviewer" });
+    // the run's CI provenance (CI-AC36)
+    expect(await within(drawer).findByText("1.2.3")).toBeInTheDocument();
+    expect(within(drawer).getByText("aaaaaaa")).toBeInTheDocument();
+    await user.click(within(drawer).getByRole("button", { name: "Close" }));
+    expect(nav.router.replace).toHaveBeenCalledWith("/agents/ag1?tab=ci", { scroll: false });
   });
 
   it("saves Fail CI on at once and marks installations Update available (CI-AC23, CI-AC24)", async () => {

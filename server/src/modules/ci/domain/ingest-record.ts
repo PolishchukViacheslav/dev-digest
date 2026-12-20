@@ -65,6 +65,22 @@ function groundingText(grounding: CiResultArtifact['outcome']['grounding']): str
   return `${grounding.kept}/${grounding.kept + grounding.dropped} passed`;
 }
 
+/**
+ * Severity counts taken from the artifact's own findings list, never from its count fields: the
+ * artifact is untrusted, and the runner writes the counts from the same (≤ 50, clamped) list.
+ */
+export function countFindings(
+  findings: CiArtifactFinding[],
+): { critical: number; warning: number; suggestion: number; total: number } {
+  const counts = { critical: 0, warning: 0, suggestion: 0, total: findings.length };
+  for (const f of findings) {
+    if (f.severity === 'CRITICAL') counts.critical++;
+    else if (f.severity === 'WARNING') counts.warning++;
+    else counts.suggestion++;
+  }
+  return counts;
+}
+
 /** Skill slugs as the prompt-assembly heading lines local traces use (slugs only, no bodies). */
 function formatSkillHeadings(skills: CiSlug[]): string | null {
   if (skills.length === 0) return null;
@@ -86,6 +102,12 @@ export function buildIngestRecord(
   const ranAt = new Date(run.run_started_at);
   const grounding = groundingText(outcome.grounding);
   const errorKind = outcome.error_kind ?? null;
+  const counts = countFindings(outcome.findings);
+  // A failed run stays failed; otherwise the status follows the findings actually listed.
+  const status: CiRunStatus =
+    outcome.status === 'failed' ? 'failed' : counts.total > 0 ? 'succeeded' : 'no_findings';
+  // Blockers are a subset of the findings.
+  const blockers = outcome.blockers === null ? null : Math.min(outcome.blockers, counts.total);
 
   const runTrace: CiRunTrace = {
     config: {
@@ -106,7 +128,7 @@ export function buildIngestRecord(
       duration_ms: outcome.duration_ms,
       tokens_in: outcome.tokens_in ?? 0,
       tokens_out: outcome.tokens_out ?? 0,
-      findings: outcome.findings_count,
+      findings: counts.total,
       grounding: grounding ?? '—',
       cost_usd: outcome.cost_usd,
     },
@@ -130,7 +152,7 @@ export function buildIngestRecord(
 
   return {
     agentRun: {
-      status: outcome.status === 'failed' ? 'failed' : 'done',
+      status: status === 'failed' ? 'failed' : 'done',
       ranAt,
       provider: prov.provider,
       model: prov.model,
@@ -138,8 +160,8 @@ export function buildIngestRecord(
       tokensIn: outcome.tokens_in,
       tokensOut: outcome.tokens_out,
       costUsd: outcome.cost_usd,
-      findingsCount: outcome.findings_count,
-      blockers: outcome.blockers,
+      findingsCount: counts.total,
+      blockers,
       grounding,
       error: errorKind,
     },
@@ -153,13 +175,13 @@ export function buildIngestRecord(
       prTitle: run.display_title.slice(0, PR_TITLE_MAX),
       headSha: run.head_sha,
       ranAt,
-      status: outcome.status,
+      status,
       errorKind,
       verdict: outcome.verdict,
       gateTriggered: outcome.gate_triggered,
-      critical: outcome.critical,
-      warning: outcome.warning,
-      suggestion: outcome.suggestion,
+      critical: counts.critical,
+      warning: counts.warning,
+      suggestion: counts.suggestion,
       findings: outcome.findings.map((f) => ({
         severity: f.severity,
         category: f.category,
