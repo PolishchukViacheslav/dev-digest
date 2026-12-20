@@ -19,7 +19,7 @@ type CiRunsTableProps = {
 const NO_VALUE = "—";
 
 /** CI runs, newest first: timestamp, repository + PR, agent, source, duration, findings, cost,
- *  verdict, status, and links to the run trace and the GitHub Actions run (CI-AC20). */
+ *  status (with the verdict as a second line), and links to the run trace and the GitHub Actions run (CI-AC20). */
 export function CiRunsTable({ runs, showAgent = true }: CiRunsTableProps) {
   const t = useTranslations("ci");
   const pathname = usePathname();
@@ -54,9 +54,6 @@ export function CiRunsTable({ runs, showAgent = true }: CiRunsTableProps) {
             </th>
             <th scope="col" style={s.th}>
               {t("runs.table.cost")}
-            </th>
-            <th scope="col" style={s.th}>
-              {t("runs.table.verdict")}
             </th>
             <th scope="col" style={s.th}>
               {t("runs.table.status")}
@@ -96,16 +93,16 @@ function CiRunRow({ run, showAgent, traceTo }: { run: CiRun; showAgent: boolean;
           {formatRunTimestamp(run.ran_at)}
         </time>
       </td>
-      <td style={s.td}>
+      <td style={s.tdFlex}>
         <div style={s.prCell}>
-          <span className="mono" style={s.prRepo}>
+          <span className="mono" style={s.prRepo} title={run.repo}>
             {run.repo}
           </span>
-          <span style={s.prLine}>
+          <span style={s.prLine} title={`#${run.pr_number} ${run.pr_title}`}>
             <span className="mono" style={s.prNumber}>
               #{run.pr_number}
             </span>
-            <span style={s.prTitle} title={run.pr_title}>
+            <span style={s.prTitle}>
               {run.pr_title}
             </span>
           </span>
@@ -113,14 +110,16 @@ function CiRunRow({ run, showAgent, traceTo }: { run: CiRun; showAgent: boolean;
       </td>
       {showAgent && (
         <td style={s.td}>
-          <span style={s.agent}>
+          <span style={s.agent} title={run.agent_name}>
             <Icon.Cpu aria-hidden="true" size={13} style={s.agentIcon} />
-            {run.agent_name}
+            <span style={s.agentName}>{run.agent_name}</span>
           </span>
         </td>
       )}
       <td style={s.td}>
-        <Badge icon="Workflow">{t(`common.targets.${run.source}`)}</Badge>
+        <span style={s.nowrap}>
+          <Badge icon="Workflow">{t(`common.targets.${run.source}`)}</Badge>
+        </span>
       </td>
       <td style={s.td}>
         <span className="tnum" style={duration ? s.num : s.muted}>
@@ -152,14 +151,14 @@ function CiRunRow({ run, showAgent, traceTo }: { run: CiRun; showAgent: boolean;
         </span>
       </td>
       <td style={s.td}>
-        <span style={run.verdict ? s.verdict : s.muted}>
-          {run.verdict ? t(`common.verdict.${run.verdict}`) : NO_VALUE}
-        </span>
-      </td>
-      <td style={s.td}>
-        <Badge color={tone.c} bg={tone.bg} dot>
-          {t(`common.runStatus.${run.status}`)}
-        </Badge>
+        <div style={s.statusCell}>
+          <span style={s.nowrap}>
+            <Badge color={tone.c} bg={tone.bg} dot>
+              {t(`common.runStatus.${run.status}`)}
+            </Badge>
+          </span>
+          {run.verdict && <span style={s.verdict}>{t(`common.verdict.${run.verdict}`)}</span>}
+        </div>
       </td>
       <td style={s.td}>
         <span style={s.links}>
@@ -169,6 +168,7 @@ function CiRunRow({ run, showAgent, traceTo }: { run: CiRun; showAgent: boolean;
             style={s.link}
             aria-label={t("runs.table.traceLabel", { number: run.pr_number })}
           >
+            <Icon.Activity aria-hidden="true" size={11} />
             {t("runs.table.trace")}
           </Link>
           {actionsUrl && (

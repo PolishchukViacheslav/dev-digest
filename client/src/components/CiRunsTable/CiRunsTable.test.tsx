@@ -67,7 +67,6 @@ describe("CiRunsTable", () => {
       "Dur.",
       "Findings",
       "Cost",
-      "Verdict",
       "Status",
       "Links",
     ]);
@@ -94,7 +93,7 @@ describe("CiRunsTable", () => {
     // The failed run: unknown values are "—", and a non-GitHub Actions URL is never rendered as a link.
     const failed = rowOf("Refactor invoice PDF renderer");
     expect(within(failed).getByText("Failed")).toBeInTheDocument();
-    expect(within(failed).getAllByText("—")).toHaveLength(5); // agent (deleted), dur., findings, cost, verdict
+    expect(within(failed).getAllByText("—")).toHaveLength(4); // agent (deleted), dur., findings, cost (no verdict line when unknown)
     expect(within(failed).getByRole("link", { name: "Trace of #471" })).toHaveAttribute(
       "href",
       "?trace=run2",

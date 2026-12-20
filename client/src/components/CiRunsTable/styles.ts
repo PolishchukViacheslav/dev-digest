@@ -9,6 +9,7 @@ export const s = {
   } satisfies CSSProperties,
   table: {
     width: "100%",
+    minWidth: 960,
     borderCollapse: "collapse",
     fontSize: 12.5,
   } satisfies CSSProperties,
@@ -29,6 +30,23 @@ export const s = {
     borderBottom: "1px solid var(--border)",
     verticalAlign: "middle",
   } satisfies CSSProperties,
+  tdFlex: {
+    // The flexible column: width 100% + maxWidth 0 lets the table give it all the leftover
+    // width while the content ellipsizes instead of widening the table.
+    padding: "12px 12px",
+    borderBottom: "1px solid var(--border)",
+    verticalAlign: "middle",
+    width: "100%",
+    maxWidth: 0,
+    minWidth: 200,
+  } satisfies CSSProperties,
+  nowrap: { whiteSpace: "nowrap", display: "inline-flex" } satisfies CSSProperties,
+  statusCell: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: 3,
+  } satisfies CSSProperties,
   timestamp: {
     fontSize: 11,
     color: "var(--text-secondary)",
@@ -38,12 +56,14 @@ export const s = {
     display: "flex",
     flexDirection: "column",
     gap: 2,
-    minWidth: 180,
-    maxWidth: 360,
+    minWidth: 0,
   } satisfies CSSProperties,
   prRepo: {
     fontSize: 11,
     color: "var(--text-muted)",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
   } satisfies CSSProperties,
   prLine: {
     display: "flex",
@@ -71,6 +91,12 @@ export const s = {
     fontSize: 12,
     color: "var(--text-secondary)",
     whiteSpace: "nowrap",
+    maxWidth: "100%",
+  } satisfies CSSProperties,
+  agentName: {
+    maxWidth: 150,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
   } satisfies CSSProperties,
   agentIcon: { color: "var(--text-muted)", flexShrink: 0 } satisfies CSSProperties,
   num: {
@@ -88,6 +114,7 @@ export const s = {
   } satisfies CSSProperties,
   findings: {
     display: "flex",
+    whiteSpace: "nowrap",
     gap: 7,
   } satisfies CSSProperties,
   finding: {
@@ -98,7 +125,7 @@ export const s = {
     fontWeight: 600,
   } satisfies CSSProperties,
   verdict: {
-    fontSize: 12,
+    fontSize: 11,
     color: "var(--text-secondary)",
     whiteSpace: "nowrap",
   } satisfies CSSProperties,
