@@ -1,7 +1,7 @@
-import type { CiArtifactFinding, CiArtifactLogLine, CiArtifactMemory, Verdict } from '@devdigest/shared';
+import type { CiArtifactFinding, CiArtifactLogLine, CiArtifactMemory, CiErrorKind, Verdict } from '@devdigest/shared';
 import { CiResultArtifact, CiFailOn } from '@devdigest/shared';
 import { RunnerError } from './errors.js';
-import type { LogCollector } from './log.js';
+import { redactSecrets } from './redact.js';
 
 export interface BuildResultArtifactInput {
   ciSystem: 'gha' | 'circle' | 'jenkins' | 'cli';
@@ -31,8 +31,14 @@ export interface BuildResultArtifactInput {
   durationMs: number;
   memoryPulled: CiArtifactMemory[];
   logLines: CiArtifactLogLine[];
-  errorKind: string | null;
+  errorKind: CiErrorKind | null;
   posted: 'github_review' | 'pr_comment' | 'none';
+  /**
+   * Secret values (the OpenRouter key, the GitHub token) that must never appear
+   * in the artifact (CI-AC16). Every occurrence in any string field (log lines,
+   * error text, titles) is replaced before size checks and validation.
+   */
+  secrets?: readonly (string | undefined)[];
 }
 
 function severityCounts(findings: CiArtifactFinding[]): { critical: number; warning: number; suggestion: number } {
@@ -102,6 +108,10 @@ export function buildResultArtifact(input: BuildResultArtifactInput): CiResultAr
       log: input.logLines,
     },
   };
+
+  // Scrub secret values first: redaction only shortens strings, so the size
+  // and length limits below still hold afterwards.
+  artifact = redactSecrets(artifact, input.secrets ?? []);
 
   // Validate and shrink to fit within 256 KB
   let jsonStr = JSON.stringify(artifact);

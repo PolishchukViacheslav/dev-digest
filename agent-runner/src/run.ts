@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { LLMProvider, GitHubReviewPayload, CiResultArtifact, CiArtifactFinding, Verdict, CiVerdict } from '@devdigest/shared';
+import type { LLMProvider, GitHubReviewPayload, CiResultArtifact, CiArtifactFinding, CiErrorKind, CiVerdict } from '@devdigest/shared';
 import { reviewPullRequest, toReviewPayload, gateTriggered, countBlockers, wrapUntrusted } from '@devdigest/reviewer-core';
 import { loadManifest } from './manifest.js';
 import { loadSkillBodies } from './skills.js';
@@ -9,9 +9,17 @@ import { parseUnifiedDiff, stripIgnoredFiles } from './diff.js';
 import { fetchPrDiff, postGithubReview, postPrComment, type FetchLike } from './github.js';
 import { buildResultArtifact } from './artifact.js';
 import { LogCollector } from './log.js';
-import { rankMemory } from './memory.js';
+import { selectMemory } from './memory.js';
 import { getVersionInfo } from './version.js';
-import { RunnerError } from './errors.js';
+import {
+  DiffUnavailableError,
+  GithubApiError,
+  LlmCallError,
+  MissingSecretError,
+  asRunnerError,
+  errorKindOf,
+} from './errors.js';
+import { redactText } from './redact.js';
 
 /**
  * `runCi` — the runner's single orchestration entry point (T8). Mirrors the
@@ -30,10 +38,12 @@ import { RunnerError } from './errors.js';
  * Hard-fail (Q5): a single try/catch wraps the ENTIRE pipeline. Any failure —
  * invalid manifest (AC-20), missing skill file, unresolvable CI context,
  * diff-fetch failure, or an LLM/model-call error inside `reviewPullRequest` —
- * short-circuits to `{ exitCode: 1, artifact: null, posted: null }` before any
- * GitHub post or artifact write. Do not add per-stage catches that post partial
- * state; the whole point is that a failure anywhere upstream of "we have a
- * grounded review" produces NOTHING (no synthetic review skeleton).
+ * short-circuits to `{ exitCode: 1, artifact: null, posted: null }`: nothing is
+ * posted, and a best-effort `failed` artifact is written whose `error_kind`
+ * comes from the typed error class (errors.ts). Stage wrappers only translate
+ * an untyped throw into its typed `RunnerError`; never add per-stage catches
+ * that post partial state (no synthetic review skeleton). Secret values are
+ * redacted from the artifact, the log and the returned error (CI-AC16).
  */
 
 export type PostAs = 'github_review' | 'pr_comment' | 'none';
@@ -79,7 +89,10 @@ export interface RunCiFailure {
   posted: null;
   blockers?: undefined;
   gateTriggered?: undefined;
+  /** Failure message, with secret values redacted. */
   error: string;
+  /** Typed failure kind, taken from the error class (also written as the artifact's `error_kind`). */
+  errorKind: CiErrorKind;
 }
 
 export type RunCiResult = RunCiSuccess | RunCiFailure;
@@ -124,6 +137,8 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const fetchDiffImpl = deps.fetchDiff ?? fetchPrDiff;
   const log = new LogCollector({ now });
+  // Values that must never reach the artifact, the log or the returned error (CI-AC16).
+  const secrets = [deps.env.OPENROUTER_API_KEY, deps.env.GITHUB_TOKEN];
 
   try {
     log.info('[agent-runner] Starting review');
@@ -141,7 +156,7 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
 
     // 4. Check for OPENROUTER_API_KEY early
     if (!deps.env.OPENROUTER_API_KEY) {
-      throw new RunnerError('OPENROUTER_API_KEY is not set');
+      throw new MissingSecretError('OPENROUTER_API_KEY is not set');
     }
 
     // 5. Load memory and rank it
@@ -157,18 +172,27 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
     //    artifacts (`.devdigest/**`, the generated workflow) BEFORE parse.
     const githubToken = deps.env.GITHUB_TOKEN;
     if (deps.postAs !== 'none' && !githubToken) {
-      throw new RunnerError(`GITHUB_TOKEN is required to post as '${deps.postAs}'`);
+      throw new MissingSecretError(`GITHUB_TOKEN is required to post as '${deps.postAs}'`);
     }
 
-    const rawDiff = await fetchDiffImpl(ctx, githubToken ?? '', fetchImpl);
+    let rawDiff: string;
+    try {
+      rawDiff = await fetchDiffImpl(ctx, githubToken ?? '', fetchImpl);
+    } catch (err) {
+      throw asRunnerError(err, DiffUnavailableError, 'Could not fetch the PR diff');
+    }
     const diff = parseUnifiedDiff(stripIgnoredFiles(rawDiff));
     log.info(`[agent-runner] diff: ${diff.files.length} files`);
 
-    // 7. Rank memory entries
+    // 7. Select memory entries (CI-AC14): repo/global scope, ranked by overlap,
+    //    confidence, recency; ≤ 10 entries and ≤ 2,000 tokens; each one wrapped
+    //    as untrusted data for the prompt.
     const changedPaths = getChangedPaths(diff);
     const addedIdentifiers = getAddedIdentifiers(diff);
-    const memoryPulled = rankMemory({ changedPaths, addedIdentifiers, memoryJsonl });
-    log.info(`[agent-runner] memory: ${memoryPulled.length} of ${(memoryJsonl.match(/\n/g) || []).length} entries`);
+    const memory = selectMemory({ changedPaths, addedIdentifiers, memoryJsonl });
+    const memoryPulled = memory.pulled;
+    log.info(`[agent-runner] memory: ${memoryPulled.length} of ${memory.available} entries`);
+    if (memory.skipped > 0) log.info(`[agent-runner] memory: skipped ${memory.skipped} malformed line(s)`);
 
     // 8. Wrap the PR title with injection guard
     const wrappedTitle = wrapUntrusted('pr-title', ctx.title);
@@ -176,17 +200,23 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
 
     // 9. Run the SAME engine the studio uses with memory entries
     const start = now();
-    const outcome = await reviewPullRequest({
-      systemPrompt: manifest.system_prompt,
-      model: manifest.model,
-      diff,
-      llm: deps.llm,
-      strategy: manifest.strategy,
-      skills,
-      prDescription: ctx.body,
-      task,
-      memory: memoryPulled.map((m) => m.text),
-    });
+    let outcome: Awaited<ReturnType<typeof reviewPullRequest>>;
+    try {
+      outcome = await reviewPullRequest({
+        systemPrompt: manifest.system_prompt,
+        model: manifest.model,
+        diff,
+        llm: deps.llm,
+        strategy: manifest.strategy,
+        skills,
+        prDescription: ctx.body,
+        task,
+        // Untrusted-wrapped entries, never raw memory text (CI-AC14).
+        memory: memory.promptEntries,
+      });
+    } catch (err) {
+      throw asRunnerError(err, LlmCallError, 'LLM call failed');
+    }
     const durationMs = now() - start;
     log.info(`[agent-runner] review completed in ${durationMs}ms`);
 
@@ -255,20 +285,25 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
       logLines: log.shrink(256 * 1024), // Shrink to fit in 256 KB total artifact
       errorKind: null,
       posted: deps.postAs,
+      secrets,
     });
 
     writeFile(deps.resultPath, `${JSON.stringify(artifact, null, 2)}\n`);
     log.info(`[agent-runner] artifact written to ${deps.resultPath}`);
 
     // 15. Post per `post_as`
-    if (deps.postAs === 'github_review') {
-      await postGithubReview(ctx, githubToken as string, payload, fetchImpl);
-      log.info('[agent-runner] posted as github_review');
-    } else if (deps.postAs === 'pr_comment') {
-      await postPrComment(ctx, githubToken as string, payload.body, fetchImpl);
-      log.info('[agent-runner] posted as pr_comment');
-    } else {
-      log.info('[agent-runner] no post');
+    try {
+      if (deps.postAs === 'github_review') {
+        await postGithubReview(ctx, githubToken as string, payload, fetchImpl);
+        log.info('[agent-runner] posted as github_review');
+      } else if (deps.postAs === 'pr_comment') {
+        await postPrComment(ctx, githubToken as string, payload.body, fetchImpl);
+        log.info('[agent-runner] posted as pr_comment');
+      } else {
+        log.info('[agent-runner] no post');
+      }
+    } catch (err) {
+      throw asRunnerError(err, GithubApiError, 'Posting to GitHub failed');
     }
 
     // 16. Exit non-zero IFF the gate triggered
@@ -280,34 +315,20 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
       gateTriggered: triggered,
     };
   } catch (err) {
-    // Hard-fail: non-zero exit, nothing posted, no artifact
-    const message = err instanceof Error ? err.message : String(err);
-    log.error(`[agent-runner] FAILED: ${message}`);
+    // Hard-fail: non-zero exit, nothing posted, a failed artifact (best effort).
+    // The error kind comes from the error's class (errors.ts), never its text.
+    const errorKind = errorKindOf(err);
+    const message = redactText(err instanceof Error ? err.message : String(err), secrets);
+    log.error(`[agent-runner] FAILED (${errorKind}): ${message}`);
 
-    // Try to write a failed artifact (best effort)
     try {
-      let errorKind: string | null = null;
-      if (message.includes('OPENROUTER_API_KEY')) {
-        errorKind = 'missing_api_key';
-      } else if (message.includes('manifest')) {
-        errorKind = 'manifest_invalid';
-      } else if (message.includes('diff') || message.includes('fetch')) {
-        errorKind = 'diff_unavailable';
-      } else if (message.includes('GitHub') || message.includes('github')) {
-        errorKind = 'github_error';
-      } else if (message.includes('error') || message.includes('Error')) {
-        errorKind = 'llm_error';
-      } else {
-        errorKind = 'internal';
-      }
-
       // Try to construct minimal context from env
       let ctx: ReturnType<typeof resolvePrContext> | null = null;
       try {
         ctx = resolvePrContext(deps.env, readFile);
       } catch {
         // If we can't resolve context, skip the artifact
-        return { exitCode: 1, artifact: null, posted: null, error: message };
+        return { exitCode: 1, artifact: null, posted: null, error: message, errorKind };
       }
 
       let manifest = null;
@@ -358,6 +379,7 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
         logLines: log.shrink(256 * 1024),
         errorKind,
         posted: deps.postAs,
+        secrets,
       });
 
       writeFile(deps.resultPath, `${JSON.stringify(failedArtifact, null, 2)}\n`);
@@ -365,6 +387,6 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
       // Best effort — if we can't write even a failed artifact, so be it
     }
 
-    return { exitCode: 1, artifact: null, posted: null, error: message };
+    return { exitCode: 1, artifact: null, posted: null, error: message, errorKind };
   }
 }

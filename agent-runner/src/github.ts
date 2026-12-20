@@ -1,5 +1,5 @@
 import type { GitHubReviewPayload } from '@devdigest/shared';
-import { RunnerError } from './errors.js';
+import { DiffUnavailableError, GithubApiError } from './errors.js';
 import type { PrContext } from './context.js';
 
 /**
@@ -37,7 +37,7 @@ export async function fetchPrDiff(
     headers: authHeaders(token, 'application/vnd.github.v3.diff'),
   });
   if (!res.ok) {
-    throw new RunnerError(
+    throw new DiffUnavailableError(
       `GitHub API error fetching PR diff (${url}): ${res.status} ${await res.text().catch(() => '')}`,
     );
   }
@@ -87,7 +87,7 @@ export async function postGithubReview(
   }
 
   if (!res.ok) {
-    throw new RunnerError(
+    throw new GithubApiError(
       `GitHub API error posting review (${url}): ${res.status} ${await res.text().catch(() => '')}`,
     );
   }
@@ -110,7 +110,7 @@ export async function postPrComment(
     body: JSON.stringify({ body }),
   });
   if (!res.ok) {
-    throw new RunnerError(
+    throw new GithubApiError(
       `GitHub API error posting PR comment (${url}): ${res.status} ${await res.text().catch(() => '')}`,
     );
   }

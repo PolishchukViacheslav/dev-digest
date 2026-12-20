@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { RunnerError } from './errors.js';
+import { ManifestInvalidError } from './errors.js';
 
 /**
  * Loads the checked-in `.devdigest/skills/<slug>.md` bodies referenced by the
@@ -25,7 +25,7 @@ export function loadSkillBodies(
 
     // Ensure the resolved path stays inside skillsDir
     if (!skillPathReal.startsWith(skillsDirReal + path.sep) && skillPathReal !== skillsDirReal) {
-      throw new RunnerError(
+      throw new ManifestInvalidError(
         `Skill path traversal blocked: '${slug}' resolves outside ${skillsDir}`,
       );
     }
@@ -33,7 +33,7 @@ export function loadSkillBodies(
     try {
       return readFile(skillPathReal, 'utf8') as unknown as string;
     } catch (err) {
-      throw new RunnerError(
+      throw new ManifestInvalidError(
         `Skill file for slug '${slug}' not found at ${skillPathReal}: ${(err as Error).message}`,
       );
     }

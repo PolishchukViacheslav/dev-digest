@@ -1,31 +1,46 @@
-import { readFileSync } from 'node:fs';
 import type { CiArtifactMemory } from '@devdigest/shared';
 import { CiMemoryEntry } from '@devdigest/shared';
-import { estimateTokens } from '@devdigest/reviewer-core';
+import { estimateTokens, wrapUntrusted } from '@devdigest/reviewer-core';
 
 /**
- * Memory ranking for CI runs. Reads .devdigest/memory.jsonl, parses entries,
- * and ranks them by lexical overlap with the diff, then confidence, then recency.
- * Returns ≤10 entries totaling ≤2000 tokens.
+ * Memory selection for CI runs (CI-AC14, decision Q10). Reads the lines of
+ * `.devdigest/memory.jsonl`, keeps the valid `CiMemoryEntry` lines (the schema
+ * only admits scope `repo` or `global`, so a `team` line is skipped like any
+ * malformed line), ranks them by overlap with the changed paths and the diff's
+ * identifiers, then confidence, then recency, and keeps at most 10 entries
+ * whose prompt text totals at most 2,000 tokens.
+ *
+ * Memory content is derived from findings and user text, so it is UNTRUSTED:
+ * every entry handed to the prompt is wrapped with reviewer-core's
+ * `wrapUntrusted` (the same fence the diff and PR body get), which the
+ * injection guard in the system prompt tells the model to treat as data.
  */
 
-export interface MemoryRankingDeps {
-  readFile?: typeof readFileSync;
-}
+export const MEMORY_MAX_ENTRIES = 10;
+export const MEMORY_MAX_TOKENS = 2000;
+/** `CiArtifactMemory.text` limit in the result artifact. */
+export const MEMORY_ARTIFACT_TEXT_MAX = 500;
+/** `source` label of the untrusted fence around each memory entry in the prompt. */
+export const MEMORY_UNTRUSTED_LABEL = 'memory';
 
 export interface RankMemoryInput {
-  /**
-   * The changed paths from the diff (file paths that were added/modified/deleted).
-   */
+  /** The changed paths from the diff (file paths that were added/modified/deleted). */
   changedPaths: string[];
-  /**
-   * Identifiers from added lines (function names, class names, etc. from the diff).
-   */
+  /** Identifiers from added lines (function names, class names, etc. from the diff). */
   addedIdentifiers: string[];
-  /**
-   * Content of .devdigest/memory.jsonl (or empty string if file is missing).
-   */
+  /** Content of .devdigest/memory.jsonl (or empty string if file is missing). */
   memoryJsonl: string;
+}
+
+export interface MemorySelection {
+  /** Selected entries as listed in the artifact's `memory_pulled` (text ≤ 500 chars). */
+  pulled: CiArtifactMemory[];
+  /** The same entries, in the same order, as untrusted-wrapped blocks for the prompt's memory section. */
+  promptEntries: string[];
+  /** Valid entries (scope repo or global) found in the file — the "m" of "memory: n of m entries". */
+  available: number;
+  /** Non-empty lines skipped because they were not JSON or failed the `CiMemoryEntry` schema. */
+  skipped: number;
 }
 
 function extractPaths(text: string): string[] {
@@ -57,109 +72,99 @@ function extractIdentifiers(text: string): string[] {
 }
 
 /**
- * Calculate overlap score between memory entry text and diff content.
- * Returns a number 0-1 indicating how relevant the entry is to the diff.
+ * Overlap score between a memory entry and the diff: 0.3 per changed path the
+ * entry mentions, 0.1 per added identifier it mentions, clamped to [0, 1].
+ * Matching is case-insensitive on both sides.
  */
-function calculateOverlap(
-  entry: CiMemoryEntry,
-  changedPaths: string[],
-  addedIdentifiers: string[],
-): number {
+function calculateOverlap(entry: CiMemoryEntry, changedPaths: string[], addedIdentifiers: string[]): number {
   const entryText = entry.content.toLowerCase();
   const entryPaths = extractPaths(entryText);
   const entryIdents = extractIdentifiers(entryText);
 
   let overlap = 0;
-
-  // Path matches (each is worth 0.3)
-  for (const path of changedPaths) {
-    if (entryPaths.some((ep) => ep.includes(path) || path.includes(ep))) {
-      overlap += 0.3;
-    }
+  for (const changed of changedPaths) {
+    const p = changed.toLowerCase();
+    if (entryPaths.some((ep) => ep.includes(p) || p.includes(ep))) overlap += 0.3;
   }
-
-  // Identifier matches (each is worth 0.1)
   for (const ident of addedIdentifiers) {
-    if (entryIdents.includes(ident.toLowerCase())) {
-      overlap += 0.1;
-    }
+    if (entryIdents.includes(ident.toLowerCase())) overlap += 0.1;
   }
-
-  // Clamp to [0, 1]
   return Math.min(1, overlap);
 }
 
+function updatedAtMs(entry: CiMemoryEntry): number {
+  const ms = new Date(entry.updated_at).getTime();
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+/** One memory entry as it enters the prompt: scope and kind (schema enums) plus the content, fenced as untrusted data. */
+export function memoryPromptEntry(entry: CiMemoryEntry): string {
+  return wrapUntrusted(MEMORY_UNTRUSTED_LABEL, `[${entry.scope}/${entry.kind}] ${entry.content}`);
+}
+
 /**
- * Rank and select memory entries for the CI run.
- * Returns up to 10 entries totaling ≤2000 tokens, ranked by:
- * 1. Overlap with diff (paths + identifiers)
- * 2. Confidence
- * 3. Recency (updated_at)
+ * Select the memory entries for one CI run.
+ * Order: overlap (desc), confidence (desc, null as 0), recency (desc), file order on ties.
+ * Budget: at most 10 entries and 2,000 estimated tokens of prompt text; an entry
+ * that would overflow the token budget is skipped and the next one is tried.
  */
-export function rankMemory(input: RankMemoryInput, deps?: MemoryRankingDeps): CiArtifactMemory[] {
-  if (!input.memoryJsonl.trim()) {
-    return [];
-  }
+export function selectMemory(input: RankMemoryInput): MemorySelection {
+  const candidates: Array<{ entry: CiMemoryEntry; overlap: number; index: number }> = [];
+  let skipped = 0;
 
-  interface ParsedEntryWithOverlap {
-    entry: CiMemoryEntry;
-    overlap: number;
-  }
-
-  const entries: ParsedEntryWithOverlap[] = [];
-
-  // Parse each line of the JSONL file
   for (const line of input.memoryJsonl.split('\n')) {
     if (!line.trim()) continue;
-
+    let raw: unknown;
     try {
-      const raw = JSON.parse(line);
-      const result = CiMemoryEntry.safeParse(raw);
-      if (!result.success) {
-        continue;
-      }
-
-      const entry = result.data;
-      const overlap = calculateOverlap(entry, input.changedPaths, input.addedIdentifiers);
-      entries.push({ entry, overlap });
+      raw = JSON.parse(line);
     } catch {
-      // Skip malformed entries
+      skipped++;
+      continue;
     }
+    const parsed = CiMemoryEntry.safeParse(raw);
+    if (!parsed.success) {
+      skipped++;
+      continue;
+    }
+    const entry = parsed.data;
+    candidates.push({
+      entry,
+      overlap: calculateOverlap(entry, input.changedPaths, input.addedIdentifiers),
+      index: candidates.length,
+    });
   }
 
-  // Sort by overlap (desc), then confidence (desc), then updated_at (desc)
-  entries.sort((a, b) => {
-    if (a.overlap !== b.overlap) {
-      return b.overlap - a.overlap;
-    }
+  candidates.sort((a, b) => {
+    if (a.overlap !== b.overlap) return b.overlap - a.overlap;
     const aConf = a.entry.confidence ?? 0;
     const bConf = b.entry.confidence ?? 0;
-    if (aConf !== bConf) {
-      return bConf - aConf;
-    }
-    return new Date(b.entry.updated_at).getTime() - new Date(a.entry.updated_at).getTime();
+    if (aConf !== bConf) return bConf - aConf;
+    const recency = updatedAtMs(b.entry) - updatedAtMs(a.entry);
+    return recency !== 0 ? recency : a.index - b.index;
   });
 
-  // Select entries up to 10 and 2000 tokens
-  const result: CiArtifactMemory[] = [];
+  const pulled: CiArtifactMemory[] = [];
+  const promptEntries: string[] = [];
   let totalTokens = 0;
-
-  for (const { entry } of entries) {
-    if (result.length >= 10) break;
-
-    // Estimate tokens for this entry's text
-    const entryTokens = estimateTokens(entry.content);
-    if (totalTokens + entryTokens > 2000) break;
-
-    result.push({
+  for (const { entry } of candidates) {
+    if (pulled.length >= MEMORY_MAX_ENTRIES) break;
+    const promptText = memoryPromptEntry(entry);
+    const tokens = estimateTokens(promptText);
+    if (totalTokens + tokens > MEMORY_MAX_TOKENS) continue;
+    totalTokens += tokens;
+    promptEntries.push(promptText);
+    pulled.push({
       id: entry.id,
       scope: entry.scope,
       kind: entry.kind,
-      text: entry.content.length > 500 ? entry.content.slice(0, 500) : entry.content,
+      text: entry.content.slice(0, MEMORY_ARTIFACT_TEXT_MAX),
     });
-
-    totalTokens += entryTokens;
   }
 
-  return result;
+  return { pulled, promptEntries, available: candidates.length, skipped };
+}
+
+/** The selected entries in artifact form (`memory_pulled`). */
+export function rankMemory(input: RankMemoryInput): CiArtifactMemory[] {
+  return selectMemory(input).pulled;
 }
