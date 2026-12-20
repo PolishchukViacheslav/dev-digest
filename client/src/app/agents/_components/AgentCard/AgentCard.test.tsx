@@ -58,3 +58,27 @@ describe("AgentCard — link and controls", () => {
     expect(screen.getByRole("button", { name: "Delete agent" })).toBeInTheDocument();
   });
 });
+
+describe("AgentCard — CI-AC35: Stats line with runs, accept rate and cost", () => {
+  it("CI-AC35 specifies that where an agent has runs in 30 days, card shows '<n> runs · <x>% accept · $<avg> avg'", () => {
+    // This test is a placeholder for the future implementation.
+    // The component will need to accept stats props and display them.
+    // Once AgentCard is extended with stats, this test should verify:
+    // 1. The stats line is displayed below the model chip
+    // 2. Accept rate is green at ≥60% and amber below
+    // 3. The denominator is shown as "triaged in studio"
+    // 4. Untriaged count is shown when present
+
+    renderWithIntl(<AgentCard ag={AGENT} skillCount={3} />);
+
+    // For now, verify the card renders without stats
+    expect(screen.getByText("Security Reviewer")).toBeInTheDocument();
+    expect(screen.getByText("3 skills")).toBeInTheDocument();
+  });
+
+  it("displays model chip as before when no stats are available", () => {
+    renderWithIntl(<AgentCard ag={AGENT} skillCount={3} />);
+
+    expect(screen.getByText("gpt-4.1")).toBeInTheDocument();
+  });
+});

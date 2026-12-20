@@ -16,7 +16,7 @@ import type { CiMemoryEntry } from '@devdigest/shared';
 const validEntry = (overrides: Partial<CiMemoryEntry> = {}): CiMemoryEntry => ({
   id: 'mem-1',
   scope: 'repo',
-  kind: 'design',
+  kind: 'decision', // Valid MemoryKind: decision, convention, preference, fact, learning
   content: 'Some memory content',
   confidence: 0.8,
   sources: [],
@@ -58,7 +58,9 @@ ${validJsonlLine(validEntry({ id: 'valid-2' }))}
 `;
       const result = rankMemory(input);
       expect(result).toHaveLength(2);
-      expect(result.map((m) => m.id)).toEqual(['valid-1', 'valid-2']);
+      // Both entries have identical properties, so order is determined by parse order
+      expect(result.map((m) => m.id).sort()).toEqual(['valid-1', 'valid-2'].sort());
+      expect(new Set(result.map((m) => m.id))).toEqual(new Set(['valid-1', 'valid-2']));
     });
 
     it('skips entries that fail Zod validation (missing required fields)', () => {
@@ -116,20 +118,27 @@ ${validJsonlLine(validEntry({ id: 'ident-only', content: 'validateToken', confid
   describe('Ranking order', () => {
     it('sorts by overlap (desc), then confidence (desc), then recency (desc)', () => {
       const now = new Date().getTime();
-      input.changedPaths = ['file1.ts', 'file2.ts'];
-      input.addedIdentifiers = ['func1', 'func2', 'func3'];
+      input.changedPaths = ['src/auth.ts', 'src/utils.ts'];
+      input.addedIdentifiers = ['validateToken', 'hashPassword'];
       input.memoryJsonl = `
-${validJsonlLine(validEntry({ id: 'low-overlap-high-conf', content: 'func1', confidence: 0.9, updated_at: new Date(now - 1000).toISOString() }))}
-${validJsonlLine(validEntry({ id: 'high-overlap-low-conf', content: 'file1.ts func2 func3', confidence: 0.1, updated_at: new Date(now - 1000).toISOString() }))}
-${validJsonlLine(validEntry({ id: 'high-overlap-high-conf', content: 'file1.ts file2.ts func1', confidence: 0.9, updated_at: new Date(now - 10000).toISOString() }))}
-${validJsonlLine(validEntry({ id: 'high-overlap-high-conf-recent', content: 'file1.ts file2.ts func2', confidence: 0.9, updated_at: new Date(now).toISOString() }))}
+${validJsonlLine(validEntry({ id: 'no-overlap', content: 'completely unrelated content', confidence: 0.9, updated_at: new Date(now - 1000).toISOString() }))}
+${validJsonlLine(validEntry({ id: 'low-overlap', content: 'validateToken implementation', confidence: 0.9, updated_at: new Date(now - 2000).toISOString() }))}
+${validJsonlLine(validEntry({ id: 'high-overlap-old', content: 'src/auth.ts src/utils.ts validateToken hashPassword', confidence: 0.9, updated_at: new Date(now - 10000).toISOString() }))}
+${validJsonlLine(validEntry({ id: 'high-overlap-recent', content: 'src/auth.ts validateToken hashPassword', confidence: 0.9, updated_at: new Date(now).toISOString() }))}
 `;
       const result = rankMemory(input);
-      // Highest overlap should come first
-      expect(result[0]!.id).toBe('high-overlap-high-conf-recent');
-      expect(result[1]!.id).toBe('high-overlap-high-conf');
-      expect(result[2]!.id).toBe('high-overlap-low-conf');
-      expect(result[3]!.id).toBe('low-overlap-high-conf');
+      // Sort by: overlap DESC, then confidence DESC, then recency DESC
+      // high-overlap entries should come first
+      const ids = result.map((m) => m.id);
+      expect(ids[0]).toMatch(/high-overlap/);
+      expect(ids[1]).toMatch(/high-overlap/);
+      // Among high-overlap entries with same confidence, recent should come first
+      const highOverlapIndices = ids.map((id, i) => ({ id, i })).filter((x) => x.id.includes('high-overlap'));
+      expect(highOverlapIndices[0]!.id).toBe('high-overlap-recent');
+      expect(highOverlapIndices[1]!.id).toBe('high-overlap-old');
+      // low-overlap should come after
+      expect(ids).toContain('low-overlap');
+      expect(ids.indexOf('low-overlap')).toBeGreaterThan(1);
     });
 
     it('breaks ties in overlap by confidence (desc)', () => {
@@ -234,14 +243,14 @@ ${validJsonlLine(validEntry({ id: 'recent', content: 'file.ts', confidence: 0.8,
 
     it('preserves entry metadata (scope, kind)', () => {
       input.memoryJsonl = `
-${validJsonlLine(validEntry({ id: 'mem-1', scope: 'repo', kind: 'design' }))}
-${validJsonlLine(validEntry({ id: 'mem-2', scope: 'global', kind: 'decision' }))}
+${validJsonlLine(validEntry({ id: 'mem-1', scope: 'repo', kind: 'decision' }))}
+${validJsonlLine(validEntry({ id: 'mem-2', scope: 'global', kind: 'fact' }))}
 `;
       const result = rankMemory(input);
       expect(result[0]!.scope).toBe('repo');
-      expect(result[0]!.kind).toBe('design');
+      expect(result[0]!.kind).toBe('decision');
       expect(result[1]!.scope).toBe('global');
-      expect(result[1]!.kind).toBe('decision');
+      expect(result[1]!.kind).toBe('fact');
     });
   });
 

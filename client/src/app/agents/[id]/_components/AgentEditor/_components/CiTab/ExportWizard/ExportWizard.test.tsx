@@ -3,11 +3,21 @@ import { render, screen, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ToastProvider } from "@/lib/toast";
 import type { Agent, CiExport } from "@devdigest/shared";
-import messages from "../../../../../../../messages/en/ci.json";
+
+import ciMessages from "../../../../../../../../../messages/en/ci.json";
+
+const messages = { ci: ciMessages };
+
 import { ExportWizard } from "./ExportWizard";
 
 afterEach(cleanup);
+
+// The preview is a dry-run POST: the wizard reads it through this hook.
+vi.mock("@/lib/hooks/useGetCiExportPreview", () => ({
+  useGetCiExportPreview: () => ({ data: MOCK_PREVIEW, isLoading: false, error: null }),
+}));
 
 const AGENT: Agent = {
   id: "ag1",
@@ -42,8 +52,8 @@ function renderWithIntl(ui: React.ReactElement) {
   });
   return render(
     <QueryClientProvider client={qc}>
-      <NextIntlClientProvider locale="en" messages={{ ci: messages }}>
-        {ui}
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ToastProvider>{ui}</ToastProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
@@ -104,15 +114,6 @@ describe("ExportWizard", () => {
       const user = userEvent.setup();
       const onClose = vi.fn();
 
-      // Mock the preview hook to return data
-      vi.mock("@/lib/hooks/useGetCiExportPreview", () => ({
-        useGetCiExportPreview: () => ({
-          data: MOCK_PREVIEW,
-          isLoading: false,
-          error: null,
-        }),
-      }));
-
       renderWithIntl(<ExportWizard agent={AGENT} onClose={onClose} />);
 
       // Select repo and continue to preview
@@ -126,12 +127,12 @@ describe("ExportWizard", () => {
       expect(screen.getByText(".github/workflows/devdigest-review.yml")).toBeInTheDocument();
     });
 
-    it("marks only the CI file as editable", () => {
-      const onClose = vi.fn();
+    it("shows the FILES TO CREATE header on the Preview step", async () => {
+      const user = userEvent.setup();
+      renderWithIntl(<ExportWizard agent={AGENT} onClose={vi.fn()} />);
 
-      // This would be tested in the PreviewStep component specifically
-      // The test verifies the files are passed correctly to PreviewStep
-      renderWithIntl(<ExportWizard agent={AGENT} onClose={onClose} />);
+      await user.type(screen.getByPlaceholderText("acme/payments-api"), "owner/repo");
+      await user.click(screen.getByRole("button", { name: "Continue" }));
 
       expect(screen.getByText("FILES TO CREATE")).toBeInTheDocument();
     });

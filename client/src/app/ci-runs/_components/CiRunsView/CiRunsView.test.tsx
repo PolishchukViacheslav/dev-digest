@@ -1,12 +1,28 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import messages from "../../../../messages/en/ci.json";
+
+import ciMessages from "../../../../../messages/en/ci.json";
+
+const messages = { ci: ciMessages };
+
+// useRefreshCi is the only side effect the view starts: one shared, resettable double.
+const refresh = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
+const router = vi.hoisted(() => ({ push: vi.fn() }));
 import { CiRunsView } from "./CiRunsView";
 
-afterEach(cleanup);
+beforeEach(() => {
+  refresh.mutate.mockClear();
+  refresh.isPending = false;
+  router.push.mockClear();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 function renderWithIntl(ui: React.ReactElement) {
   const qc = new QueryClient({
@@ -14,7 +30,7 @@ function renderWithIntl(ui: React.ReactElement) {
   });
   return render(
     <QueryClientProvider client={qc}>
-      <NextIntlClientProvider locale="en" messages={{ ci: messages }}>
+      <NextIntlClientProvider locale="en" messages={messages}>
         {ui}
       </NextIntlClientProvider>
     </QueryClientProvider>,
@@ -27,13 +43,13 @@ vi.mock("../../../../lib/hooks/useGetCiRuns", () => ({
 }));
 
 vi.mock("../../../../lib/hooks/useRefreshCi", () => ({
-  useRefreshCi: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useRefreshCi: () => refresh,
 }));
 
 // Mock next/navigation
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => router,
 }));
 
 describe("CiRunsView", () => {
@@ -52,10 +68,13 @@ describe("CiRunsView", () => {
       expect(screen.getByText("Agent reviews executed inside CI · not local runs")).toBeInTheDocument();
     });
 
-    it("shows 'Set up CI for an agent' link in empty state", () => {
+    it("shows the 'Set up CI for an agent' call to action in the empty state and opens Agents", async () => {
+      const user = userEvent.setup();
       renderWithIntl(<CiRunsView />);
 
-      expect(screen.getByText(/Once you export an agent to CI/)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Set up CI for an agent" }));
+
+      expect(router.push).toHaveBeenCalledWith("/agents");
     });
   });
 
@@ -73,44 +92,36 @@ describe("CiRunsView", () => {
     });
 
     it("calls refresh on mount", () => {
-      const mockRefresh = vi.fn();
-      vi.mock("../../../../lib/hooks/useRefreshCi", () => ({
-        useRefreshCi: () => ({ mutate: mockRefresh, isPending: false }),
-      }));
-
       renderWithIntl(<CiRunsView />);
 
-      // The component should call refresh on mount
-      // This is tested by verifying the initial call
-      expect(mockRefresh).toHaveBeenCalled();
+      expect(refresh.mutate).toHaveBeenCalledTimes(1);
     });
 
-    it("sets up auto-refresh interval every 60 seconds", () => {
+    it("refreshes again every 60 seconds while the page is visible", () => {
       vi.useFakeTimers();
-
       renderWithIntl(<CiRunsView />);
+      expect(refresh.mutate).toHaveBeenCalledTimes(1);
 
-      // Verify interval is set for 60000ms
-      vi.runAllTimers();
-
-      vi.useRealTimers();
+      // Just under a minute: nothing new. At the minute: one more refresh. Bounded advance, no runAllTimers.
+      vi.advanceTimersByTime(59_000);
+      expect(refresh.mutate).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1_000);
+      expect(refresh.mutate).toHaveBeenCalledTimes(2);
     });
 
-    it("stops auto-refresh interval on unmount", () => {
+    it("stops auto-refresh on unmount", () => {
       vi.useFakeTimers();
-
       const { unmount } = renderWithIntl(<CiRunsView />);
       unmount();
 
-      // Interval should be cleared
-      vi.useRealTimers();
+      vi.advanceTimersByTime(120_000);
+
+      // Only the on-mount call: the interval was cleared.
+      expect(refresh.mutate).toHaveBeenCalledTimes(1);
     });
 
     it("disables Refresh button while refreshing", () => {
-      vi.mock("../../../../lib/hooks/useRefreshCi", () => ({
-        useRefreshCi: () => ({ mutate: vi.fn(), isPending: true }),
-      }));
-
+      refresh.isPending = true;
       renderWithIntl(<CiRunsView />);
 
       const refreshBtn = screen.getByRole("button", { name: /Refreshing/ });
@@ -123,11 +134,10 @@ describe("CiRunsView", () => {
       const user = userEvent.setup();
       renderWithIntl(<CiRunsView />);
 
-      const refreshBtn = screen.getByRole("button", { name: "Refresh" });
-      await user.click(refreshBtn);
+      // One call on mount, one more for the click.
+      await user.click(screen.getByRole("button", { name: "Refresh" }));
 
-      // The refresh should be called
-      expect(refreshBtn).toBeInTheDocument();
+      expect(refresh.mutate).toHaveBeenCalledTimes(2);
     });
   });
 });
