@@ -5,15 +5,15 @@
 import { useTranslations } from "next-intl";
 import { Badge } from "@devdigest/ui";
 import type { RunTrace, FindingRecord } from "@devdigest/shared";
-import { PROMPT_COLORS } from "../../constants";
+import { PROMPT_COLORS } from "@/components/RunTraceDrawer/constants";
 import { formatCost, formatTokens } from "@/lib/format";
-import { SPEC_STATUS_TONE, formatSeconds, toSpecReadView } from "../../helpers";
-import { s } from "../../styles";
-import { TraceSection } from "../TraceSection";
-import { ToolCallRow } from "../ToolCallRow";
-import { PromptBlock } from "../PromptBlock";
-import { FindingsSection } from "../FindingsSection";
-import { Row, Stat } from "../atoms";
+import { SPEC_STATUS_TONE, formatSeconds, toSpecReadView } from "@/components/RunTraceDrawer/helpers";
+import { s } from "@/components/RunTraceDrawer/styles";
+import { TraceSection } from "@/components/RunTraceDrawer/_components/TraceSection/TraceSection";
+import { ToolCallRow } from "@/components/RunTraceDrawer/_components/ToolCallRow/ToolCallRow";
+import { PromptBlock } from "@/components/RunTraceDrawer/_components/PromptBlock/PromptBlock";
+import { FindingsSection } from "@/components/RunTraceDrawer/_components/FindingsSection/FindingsSection";
+import { Row, Stat } from "@/components/RunTraceDrawer/_components/atoms";
 
 export function TraceBody({ trace, findings }: { trace: RunTrace; findings: FindingRecord[] }) {
   const t = useTranslations("runs");

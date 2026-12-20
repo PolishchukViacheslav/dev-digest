@@ -6,10 +6,10 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Icon, Modal } from "@devdigest/ui";
 import { estimateTokens } from "@/lib/tokenEstimate";
-import { PROMPT_COPIED_MS } from "../../constants";
-import { s } from "../../styles";
-import { useCopyToClipboard } from "../../useCopyToClipboard";
-import { PromptModalBody } from "../PromptModalBody";
+import { PROMPT_COPIED_MS } from "@/components/RunTraceDrawer/constants";
+import { s } from "@/components/RunTraceDrawer/styles";
+import { useCopyToClipboard } from "@/components/RunTraceDrawer/useCopyToClipboard";
+import { PromptModalBody } from "@/components/RunTraceDrawer/_components/PromptModalBody/PromptModalBody";
 
 const miniBtnStyle: React.CSSProperties = {
   display: "inline-flex",

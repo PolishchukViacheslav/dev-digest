@@ -11,11 +11,11 @@ import { Button, Drawer, LiveLogStream, Tabs, type LogLine } from "@devdigest/ui
 import type { FindingRecord } from "@devdigest/shared";
 import { useRunTrace } from "@/lib/hooks/trace";
 import { useRunEvents } from "@/lib/hooks/reviews";
-import { DRAWER_WIDTH, LOG_HEIGHT, RAW_COPIED_MS, TABS } from "./constants";
-import { eventsToLog, traceLog } from "./helpers";
-import { s } from "./styles";
-import { TraceBody } from "./_components/TraceBody";
-import { useCopyToClipboard } from "./useCopyToClipboard";
+import { DRAWER_WIDTH, LOG_HEIGHT, RAW_COPIED_MS, TABS } from "@/components/RunTraceDrawer/constants";
+import { eventsToLog, traceLog } from "@/components/RunTraceDrawer/helpers";
+import { s } from "@/components/RunTraceDrawer/styles";
+import { TraceBody } from "@/components/RunTraceDrawer/_components/TraceBody/TraceBody";
+import { useCopyToClipboard } from "@/components/RunTraceDrawer/useCopyToClipboard";
 
 export interface RunTraceDrawerProps {
   runId: string;
