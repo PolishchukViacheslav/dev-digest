@@ -205,11 +205,25 @@ export const AgentStatsRow = z.object({
   accept_rate: z.number().nullable(),
   accept_rate_prev: z.number().nullable(),
   cost_usd_prev: z.number().nullable(),
+  /** distinct (repository, PR) tasks reviewed in the period, local and CI (comparability caveat). */
+  task_count: z.number().int(),
+  last_run_at: z.string().nullable(),
+  /** the agent's newest runs in the period (≤ 5, newest first) for the row expansion. */
+  recent: z
+    .array(
+      z.object({
+        ran_at: z.string(),
+        duration_ms: z.number().int().nullable(),
+        cost_usd: z.number().nullable(),
+      }),
+    )
+    .max(5),
 });
 export type AgentStatsRow = z.infer<typeof AgentStatsRow>;
 
 /** Summary and rows for Agent Performance page. */
 export const AgentPerformance = z.object({
+  window_days: z.number().int(),
   agents: z.array(AgentStatsRow),
   comparable: z.boolean(),
   shared_task_count: z.number().int(),

@@ -1,107 +1,44 @@
 /**
- * Agent stats ports — data-access interfaces.
+ * Agent stats ports — data-access interface the service depends on (R3).
+ * The store returns domain records; all aggregation happens in the service/domain.
  */
 
-import type { StatPoint } from '@devdigest/shared';
+import type { StatsAgent, StatsFinding, StatsRun, UsageCount } from './domain.js';
 
-export interface StatsRun {
-  runId: string;
-  status: string | null;
-  source: 'local' | 'ci';
-  repoLocal: string | null;
-  repoCi: string | null;
-  prNumberLocal: number | null;
-  costUsd: number | null;
-  durationMs: number | null;
-  tokensIn: number | null;
-  tokensOut: number | null;
-  findingsCount: number | null;
-  ranAt: Date;
-}
+export type { StatsAgent, StatsFinding, StatsRun, UsageCount } from './domain.js';
 
-export interface StatsFinding {
-  agentId: string | null;
-  severity: string;
-  category: string;
-  acceptedAt: Date | null;
-  dismissedAt: Date | null;
-}
-
-export interface StatsRunHistory {
-  runId: string;
-  ranAt: Date;
-  source: 'local' | 'ci';
-  repoLocal: string | null;
-  repoCi: string | null;
-  prNumberLocal: number | null;
-  costUsd: number | null;
-  durationMs: number | null;
-  tokensIn: number | null;
-  tokensOut: number | null;
-  findingsCount: number | null;
-  status: string | null;
-}
-
-export interface AgentTaskSet {
-  agentId: string;
-  tasks: Set<string>; // "repo:pr" pairs
+export interface StatsRunQuery {
+  /** Only this agent's runs/findings; omit for the whole workspace (deleted agents included). */
+  agentId?: string;
+  /** Inclusive lower bound on the run / finding time. */
+  since: Date;
 }
 
 export interface StatsStore {
-  /**
-   * Get stats for a single agent in a workspace within a time window.
-   * Returns aggregated metrics: runs, findings, costs, trends, top skills/memory.
-   * Throws when the agent doesn't exist or is not in the workspace.
-   */
-  getAgentStats(
-    workspaceId: string,
-    agentId: string,
-    days: number,
-  ): Promise<{
-    agentId: string;
-    agentName: string;
-    agentEnabled: boolean;
-    runs: StatsRun[];
-    findings: StatsFinding[];
-    skills: Array<{ name: string; count: number }>;
-    memory: Array<{ text: string; count: number }>;
-    runHistory: StatsRunHistory[];
-  }>;
+  /** The agent if it exists in the workspace; null otherwise (other workspaces look absent). */
+  findAgent(workspaceId: string, agentId: string): Promise<StatsAgent | null>;
+
+  /** Every agent of the workspace, enabled or not. */
+  listAgents(workspaceId: string): Promise<StatsAgent[]>;
+
+  /** Local and CI runs that are not running, ran at or after `since`, newest first. */
+  listRuns(workspaceId: string, query: StatsRunQuery): Promise<StatsRun[]>;
 
   /**
-   * Get performance data for all agents in a workspace within a time window.
-   * Returns one row per agent with aggregated metrics.
+   * Findings produced at or after `since`: studio findings (with their triage)
+   * and CI findings (never triaged), attributed to the run's / review's agent.
    */
-  getAgentPerformance(
-    workspaceId: string,
-    days: number,
-  ): Promise<{
-    rows: Array<{
-      agentId: string;
-      agentName: string;
-      agentEnabled: boolean;
-      runs: number;
-      runsLocal: number;
-      runsCi: number;
-      costUsd: number | null;
-      durationMs: number | null;
-      acceptedCount: number;
-      dismissedCount: number;
-      pendingCount: number;
-      tasks: Set<string>; // "repo:pr" pairs
-      criticalCount: number;
-      warningCount: number;
-      suggestionCount: number;
-    }>;
-    prevRows: Array<{
-      agentId: string;
-      costUsd: number | null;
-      acceptedCount: number;
-      dismissedCount: number;
-    }>;
-    costByAgent: Array<{ agentId: string; name: string; costUsd: number }>;
-    costByModel: Array<{ model: string; costUsd: number }>;
-    costUnknownRuns: number;
-    runsByDay: Array<{ label: string; value: number }>;
-  }>;
+  listFindings(workspaceId: string, query: StatsRunQuery): Promise<StatsFinding[]>;
+
+  /** The agent's newest runs of any age that are not running, newest first. */
+  recentRuns(workspaceId: string, agentId: string, limit: number): Promise<StatsRun[]>;
+
+  /** Latest run time per existing agent (any age). */
+  lastRunByAgent(workspaceId: string): Promise<Array<{ agentId: string; ranAt: Date }>>;
+
+  /** Per skill: how many of the agent's runs since `since` recorded it in their trace. */
+  skillUsage(workspaceId: string, agentId: string, since: Date): Promise<UsageCount[]>;
+
+  /** Per memory text (≤ 120 chars): how many of the agent's runs since `since` pulled it. */
+  memoryUsage(workspaceId: string, agentId: string, since: Date): Promise<UsageCount[]>;
 }

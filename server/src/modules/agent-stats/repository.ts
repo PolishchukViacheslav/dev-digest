@@ -1,85 +1,99 @@
 /**
- * Agent stats repository — SQL access layer.
+ * Agent stats repository — SQL access layer (driven infrastructure, R4).
+ *
+ * Every query is scoped by workspace. Runs and findings come back as domain
+ * records (mapper.ts); the service does the aggregation.
+ *
+ * CI runs: `agent_runs` holds one row per ingested CI run (source 'ci') with its
+ * model, cost, duration and tokens; the repository, PR number and findings of a
+ * CI run live in `ci_runs` (one row per agent run).
  */
 
-import { and, eq, gte, lt, sql, desc, sum as dbSum, count } from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, max, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
-import type { StatsStore, StatsRun, StatsFinding, StatsRunHistory } from './ports.js';
+import type { StatsAgent, StatsFinding, StatsRun, StatsRunQuery, StatsStore, UsageCount } from './ports.js';
+import { toCiFindings, toStatsRun, toStudioFinding, toUsageCounts } from './mapper.js';
+
+/** `### Skill: <name> (<type>)` headings in `prompt_assembly.skills` (local and CI traces). */
+const SKILL_HEADING_RE = '### Skill: ([^\n(]+)';
+
+const notRunning = sql`${t.agentRuns.status} IS DISTINCT FROM 'running'`;
+
+const runColumns = {
+  runId: t.agentRuns.id,
+  agentId: t.agentRuns.agentId,
+  source: t.agentRuns.source,
+  status: t.agentRuns.status,
+  // local runs: the reviewed PR; CI runs: the ci_runs row (task = repository + PR number, Q22)
+  repo: sql<string | null>`coalesce(${t.repos.fullName}, ${t.ciRuns.repo})`,
+  prNumber: sql<number | null>`coalesce(${t.pullRequests.number}, ${t.ciRuns.prNumber})`,
+  model: t.agentRuns.model,
+  costUsd: t.agentRuns.costUsd,
+  durationMs: t.agentRuns.durationMs,
+  tokensIn: t.agentRuns.tokensIn,
+  tokensOut: t.agentRuns.tokensOut,
+  findingsCount: sql<number | null>`coalesce(${t.agentRuns.findingsCount}, ${t.ciRuns.critical} + ${t.ciRuns.warning} + ${t.ciRuns.suggestion})`,
+  ranAt: t.agentRuns.ranAt,
+};
 
 export class AgentStatsRepository implements StatsStore {
   constructor(private db: Db) {}
 
-  async getAgentStats(
-    workspaceId: string,
-    agentId: string,
-    days: number,
-  ): Promise<{
-    agentId: string;
-    agentName: string;
-    agentEnabled: boolean;
-    runs: StatsRun[];
-    findings: StatsFinding[];
-    skills: Array<{ name: string; count: number }>;
-    memory: Array<{ text: string; count: number }>;
-    runHistory: StatsRunHistory[];
-  }> {
-    const windowStart = new Date();
-    windowStart.setUTCDate(windowStart.getUTCDate() - days);
-
-    // Verify agent exists and belongs to workspace
-    const agent = await this.db
+  async findAgent(workspaceId: string, agentId: string): Promise<StatsAgent | null> {
+    const [row] = await this.db
       .select({ id: t.agents.id, name: t.agents.name, enabled: t.agents.enabled })
       .from(t.agents)
       .where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.id, agentId)))
       .limit(1);
+    return row ?? null;
+  }
 
-    if (!agent.length) {
-      throw new Error(`Agent not found: ${agentId}`);
-    }
+  async listAgents(workspaceId: string): Promise<StatsAgent[]> {
+    return this.db
+      .select({ id: t.agents.id, name: t.agents.name, enabled: t.agents.enabled })
+      .from(t.agents)
+      .where(eq(t.agents.workspaceId, workspaceId))
+      .orderBy(t.agents.name);
+  }
 
-    const [agentRow] = agent;
-
-    if (!agentRow) {
-      throw new Error(`Agent not found: ${agentId}`);
-    }
-
-    // Get all runs for this agent in the window
-    const runs = await this.db
-      .select({
-        runId: t.agentRuns.id,
-        status: t.agentRuns.status,
-        source: t.agentRuns.source,
-        repoLocal: t.repos.fullName,
-        repoCi: t.ciRuns.repo,
-        prNumberLocal: t.pullRequests.number,
-        costUsd: t.agentRuns.costUsd,
-        durationMs: t.agentRuns.durationMs,
-        tokensIn: t.agentRuns.tokensIn,
-        tokensOut: t.agentRuns.tokensOut,
-        findingsCount: t.agentRuns.findingsCount,
-        ranAt: t.agentRuns.ranAt,
-      })
+  private runsQuery(where: SQL | undefined) {
+    return this.db
+      .select(runColumns)
       .from(t.agentRuns)
       .leftJoin(t.pullRequests, eq(t.agentRuns.prId, t.pullRequests.id))
       .leftJoin(t.repos, eq(t.pullRequests.repoId, t.repos.id))
-      .leftJoin(t.ciRuns, eq(t.agentRuns.id, t.ciRuns.agentRunId))
-      .where(
-        and(
-          eq(t.agentRuns.workspaceId, workspaceId),
-          eq(t.agentRuns.agentId, agentId),
-          gte(t.agentRuns.ranAt, windowStart),
-          sql`${t.agentRuns.status} <> 'running'`,
-        ),
-      )
+      .leftJoin(t.ciRuns, eq(t.ciRuns.agentRunId, t.agentRuns.id))
+      .where(where)
       .orderBy(desc(t.agentRuns.ranAt));
+  }
 
-    // Get findings for this agent in the window (local reviews only)
-    const findings = await this.db
+  async listRuns(workspaceId: string, query: StatsRunQuery): Promise<StatsRun[]> {
+    const rows = await this.runsQuery(
+      and(
+        eq(t.agentRuns.workspaceId, workspaceId),
+        query.agentId !== undefined ? eq(t.agentRuns.agentId, query.agentId) : undefined,
+        gte(t.agentRuns.ranAt, query.since),
+        notRunning,
+      ),
+    );
+    return rows.map(toStatsRun);
+  }
+
+  async recentRuns(workspaceId: string, agentId: string, limit: number): Promise<StatsRun[]> {
+    const rows = await this.runsQuery(
+      and(eq(t.agentRuns.workspaceId, workspaceId), eq(t.agentRuns.agentId, agentId), notRunning),
+    ).limit(limit);
+    return rows.map(toStatsRun);
+  }
+
+  async listFindings(workspaceId: string, query: StatsRunQuery): Promise<StatsFinding[]> {
+    const studio = await this.db
       .select({
         agentId: t.reviews.agentId,
         severity: t.findings.severity,
         category: t.findings.category,
+        at: t.reviews.createdAt,
         acceptedAt: t.findings.acceptedAt,
         dismissedAt: t.findings.dismissedAt,
       })
@@ -88,368 +102,74 @@ export class AgentStatsRepository implements StatsStore {
       .where(
         and(
           eq(t.reviews.workspaceId, workspaceId),
-          eq(t.reviews.agentId, agentId),
-          gte(t.reviews.createdAt, windowStart),
+          query.agentId !== undefined ? eq(t.reviews.agentId, query.agentId) : undefined,
+          gte(t.reviews.createdAt, query.since),
         ),
       );
 
-    // Get skills from run traces
-    const skillMatches = await this.db.execute(
-      sql`
-        SELECT DISTINCT unnest(regexp_matches(trace -> 'prompt_assembly' ->> 'skills', '### Skill: ([^\n(]+)', 'g')) as skill, COUNT(*) as cnt
-        FROM run_traces
-        INNER JOIN agent_runs ON run_traces.run_id = agent_runs.id
-        WHERE agent_runs.workspace_id = ${workspaceId}
-        AND agent_runs.agent_id = ${agentId}
-        AND agent_runs.ran_at >= ${windowStart}
-        GROUP BY skill
-        ORDER BY cnt DESC
-      `,
-    );
-
-    const skills = skillMatches && skillMatches.length > 0 ? Array.from(skillMatches).map((r: any) => ({ name: r.skill, count: r.cnt })) : [];
-
-    // Get memory entries from run traces
-    const memoryMatches = await this.db.execute(
-      sql`
-        SELECT substr(jsonb_array_elements(trace -> 'memory_pulled') ->> 'text', 1, 120) as text, COUNT(*) as cnt
-        FROM run_traces
-        INNER JOIN agent_runs ON run_traces.run_id = agent_runs.id
-        WHERE agent_runs.workspace_id = ${workspaceId}
-        AND agent_runs.agent_id = ${agentId}
-        AND agent_runs.ran_at >= ${windowStart}
-        GROUP BY text
-        ORDER BY cnt DESC
-      `,
-    );
-
-    const memory = memoryMatches && memoryMatches.length > 0 ? Array.from(memoryMatches).map((r: any) => ({ text: r.text, count: r.cnt })) : [];
-
-    // Get run history (20 newest, local + CI)
-    const runHistory = await this.db
-      .select({
-        runId: t.agentRuns.id,
-        ranAt: t.agentRuns.ranAt,
-        source: t.agentRuns.source,
-        repoLocal: t.repos.fullName,
-        repoCi: t.ciRuns.repo,
-        prNumberLocal: t.pullRequests.number,
-        costUsd: t.agentRuns.costUsd,
-        durationMs: t.agentRuns.durationMs,
-        tokensIn: t.agentRuns.tokensIn,
-        tokensOut: t.agentRuns.tokensOut,
-        findingsCount: t.agentRuns.findingsCount,
-        status: t.agentRuns.status,
-      })
-      .from(t.agentRuns)
-      .leftJoin(t.pullRequests, eq(t.agentRuns.prId, t.pullRequests.id))
-      .leftJoin(t.repos, eq(t.pullRequests.repoId, t.repos.id))
-      .leftJoin(t.ciRuns, eq(t.agentRuns.id, t.ciRuns.agentRunId))
+    const ci = await this.db
+      .select({ agentId: t.agentRuns.agentId, at: t.agentRuns.ranAt, findings: t.ciRuns.findings })
+      .from(t.ciRuns)
+      .innerJoin(t.agentRuns, eq(t.ciRuns.agentRunId, t.agentRuns.id))
       .where(
         and(
+          eq(t.ciRuns.workspaceId, workspaceId),
           eq(t.agentRuns.workspaceId, workspaceId),
-          eq(t.agentRuns.agentId, agentId),
-          gte(t.agentRuns.ranAt, windowStart),
-          sql`${t.agentRuns.status} <> 'running'`,
+          query.agentId !== undefined ? eq(t.agentRuns.agentId, query.agentId) : undefined,
+          gte(t.agentRuns.ranAt, query.since),
         ),
-      )
-      .orderBy(desc(t.agentRuns.ranAt))
-      .limit(20);
+      );
 
-    // Cast runHistory status to non-null since we filter out running status
-    const runHistoryWithStatus: StatsRunHistory[] = runHistory.map((r) => ({
-      ...r,
-      status: r.status as string,
-    }));
-
-    return {
-      agentId: agentRow.id,
-      agentName: agentRow.name,
-      agentEnabled: agentRow.enabled,
-      runs,
-      findings,
-      skills,
-      memory,
-      runHistory: runHistoryWithStatus,
-    };
+    return [...studio.map(toStudioFinding), ...ci.flatMap(toCiFindings)];
   }
 
-  async getAgentPerformance(
-    workspaceId: string,
-    days: number,
-  ): Promise<{
-    rows: Array<{
-      agentId: string;
-      agentName: string;
-      agentEnabled: boolean;
-      runs: number;
-      runsLocal: number;
-      runsCi: number;
-      costUsd: number | null;
-      durationMs: number | null;
-      acceptedCount: number;
-      dismissedCount: number;
-      pendingCount: number;
-      tasks: Set<string>;
-      criticalCount: number;
-      warningCount: number;
-      suggestionCount: number;
-    }>;
-    prevRows: Array<{
-      agentId: string;
-      costUsd: number | null;
-      acceptedCount: number;
-      dismissedCount: number;
-    }>;
-    costByAgent: Array<{ agentId: string; name: string; costUsd: number }>;
-    costByModel: Array<{ model: string; costUsd: number }>;
-    costUnknownRuns: number;
-    runsByDay: Array<{ label: string; value: number }>;
-  }> {
-    const windowStart = new Date();
-    windowStart.setUTCDate(windowStart.getUTCDate() - days);
-    const prevWindowStart = new Date();
-    prevWindowStart.setUTCDate(prevWindowStart.getUTCDate() - days * 2);
-
-    // Get all agents with runs in the window
-    const agents = await this.db
-      .select({
-        agentId: t.agents.id,
-        name: t.agents.name,
-        enabled: t.agents.enabled,
-      })
-      .from(t.agents)
-      .where(eq(t.agents.workspaceId, workspaceId));
-
-    const rows = [];
-    for (const agent of agents) {
-      // Get runs for this agent in current window
-      const runStats = await this.db
-        .select({
-          runId: t.agentRuns.id,
-          source: t.agentRuns.source,
-          repoLocal: t.repos.fullName,
-          repoCi: t.ciRuns.repo,
-          prNumberLocal: t.pullRequests.number,
-          costUsd: t.agentRuns.costUsd,
-          durationMs: t.agentRuns.durationMs,
-        })
-        .from(t.agentRuns)
-        .leftJoin(t.pullRequests, eq(t.agentRuns.prId, t.pullRequests.id))
-        .leftJoin(t.repos, eq(t.pullRequests.repoId, t.repos.id))
-        .leftJoin(t.ciRuns, eq(t.agentRuns.id, t.ciRuns.agentRunId))
-        .where(
-          and(
-            eq(t.agentRuns.workspaceId, workspaceId),
-            eq(t.agentRuns.agentId, agent.agentId),
-            gte(t.agentRuns.ranAt, windowStart),
-            sql`${t.agentRuns.status} <> 'running'`,
-          ),
-        );
-
-      const findingStats = await this.db
-        .select({
-          severity: t.findings.severity,
-          acceptedAt: t.findings.acceptedAt,
-          dismissedAt: t.findings.dismissedAt,
-        })
-        .from(t.findings)
-        .innerJoin(t.reviews, eq(t.findings.reviewId, t.reviews.id))
-        .where(
-          and(
-            eq(t.reviews.workspaceId, workspaceId),
-            eq(t.reviews.agentId, agent.agentId),
-            gte(t.reviews.createdAt, windowStart),
-          ),
-        );
-
-      // Get CI findings counts
-      const ciRunStats = await this.db
-        .select({
-          critical: t.ciRuns.critical,
-          warning: t.ciRuns.warning,
-          suggestion: t.ciRuns.suggestion,
-        })
-        .from(t.ciRuns)
-        .innerJoin(t.agentRuns, eq(t.ciRuns.agentRunId, t.agentRuns.id))
-        .where(
-          and(
-            eq(t.ciRuns.workspaceId, workspaceId),
-            eq(t.agentRuns.agentId, agent.agentId),
-            gte(t.agentRuns.ranAt, windowStart),
-          ),
-        );
-
-      const runsLocal = runStats.filter((r) => r.source === 'local').length;
-      const runsCi = runStats.filter((r) => r.source === 'ci').length;
-      const acceptedCount = findingStats.filter((f) => f.acceptedAt !== null).length;
-      const dismissedCount = findingStats.filter((f) => f.dismissedAt !== null && f.acceptedAt === null).length;
-      const pendingCount = findingStats.filter((f) => f.acceptedAt === null && f.dismissedAt === null).length;
-
-      const tasks = new Set<string>();
-      for (const run of runStats) {
-        const repo = run.source === 'ci' ? run.repoCi : run.repoLocal;
-        const prNumber = run.source === 'ci' ? null : run.prNumberLocal; // CI doesn't have PR in schema
-        if (repo && prNumber) {
-          tasks.add(`${repo}:${prNumber}`);
-        }
-      }
-
-      const costValues = runStats.map((r) => r.costUsd).filter((c) => c !== null) as number[];
-      const avgCost = costValues.length > 0 ? costValues.reduce((a, b) => a + b, 0) / costValues.length : null;
-
-      const durationValues = runStats.map((r) => r.durationMs).filter((d) => d !== null) as number[];
-      const avgDuration = durationValues.length > 0 ? Math.round(durationValues.reduce((a, b) => a + b, 0) / durationValues.length) : null;
-
-      const criticalSum = ciRunStats.reduce((sum, r) => sum + r.critical, 0);
-      const warningSum = ciRunStats.reduce((sum, r) => sum + r.warning, 0);
-      const suggestionSum = ciRunStats.reduce((sum, r) => sum + r.suggestion, 0);
-
-      rows.push({
-        agentId: agent.agentId,
-        agentName: agent.name,
-        agentEnabled: agent.enabled,
-        runs: runsLocal + runsCi,
-        runsLocal,
-        runsCi,
-        costUsd: avgCost,
-        durationMs: avgDuration,
-        acceptedCount,
-        dismissedCount,
-        pendingCount,
-        tasks,
-        criticalCount: criticalSum,
-        warningCount: warningSum,
-        suggestionCount: suggestionSum,
-      });
+  async lastRunByAgent(workspaceId: string): Promise<Array<{ agentId: string; ranAt: Date }>> {
+    const rows = await this.db
+      .select({ agentId: t.agentRuns.agentId, ranAt: max(t.agentRuns.ranAt) })
+      .from(t.agentRuns)
+      .where(and(eq(t.agentRuns.workspaceId, workspaceId), isNotNull(t.agentRuns.agentId), notRunning))
+      .groupBy(t.agentRuns.agentId);
+    const out: Array<{ agentId: string; ranAt: Date }> = [];
+    for (const r of rows) {
+      if (r.agentId !== null && r.ranAt !== null) out.push({ agentId: r.agentId, ranAt: new Date(r.ranAt) });
     }
+    return out;
+  }
 
-    // Get previous period stats for comparison
-    const prevRows = [];
-    for (const agent of agents) {
-      const findingStats = await this.db
-        .select({
-          acceptedAt: t.findings.acceptedAt,
-          dismissedAt: t.findings.dismissedAt,
-        })
-        .from(t.findings)
-        .innerJoin(t.reviews, eq(t.findings.reviewId, t.reviews.id))
-        .where(
-          and(
-            eq(t.reviews.workspaceId, workspaceId),
-            eq(t.reviews.agentId, agent.agentId),
-            gte(t.reviews.createdAt, prevWindowStart),
-            lt(t.reviews.createdAt, windowStart),
-          ),
-        );
+  // Raw `db.execute` does not serialise Date parameters (postgres-js throws ERR_INVALID_ARG_TYPE),
+  // so the bound is passed as ISO text and cast in SQL.
+  async skillUsage(workspaceId: string, agentId: string, since: Date): Promise<UsageCount[]> {
+    const rows = await this.db.execute(sql`
+      SELECT btrim((rm.g)[1]) AS label, count(DISTINCT rt.run_id)::int AS runs
+      FROM run_traces rt
+      JOIN agent_runs ar ON ar.id = rt.run_id
+      CROSS JOIN LATERAL regexp_matches(coalesce(rt.trace #>> '{prompt_assembly,skills}', ''), ${SKILL_HEADING_RE}, 'g') AS rm(g)
+      WHERE ar.workspace_id = ${workspaceId}
+        AND ar.agent_id = ${agentId}
+        AND ar.ran_at >= ${since.toISOString()}::timestamptz
+        AND ar.status IS DISTINCT FROM 'running'
+      GROUP BY 1
+      ORDER BY runs DESC, label
+    `);
+    return toUsageCounts(rows as Iterable<Record<string, unknown>>);
+  }
 
-      const prevCosts = await this.db
-        .select({ costUsd: t.agentRuns.costUsd })
-        .from(t.agentRuns)
-        .where(
-          and(
-            eq(t.agentRuns.workspaceId, workspaceId),
-            eq(t.agentRuns.agentId, agent.agentId),
-            gte(t.agentRuns.ranAt, prevWindowStart),
-            lt(t.agentRuns.ranAt, windowStart),
-            sql`${t.agentRuns.status} <> 'running'`,
-          ),
-        );
-
-      const acceptedCount = findingStats.filter((f) => f.acceptedAt !== null).length;
-      const dismissedCount = findingStats.filter((f) => f.dismissedAt !== null && f.acceptedAt === null).length;
-      const knownCosts = prevCosts.filter((r) => r.costUsd !== null).map((r) => r.costUsd as number);
-      const costUsd = knownCosts.length > 0 ? knownCosts.reduce((a, b) => a + b, 0) / knownCosts.length : null;
-
-      prevRows.push({
-        agentId: agent.agentId,
-        costUsd,
-        acceptedCount,
-        dismissedCount,
-      });
-    }
-
-    // Cost breakdown by agent and model
-    const costByAgentRows = await this.db
-      .select({
-        agentId: t.agentRuns.agentId,
-        name: t.agents.name,
-        costUsd: dbSum(t.agentRuns.costUsd),
-      })
-      .from(t.agentRuns)
-      .leftJoin(t.agents, eq(t.agentRuns.agentId, t.agents.id))
-      .where(
-        and(
-          eq(t.agentRuns.workspaceId, workspaceId),
-          gte(t.agentRuns.ranAt, windowStart),
-          sql`${t.agentRuns.costUsd} IS NOT NULL`,
-          sql`${t.agentRuns.status} <> 'running'`,
-        ),
-      )
-      .groupBy(t.agentRuns.agentId, t.agents.name);
-
-    const costByModelRows = await this.db
-      .select({
-        model: t.agentRuns.model,
-        costUsd: dbSum(t.agentRuns.costUsd),
-      })
-      .from(t.agentRuns)
-      .where(
-        and(
-          eq(t.agentRuns.workspaceId, workspaceId),
-          gte(t.agentRuns.ranAt, windowStart),
-          sql`${t.agentRuns.costUsd} IS NOT NULL`,
-          sql`${t.agentRuns.status} <> 'running'`,
-        ),
-      )
-      .groupBy(t.agentRuns.model);
-
-    // Count runs with unknown cost
-    const unknownCostResult = await this.db
-      .select({ cnt: count() })
-      .from(t.agentRuns)
-      .where(
-        and(
-          eq(t.agentRuns.workspaceId, workspaceId),
-          gte(t.agentRuns.ranAt, windowStart),
-          sql`${t.agentRuns.costUsd} IS NULL`,
-          sql`${t.agentRuns.status} <> 'running'`,
-        ),
-      );
-
-    const costUnknownRuns = unknownCostResult[0]?.cnt ?? 0;
-
-    // Runs by day
-    const runsByDayResult = await this.db.execute(
-      sql`
-        SELECT DATE(ran_at AT TIME ZONE 'UTC')::text as label, COUNT(*) as value
-        FROM agent_runs
-        WHERE workspace_id = ${workspaceId}
-        AND ran_at >= ${windowStart}
-        AND status <> 'running'
-        GROUP BY DATE(ran_at AT TIME ZONE 'UTC')
-        ORDER BY label
-      `,
-    );
-
-    const runsByDay = runsByDayResult && runsByDayResult.length > 0 ? Array.from(runsByDayResult).map((r: any) => ({ label: r.label, value: r.value })) : [];
-
-    return {
-      rows,
-      prevRows,
-      costByAgent: costByAgentRows
-        .filter((r) => r.agentId !== null)
-        .map((r) => ({
-          agentId: r.agentId as string,
-          name: r.name ?? '',
-          costUsd: typeof r.costUsd === 'number' ? r.costUsd : (Number(r.costUsd) || 0),
-        })),
-      costByModel: costByModelRows.map((r) => ({
-        model: r.model ?? '',
-        costUsd: typeof r.costUsd === 'number' ? r.costUsd : (Number(r.costUsd) || 0),
-      })),
-      costUnknownRuns,
-      runsByDay,
-    };
+  async memoryUsage(workspaceId: string, agentId: string, since: Date): Promise<UsageCount[]> {
+    const rows = await this.db.execute(sql`
+      SELECT left(e.value ->> 'text', 120) AS label, count(DISTINCT rt.run_id)::int AS runs
+      FROM run_traces rt
+      JOIN agent_runs ar ON ar.id = rt.run_id
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(rt.trace -> 'memory_pulled') = 'array' THEN rt.trace -> 'memory_pulled' ELSE '[]'::jsonb END
+      ) AS e(value)
+      WHERE ar.workspace_id = ${workspaceId}
+        AND ar.agent_id = ${agentId}
+        AND ar.ran_at >= ${since.toISOString()}::timestamptz
+        AND ar.status IS DISTINCT FROM 'running'
+        AND coalesce(e.value ->> 'text', '') <> ''
+      GROUP BY 1
+      ORDER BY runs DESC, label
+    `);
+    return toUsageCounts(rows as Iterable<Record<string, unknown>>);
   }
 }
