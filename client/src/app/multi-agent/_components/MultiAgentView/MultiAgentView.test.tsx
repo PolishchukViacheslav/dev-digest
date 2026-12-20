@@ -36,9 +36,24 @@ const summary = (id: string, number: number) => ({
   status: "done",
 });
 
+const pull = (id: string, number: number) => ({
+  id,
+  number,
+  title: `Title ${number}`,
+  author: "a",
+  branch: "b",
+  base: "main",
+  head_sha: "x",
+  additions: 1,
+  deletions: 0,
+  files_count: 1,
+  status: "open",
+});
+
 function mockApi({
   agents = [makeAgent("a1", "Security"), makeAgent("a2", "Style")],
   runs = [summary("mr1", 482), summary("mr0", 480)],
+  pulls = [] as ReturnType<typeof pull>[],
 } = {}) {
   const paths: string[] = [];
   vi.stubGlobal(
@@ -51,7 +66,7 @@ function mockApi({
       if (path === "/multi-agent-runs/mr1") return jsonResponse(makeRun());
       if (path.endsWith("/reviews")) return jsonResponse([]);
       if (path === "/agent-estimates") return jsonResponse([]);
-      if (path === "/repos/repo1/pulls") return jsonResponse([]);
+      if (path === "/repos/repo1/pulls") return jsonResponse(pulls);
       return jsonResponse({ error: "not found" }, 404);
     }),
   );
@@ -117,6 +132,30 @@ describe("MultiAgentView", () => {
     expect(await screen.findByRole("heading", { name: "Run a Multi-Agent Review" })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "crumb" })).toHaveTextContent("Multi-Agent Review › Configure run");
     expect(screen.getByText("Pick a pull request first")).toBeInTheDocument();
+  });
+
+  it("?new=1&agents= (from the Agent Editor picker) opens Configure run with exactly those agents and no PR chosen (AC7)", async () => {
+    nav.params = new URLSearchParams("new=1&agents=a1,a3");
+    mockApi({
+      agents: [makeAgent("a1", "Security"), makeAgent("a2", "Style"), makeAgent("a3", "Perf")],
+      pulls: [pull("p1", 10)],
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<MultiAgentView />);
+
+    // Expect: Configure run with no PR chosen, the run button counting the two preselected agents but disabled.
+    expect(await screen.findByRole("heading", { name: "Run a Multi-Agent Review" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Select a pull request…" })).toBeInTheDocument();
+    expect(screen.getByText("Pick a pull request first")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run multi-agent review (2)" })).toBeDisabled();
+
+    // Expect: once a PR is picked, exactly the agents from the URL are checked.
+    await user.click(screen.getByRole("button", { name: "Select a pull request…" }));
+    await user.click(screen.getByRole("menuitem", { name: "#10 · Title 10" }));
+    expect(screen.getByRole("checkbox", { name: /Security/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Style/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Perf/ })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Run multi-agent review (2)" })).toBeEnabled();
   });
 
   it("no enabled agents shows No agents selected with a Configure run CTA", async () => {

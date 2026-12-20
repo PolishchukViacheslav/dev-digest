@@ -2,6 +2,8 @@
 // - a multi-agent run is recorded with linked agent runs and every id is returned before any agent finishes (MAR-AC1)
 // - the status read reflects a running run and then a finished one, with a column per agent (MAR-AC13)
 // - totals equal the stored sums; an unknown cost flags cost_complete false (MAR-AC23)
+// - one agent of known cost and one of unknown cost: the total is the known sum and cost_complete is false (MAR-AC23)
+// - GET /agents lists agents in creation order, not id order: the multi-agent colours follow it (MAR-AC12, DEC9)
 // - legacy agentId / all forms return multi_run_id null and create no multi-agent run (MAR-AC4)
 // - cancelling one of three agents leaves the others running and it stays cancelled (MAR-AC21)
 // - the recent-runs list returns the multi-run with its derived status
@@ -53,13 +55,16 @@ const REVIEW = {
   ],
 };
 
+/** A fixed cost for every call, or a cost per model (null = the provider reported none). */
+type CostOf = number | null | ((model: string) => number | null);
+
 /** Fake provider at the LLMProvider seam; every call waits for `open()` while the gate is closed. */
 class GatedLlm implements LLMProvider {
   readonly id = 'openai' as const;
   finished = 0;
   private opened: () => void = () => undefined;
   private gate: Promise<void>;
-  constructor(gated: boolean, private readonly costUsd: number | null = 0.01) {
+  constructor(gated: boolean, private readonly costUsd: CostOf = 0.01) {
     this.gate = gated ? new Promise<void>((r) => (this.opened = r)) : Promise.resolve();
   }
   open() {
@@ -82,7 +87,7 @@ class GatedLlm implements LLMProvider {
       model: req.model,
       tokensIn: 10,
       tokensOut: 5,
-      costUsd: this.costUsd,
+      costUsd: typeof this.costUsd === 'function' ? this.costUsd(req.model) : this.costUsd,
       raw: JSON.stringify(REVIEW),
       attempts: 1,
     };
@@ -139,7 +144,8 @@ d('multi-agent runs (Testcontainers pg)', () => {
     return app;
   }
 
-  async function setup(a: Awaited<ReturnType<typeof buildApp>>, agentCount: number) {
+  /** A repo, a PR with one changed file and `agentCount` agents (model `models[i]`, default gpt-4.1). */
+  async function setup(a: Awaited<ReturnType<typeof buildApp>>, agentCount: number, models: string[] = []) {
     seq += 1;
     const [repo] = await tx
       .insert(t.repos)
@@ -171,7 +177,7 @@ d('multi-agent runs (Testcontainers pg)', () => {
       const res = await a.inject({
         method: 'POST',
         url: '/agents',
-        payload: { name: `Agent ${seq}-${i}`, provider: 'openai', model: 'gpt-4.1', system_prompt: 'review' },
+        payload: { name: `Agent ${seq}-${i}`, provider: 'openai', model: models[i] ?? 'gpt-4.1', system_prompt: 'review' },
       });
       agentIds.push(res.json().id);
     }
@@ -246,6 +252,43 @@ d('multi-agent runs (Testcontainers pg)', () => {
     // contract: unknown cost is never summed around: total stays null and the run is flagged incomplete
     expect(done.total_cost_usd).toBeNull();
     expect(done.cost_complete).toBe(false);
+  });
+
+  it('sums only the known cost when one agent cost is known and the other unknown, flagged incomplete', async () => {
+    // gpt-4.1 is priced; the second agent's model gets no cost from the provider
+    const llm = new GatedLlm(false, (model) => (model === 'gpt-4.1' ? 0.01 : null));
+    const a = await start(llm);
+    const { pr, agentIds } = await setup(a, 2, ['gpt-4.1', 'unpriced-model']);
+    const body = (await a.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentIds } })).json();
+    await waitForPrRuns(tx, pr.id, { expected: 2 });
+    const done = (await a.inject({ method: 'GET', url: `/multi-agent-runs/${body.multi_run_id}` })).json();
+    // contract: both agents finished; the column of the unpriced agent carries no cost, the other its recorded cost
+    expect(done.columns.map((c: { status: string }) => c.status)).toEqual(['done', 'done']);
+    expect(done.columns.map((c: { cost_usd: number | null }) => c.cost_usd)).toEqual([0.01, null]);
+    // contract: the total is the sum of the known costs only (never counting unknown as $0 or nulling it) and is flagged incomplete
+    expect(done.total_cost_usd).toBeCloseTo(0.01, 10);
+    expect(done.cost_complete).toBe(false);
+  });
+
+  it('GET /agents lists agents in creation order, not id order (DEC9 colour order)', async () => {
+    const a = await start(new GatedLlm(false));
+    // ids sort in the opposite order of creation
+    const created = [
+      { id: 'ffffffff-ffff-4fff-8fff-000000000001', createdAt: new Date('2020-01-01T00:00:00.000Z') },
+      { id: '88888888-8888-4888-8888-000000000002', createdAt: new Date('2020-01-02T00:00:00.000Z') },
+      { id: '00000000-0000-4000-8000-000000000003', createdAt: new Date('2020-01-03T00:00:00.000Z') },
+    ];
+    // inserted newest first, so neither insertion (heap) order nor id order matches creation order
+    for (const i of [2, 0, 1]) {
+      await tx
+        .insert(t.agents)
+        .values({ ...created[i]!, workspaceId, name: `Ordered ${i}`, provider: 'openai', model: 'gpt-4.1', systemPrompt: 'review' });
+    }
+    const res = await a.inject({ method: 'GET', url: '/agents' });
+    const ids = (res.json() as Array<{ id: string }>).map((x) => x.id);
+    // contract: the list is oldest first, so these three (created long before the seeded agents) lead it in creation order
+    expect(res.statusCode).toBe(200);
+    expect(ids.slice(0, 3)).toEqual(created.map((c) => c.id));
   });
 
   it('legacy agentId / all forms return multi_run_id null and create no multi-agent run', async () => {

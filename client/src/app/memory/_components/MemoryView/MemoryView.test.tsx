@@ -133,4 +133,54 @@ describe("MemoryView", () => {
     await user.click(screen.getByRole("checkbox", { name: "Show stale (>60d)" }));
     await waitFor(() => expect(requests.some((r) => r.includes("include_stale=true"))).toBe(true));
   });
+
+  it("Show archived lists an archived entry and Restore calls the restore endpoint and returns it to active (AC34)", async () => {
+    const [active] = LIST.entries;
+    let archived = entry("m3", { content: "Retired rule about retries.", state: "archived" });
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        const u = new URL(String(url));
+        const method = init?.method ?? "GET";
+        calls.push(`${method} ${u.pathname}${u.search}`);
+        if (method === "GET" && u.pathname === "/memory") {
+          // Archived entries come back only when asked for.
+          const withArchived = u.searchParams.get("include_archived") === "true";
+          return jsonResponse({ ...LIST, entries: withArchived ? [active, archived] : [active] });
+        }
+        if (method === "POST" && u.pathname === "/memory/m3/restore") {
+          archived = { ...archived, state: "active" };
+          return jsonResponse(archived);
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<MemoryView />);
+
+    await screen.findByText("used 2026-05-20");
+    // Expect: archived entries are hidden by default.
+    expect(screen.queryByText("Retired rule about retries.")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "Show archived" }));
+    // Expect: the toggle asks the API for archived entries and lists the archived one, marked "archived".
+    const card = await screen.findByRole("button", { name: /Retired rule about retries\./ });
+    expect(calls).toContain("GET /memory?include_archived=true");
+    expect(within(card).getByText("archived")).toBeInTheDocument();
+
+    await user.click(card);
+    const detail = screen.getByRole("complementary", { name: "Source contexts" });
+    // Expect: an archived entry offers Restore (not Edit / Delete) and says it is not used in reviews.
+    expect(within(detail).getByText(/This entry is archived/)).toBeInTheDocument();
+    expect(within(detail).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+
+    await user.click(within(detail).getByRole("button", { name: "Restore" }));
+    // Expect: Restore posts to the entry's restore endpoint and confirms with a toast.
+    await waitFor(() => expect(calls).toContain("POST /memory/m3/restore"));
+    expect(await screen.findByText("Entry restored")).toBeInTheDocument();
+    // Expect: the list is reloaded and the entry is active again: Restore gives way to Edit / Delete.
+    await waitFor(() => expect(within(detail).queryByRole("button", { name: "Restore" })).not.toBeInTheDocument());
+    expect(within(detail).getByRole("button", { name: "Delete" })).toBeInTheDocument();
+  });
 });

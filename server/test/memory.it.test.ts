@@ -11,6 +11,8 @@
 // - a run pulls only the relevant active entries, marks exactly those as used at its start, and the trace shows the same selection and prompt block (MAR-AC27)
 // - search returns only matching entries best match first and reports the method actually used: keyword, or semantic when an embedder works (MAR-AC31)
 // - Edit updates the entry and appends an "edited" event by the user at the edit time; Delete archives with an "archived" event and a reason (MAR-AC32)
+// - curator apply records history: each merged duplicate gets a "merged" event pointing at the merged entry, whose "created"
+//   event lists both sources and whose sources are their union; a conflict archives only the picked side, pointing at the kept one (MAR-AC34)
 import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
@@ -597,5 +599,123 @@ d('memory + Learn (Testcontainers pg)', () => {
     });
     // contract: provenance survives the archive
     expect(deleted.json().sources[0]).toMatchObject({ finding_id: findings[0]!.id });
+  });
+
+  // ------------------------------------------------------------ MAR-AC34 (curator apply history)
+
+  it('a merge archives each duplicate with who, when, why and the merged entry; the merged entry lists both sources (MAR-AC34)', async () => {
+    // Real clock until the dry run: the rows' updated_at comes from Postgres now(), which a frozen past date would precede.
+    const findings = await twoDuplicates();
+    const userId = await seededUserId();
+    const dry = (await app.inject({ method: 'POST', url: '/memory/curator/dry-run' })).json();
+    const proposal = dry.proposals.find((p: { reason: string }) => p.reason === 'duplicate');
+    const sourceIds = [...(proposal.entry_ids as string[])].sort();
+    const before = (await list()).entries as Array<{ id: string; sources: unknown[] }>;
+
+    const applyAt = new Date(Date.parse(dry.generated_at) + 60_000);
+    freeze(applyAt);
+    const applied = await app.inject({
+      method: 'POST',
+      url: '/memory/curator/apply',
+      payload: { proposal_ids: [proposal.id], based_on_report_at: dry.generated_at },
+    });
+    // contract: the selected merge proposal is applied
+    expect(applied.statusCode).toBe(200);
+    const all = (await list('?include_archived=true')).entries as Array<{
+      id: string;
+      state: string;
+      sources: Array<{ finding_id?: string | null }>;
+      history: unknown[];
+    }>;
+    const archived = all.filter((e) => e.state === 'archived');
+    const active = all.filter((e) => e.state === 'active');
+    const merged = active[0]!;
+    // contract: exactly the two duplicates are archived and one merged entry replaces them
+    expect(archived.map((e) => e.id).sort()).toEqual(sourceIds);
+    expect(active).toHaveLength(1);
+    // contract: the apply result names the merged entry and the entries it replaced
+    expect(applied.json().merges).toEqual([
+      expect.objectContaining({ kept_id: merged.id, merged_ids: expect.arrayContaining(sourceIds) }),
+    ]);
+
+    for (const dup of archived) {
+      // contract: each archived duplicate records who merged it, when, why, and which entry replaced it
+      expect(dup.history.at(-1)).toEqual({
+        action: 'merged',
+        by: userId,
+        at: applyAt.toISOString(),
+        reason: 'curator: merged duplicates',
+        related_ids: [merged.id],
+      });
+    }
+
+    // contract: the merged entry starts with one "created" event listing both source entries
+    expect(merged.history).toHaveLength(1);
+    expect(merged.history[0]).toEqual({
+      action: 'created',
+      by: userId,
+      at: applyAt.toISOString(),
+      reason: 'curator: merged duplicates',
+      related_ids: expect.arrayContaining(sourceIds),
+    });
+    expect((merged.history[0] as { related_ids: string[] }).related_ids).toHaveLength(2);
+
+    // contract: the merged entry's sources are the union of the duplicates' sources (one per learned finding)
+    const unionBefore = before.flatMap((e) => e.sources);
+    expect(merged.sources).toHaveLength(unionBefore.length);
+    expect(merged.sources).toEqual(expect.arrayContaining(unionBefore));
+    expect(merged.sources.map((s) => s.finding_id).sort()).toEqual(findings.map((f) => f.id).sort());
+  });
+
+  it('a conflict apply archives only the picked side and points it at the kept side (MAR-AC34)', async () => {
+    // the same finding twice on one spot: one accepted, one dismissed → opposite decisions
+    const { findings } = await setup([{}, { start_line: 11 }]);
+    await act(findings[0]!.id, 'accept');
+    const keptId = (await learn(findings[0]!.id, { content: 'Flag a missing null check here', kind: 'convention' }))
+      .json().memory_id as string;
+    await act(findings[1]!.id, 'dismiss');
+    const pickedId = (await learn(findings[1]!.id, { content: 'Do not flag this null check' })).json()
+      .memory_id as string;
+    const userId = await seededUserId();
+    const dry = (await app.inject({ method: 'POST', url: '/memory/curator/dry-run' })).json();
+    const conflict = dry.proposals.find((p: { reason: string }) => p.reason === 'conflict');
+    // contract: the two entries form one conflict proposal (archive one side)
+    expect(conflict).toMatchObject({ action: 'archive', entry_ids: [keptId, pickedId].sort() });
+
+    const applyAt = new Date(Date.parse(dry.generated_at) + 60_000);
+    freeze(applyAt);
+    const noSide = await app.inject({
+      method: 'POST',
+      url: '/memory/curator/apply',
+      payload: { proposal_ids: [conflict.id], based_on_report_at: dry.generated_at },
+    });
+    // contract: a conflict is applied only with exactly one side picked; nothing is archived otherwise
+    expect(noSide.statusCode).toBe(422);
+    expect(noSide.json().error.code).toBe('conflict_side_required');
+    expect(await tx.select().from(t.memory).where(eq(t.memory.state, 'archived'))).toHaveLength(0);
+
+    const applied = await app.inject({
+      method: 'POST',
+      url: '/memory/curator/apply',
+      payload: { proposal_ids: [conflict.id], archive_ids: [pickedId], based_on_report_at: dry.generated_at },
+    });
+    // contract: with one side picked the conflict proposal is applied
+    expect(applied.statusCode).toBe(200);
+    const all = (await list('?include_archived=true')).entries as Array<{ id: string; state: string; history: unknown[] }>;
+    const picked = all.find((e) => e.id === pickedId)!;
+    const kept = all.find((e) => e.id === keptId)!;
+    // contract: only the picked side is archived, with who, when, why and the kept side as what replaced it
+    expect(picked.state).toBe('archived');
+    expect(picked.history.at(-1)).toEqual({
+      action: 'archived',
+      by: userId,
+      at: applyAt.toISOString(),
+      reason: 'curator: conflicting decision',
+      related_ids: [keptId],
+    });
+    // contract: the kept side stays active and untouched (only its "created" event)
+    expect(kept.state).toBe('active');
+    expect(kept.history).toHaveLength(1);
+    expect(kept.history[0]).toMatchObject({ action: 'created' });
   });
 });
