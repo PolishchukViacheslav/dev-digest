@@ -460,8 +460,8 @@ sequenceDiagram
   - **Risk:** medium
   - **Known gotchas:**
     - After moving a folder, a co-moved test's `vi.mock("../../…")` silently stops intercepting, and the real hook
-      runs ("No QueryClient set"). Re-point mocks to the specifiers the components import (reference branch
-      `upstream/lesson-7-lab/multiagents-finish` client INSIGHTS, cf47df3).
+      runs ("No QueryClient set"). Re-point mocks to the specifiers the components import (reference commit
+      cf47df3, client INSIGHTS).
     - The stock `Dropdown` closes on every item click (`client/src/vendor/ui/kit/Dropdown.tsx:189`), so it cannot host
       a checkbox list. Build a bespoke panel.
     - Anything clickable above a `.dd-stretch` row needs `position: relative; z-index: 2`, and the PR title must stay
@@ -765,8 +765,7 @@ Every implementer prompt must include:
 once before W1.
 
 **Commits:** after each green wave the session commits one commit per task. Each commit stages that task's Owned paths
-by explicit path (never `git add .`, never push), uses a conventional message that names the feature (never "lab",
-"homework", "lesson", "course" or "L07"), and ends with the session's attribution trailer:
+by explicit path (never `git add .`, never push), uses a conventional message that names only the feature, and ends with the session's attribution trailer:
 - T1 `feat(shared): multi-agent run and memory contracts with migration 0017`
 - T2 `feat(memory): reviewer memory store, curator and Memory screen`
 - T3 `feat(client): agent picker, shared run trace drawer and multi-agent links`

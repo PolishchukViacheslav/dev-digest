@@ -444,7 +444,7 @@ comm -12 <(git -C ../devdigest-review diff --name-only origin/main...HEAD | sort
          <(git -C ../devdigest-ci diff --name-only origin/main...HEAD | sort)
 
 # Product-language check on A's changes (expect no output).
-# FORBIDDEN holds the owner's word list (checklist item P13), kept outside the repository.
+# FORBIDDEN holds the owner's product-wording list, kept outside the repository.
 git -C ../devdigest-review diff origin/main...HEAD | grep -n -i -E "$FORBIDDEN"
 git -C ../devdigest-review log origin/main..HEAD --format=%B | grep -n -i -E "$FORBIDDEN"
 
@@ -472,7 +472,7 @@ Process items, not EARS criteria. Each is closed with evidence (command output, 
 | DC7 | All checks in "Merge order & verification commands" green in worktree A before its PR | command output |
 | DC8 | File overlap with worktree B = only rows of the shared table | `comm` output |
 | DC9 | After both merges, one `/workflow-retro` row in `docs/retros/ledger.md` with measured tokens, cost, wall-clock from start to green merge, overlap period of the two runs, conflict count, human review time and re-run count — no invented sequential estimate | ledger row |
-| DC10 | No word from the owner's product-language list (P13) in names, commits, PR, spec or code | grep commands above |
+| DC10 | No word from the owner's product-language list in names, commits, PR, spec or code | grep commands above |
 | DC11 | The owner pushes the branch once and opens one PR (A → `main`); B's PR is stacked on A | PR link |
 | DC12 | Measured on the same demo PR: one agent vs three agents — wall-clock, tokens in/out, cost per agent and total from the traces, compared with the provider dashboard; recorded as measured, not fitted to "3×" | table in the PR description |
 | DC13 | Memory effect measured: run agent X on a PR, dismiss finding F and Learn it, re-run X on the same PR → F absent from findings and present under "suppressed" in the trace; both run ids recorded | run ids + trace screenshot |
