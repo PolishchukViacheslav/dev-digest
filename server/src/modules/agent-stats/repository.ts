@@ -90,7 +90,7 @@ export class AgentStatsRepository implements StatsStore {
       `,
     );
 
-    const skills = skillMatches.rows ? skillMatches.rows.map((r: any) => ({ name: r.skill, count: r.cnt })) : [];
+    const skills = skillMatches && skillMatches.length > 0 ? Array.from(skillMatches).map((r: any) => ({ name: r.skill, count: r.cnt })) : [];
 
     // Get memory entries from run traces
     const memoryMatches = await this.db.execute(
@@ -106,7 +106,7 @@ export class AgentStatsRepository implements StatsStore {
       `,
     );
 
-    const memory = memoryMatches.rows ? memoryMatches.rows.map((r: any) => ({ text: r.text, count: r.cnt })) : [];
+    const memory = memoryMatches && memoryMatches.length > 0 ? Array.from(memoryMatches).map((r: any) => ({ text: r.text, count: r.cnt })) : [];
 
     // Get run history (20 newest, local + CI)
     const runHistory = await this.db
@@ -378,7 +378,7 @@ export class AgentStatsRepository implements StatsStore {
       `,
     );
 
-    const runsByDay = runsByDayResult.rows ? runsByDayResult.rows.map((r: any) => ({ label: r.label, value: r.value })) : [];
+    const runsByDay = runsByDayResult && runsByDayResult.length > 0 ? Array.from(runsByDayResult).map((r: any) => ({ label: r.label, value: r.value })) : [];
 
     return {
       rows,

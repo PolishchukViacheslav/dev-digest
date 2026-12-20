@@ -144,7 +144,7 @@ export interface CommitFilesPayload {
 
 export interface WorkflowRunMeta {
   id: number;
-  run_attempt: number;
+  run_attempt: number | undefined;
   head_sha: string;
   event: string;
   path: string;
