@@ -205,6 +205,23 @@ d('multi-agent runs (Testcontainers pg)', () => {
     const done = (await a.inject({ method: 'GET', url: `/multi-agent-runs/${body.multi_run_id}` })).json();
     expect(done).toMatchObject({ status: 'done', agent_count: 2, cost_complete: true });
     expect(done.columns.map((c: { status: string }) => c.status)).toEqual(['done', 'done']);
+    // contract: each column has verdict, score, findings count and trace link
+    expect(done.columns[0]).toMatchObject({
+      agent_id: expect.any(String),
+      status: 'done',
+      verdict: 'request_changes',
+      score: 50,
+      findings_count: 1,
+      trace_url: expect.any(String),
+    });
+    expect(done.columns[1]).toMatchObject({
+      agent_id: expect.any(String),
+      status: 'done',
+      verdict: 'request_changes',
+      score: 50,
+      findings_count: 1,
+      trace_url: expect.any(String),
+    });
     // contract: totals equal the stored sums (2 × 0.01)
     expect(done.total_cost_usd).toBeCloseTo(0.02, 10);
     // contract: both agents flagged the same spot at one severity → one unanimous group
