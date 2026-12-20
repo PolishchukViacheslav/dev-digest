@@ -120,6 +120,13 @@
       "when": 1797253433779,
       "tag": "0016_wakeful_otto_octavius",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1766258400000,
+      "tag": "0017_ci_tables_expansion",
+      "breakpoints": true
     }
   ]
 }

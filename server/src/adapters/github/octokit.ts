@@ -382,4 +382,28 @@ export class OctokitGitHubClient implements GitHubClient {
     );
     return res.data.login;
   }
+
+  async listWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    options?: { createdSince?: string },
+  ) {
+    // T2 implementation: list completed pull_request workflow runs
+    return [];
+  }
+
+  async listRunArtifacts(repo: RepoRef, runId: number) {
+    // T2 implementation: list artifacts of one workflow run
+    return [];
+  }
+
+  async downloadArtifact(repo: RepoRef, artifactId: number, maxBytes: number): Promise<Buffer> {
+    // T2 implementation: download an artifact as a zip buffer
+    return Buffer.alloc(0);
+  }
+
+  async getPullRequestState(repo: RepoRef, n: number): Promise<'open' | 'closed' | 'merged'> {
+    // T2 implementation: get PR state
+    return 'open';
+  }
 }
