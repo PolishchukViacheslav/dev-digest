@@ -1,10 +1,11 @@
 import { stringify as yamlStringify } from 'yaml';
 import { AgentManifest } from '@devdigest/shared';
-import { deduplicateSlugs, agentSlug } from './slug.js';
+import { agentSlug } from './slug.js';
+import { CI_MANIFEST_DIR } from '../constants.js';
 
 /**
- * Build an AgentManifest from agent properties and skill slugs.
- * Validates against the shared Zod schema.
+ * Build an AgentManifest from agent properties and (already unique) skill slugs.
+ * Validates against the one shared Zod schema the runner also uses (CI-AC8).
  */
 export function buildManifest(input: {
   name: string;
@@ -14,26 +15,24 @@ export function buildManifest(input: {
   skillSlugs: string[];
   agentVersion: number;
   ciFailOn: string;
+  strategy?: string;
 }): AgentManifest {
-  const deduped = deduplicateSlugs(input.skillSlugs);
-
-  const manifest: AgentManifest = {
+  if (new Set(input.skillSlugs).size !== input.skillSlugs.length) {
+    throw new Error('Skill slugs must be unique: each one names its own .devdigest/skills/<slug>.md');
+  }
+  return AgentManifest.parse({
     name: input.name,
-    provider: (input.provider as any) || 'openrouter',
+    provider: input.provider || 'openrouter',
     model: input.model,
     system_prompt: input.systemPrompt,
-    skills: deduped,
-    strategy: 'auto',
-    ci_fail_on: (input.ciFailOn as any) || 'critical',
+    skills: input.skillSlugs,
+    strategy: input.strategy || 'auto',
+    ci_fail_on: input.ciFailOn || 'critical',
     manifest_version: input.agentVersion,
-  };
-
-  return AgentManifest.parse(manifest);
+  });
 }
 
-/**
- * Convert an AgentManifest to YAML string.
- */
+/** Convert an AgentManifest to YAML (fixed key order, so the file is stable between exports). */
 export function manifestToYaml(manifest: AgentManifest): string {
   const data = {
     name: manifest.name,
@@ -50,10 +49,9 @@ export function manifestToYaml(manifest: AgentManifest): string {
 }
 
 /**
- * Generate the manifest path for an agent slug.
- * Example: `.devdigest/agents/my-agent.yaml`
+ * The manifest path for an agent name, e.g. `.devdigest/agents/my-agent.yaml`.
+ * An installation stores this path and reuses it on updates, so a rename never leaves two manifests.
  */
 export function manifestPath(agentName: string): string {
-  const slug = agentSlug(agentName);
-  return `.devdigest/agents/${slug}.yaml`;
+  return `${CI_MANIFEST_DIR}/${agentSlug(agentName)}.yaml`;
 }

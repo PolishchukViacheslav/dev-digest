@@ -1,21 +1,16 @@
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import type { Container } from '../../platform/container.js';
 import { CiExportService } from './application/export.service.js';
 import { CiRefreshService } from './application/refresh.service.js';
 import { CiQueryService } from './application/query.service.js';
 import { CiRepository } from './repository.js';
 import { FileSystemRunnerBundle } from './infrastructure/runner-bundle.js';
 import { BashSyntaxCheck } from './infrastructure/shell-check.js';
-import { StructuralAgentSource } from './infrastructure/agent-source.js';
+import { AgentsCiSource } from './infrastructure/agent-source.js';
 import type { CiLogger } from './ports.js';
 
-export interface CiModuleContext {
-  db: any;
-  memoryRepo: any;
-  github: () => any;
-  agentsRepo: any;
-  skillsModule: any;
-}
+/** The built runner shipped to target repositories: `agent-runner/dist/` at the repository root. */
+export const RUNNER_BUNDLE_DIR = fileURLToPath(new URL('../../../../agent-runner/dist/', import.meta.url));
 
 export interface CiServices {
   exportService: CiExportService;
@@ -23,48 +18,21 @@ export interface CiServices {
   queryService: CiQueryService;
 }
 
-/**
- * Wire up all CI module services and their dependencies.
- * This is called from modules/index.ts.
- */
-export function createCiServices(context: CiModuleContext, logger: CiLogger): CiServices {
-  // Bundle path: ../(agent-runner/dist/)
-  const __dirname = dirname(fileURLToPath(import.meta.url));
-  const runnerDir = join(__dirname, '../../../../agent-runner/dist');
-
-  // Create stores and adapters
-  const store = new CiRepository({
-    db: context.db,
-    memoryRepo: context.memoryRepo,
-  });
-
-  const runnerBundle = new FileSystemRunnerBundle(runnerDir);
-  const shellCheck = new BashSyntaxCheck();
-  const agentSource = new StructuralAgentSource(context.agentsRepo, context.skillsModule);
-
-  // Create services
-  const exportService = new CiExportService({
-    store,
-    agentSource,
-    runnerBundle,
-    shellCheck,
-    github: context.github,
-    logger,
-  });
-
-  const refreshService = new CiRefreshService({
-    store,
-    github: context.github,
-    logger,
-  });
-
-  const queryService = new CiQueryService({
-    store,
-  });
+/** Composition root of the CI module: services over the app container's db, agents and GitHub client. */
+export function createCiServices(c: Container, logger: CiLogger): CiServices {
+  const store = new CiRepository(c.db);
+  const github = () => c.github();
 
   return {
-    exportService,
-    refreshService,
-    queryService,
+    exportService: new CiExportService({
+      store,
+      agentSource: new AgentsCiSource(c.agentsRepo),
+      runnerBundle: new FileSystemRunnerBundle(RUNNER_BUNDLE_DIR),
+      shellCheck: new BashSyntaxCheck(),
+      github,
+      logger,
+    }),
+    refreshService: new CiRefreshService({ store, github, logger }),
+    queryService: new CiQueryService({ store }),
   };
 }

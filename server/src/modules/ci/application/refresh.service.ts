@@ -1,232 +1,212 @@
-import { CiRefreshResult, WorkflowRunMeta } from '@devdigest/shared';
+import type { CiInstallation, CiRefreshResult, RepoRef, WorkflowRunMeta } from '@devdigest/shared';
 import { verifyArtifact } from '../domain/artifact-check.js';
 import { buildIngestRecord } from '../domain/ingest-record.js';
+import { statusFromSetupPr } from '../domain/installation.js';
 import { extractArtifactFromZip } from '../domain/zip.js';
-import { WORKFLOW_FILE, RUNS_LIST_MAX } from '../constants.js';
-import type { CiStore, CiLogger } from '../ports.js';
+import { ARTIFACT_NAME, ARTIFACT_ZIP_MAX, WORKFLOW_FILE } from '../constants.js';
+import type { CiGitHub, CiGitHubFactory, CiLogger, CiStore } from '../ports.js';
 
 export interface CiRefreshServiceDeps {
   store: CiStore;
-  github: () => any; // GitHubClient
+  github: CiGitHubFactory;
   logger: CiLogger;
 }
 
+type Skip = keyof CiRefreshResult['skipped'];
+
+/** What happened to one new run: stored, skipped for a counted reason, or failed on our side. */
+type RunOutcome =
+  | { kind: 'accepted' }
+  | { kind: 'duplicate' }
+  | { kind: 'skipped'; reason: Skip; detail: string; message?: string };
+
+const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+function repoRef(fullName: string): RepoRef {
+  const [owner = '', name = ''] = fullName.split('/');
+  return { owner, name };
+}
+
+/**
+ * Pull GitHub Actions results back into the studio (Flow B, CI-AC17–19). For every GitHub Actions
+ * installation: update the setup-PR status while it is open, list the completed runs of its workflow
+ * since it was installed, and ingest each new run whose artifact passes verification. Never throws for
+ * GitHub trouble: the result is marked degraded and the stored rows stay.
+ */
 export class CiRefreshService {
-  private inFlightPromises = new Map<string, Promise<CiRefreshResult>>();
+  private readonly inFlight = new Map<string, Promise<CiRefreshResult>>();
 
-  constructor(private deps: CiRefreshServiceDeps) {}
+  constructor(private readonly deps: CiRefreshServiceDeps) {}
 
-  /**
-   * Refresh CI runs for all installations in a workspace.
-   * This is an idempotent, coalesced operation (one in-flight promise per workspace).
-   * Returns the refresh result with counts of accepted, skipped runs by reason, and degradation status.
-   */
+  /** One refresh per workspace at a time: overlapping callers share the in-flight result. */
   async refresh(workspaceId: string): Promise<CiRefreshResult> {
-    // Coalesce: if a refresh is already in flight, return that promise
-    if (this.inFlightPromises.has(workspaceId)) {
-      return this.inFlightPromises.get(workspaceId)!;
-    }
+    const running = this.inFlight.get(workspaceId);
+    if (running) return running;
 
-    const promise = this.doRefresh(workspaceId);
-    this.inFlightPromises.set(workspaceId, promise);
-
-    try {
-      return await promise;
-    } finally {
-      this.inFlightPromises.delete(workspaceId);
-    }
+    const promise = this.doRefresh(workspaceId).finally(() => this.inFlight.delete(workspaceId));
+    this.inFlight.set(workspaceId, promise);
+    return promise;
   }
 
   private async doRefresh(workspaceId: string): Promise<CiRefreshResult> {
+    const startedAt = Date.now();
     const result: CiRefreshResult = {
       accepted: 0,
-      skipped: {
-        rejected: 0,
-        artifact_missing: 0,
-        artifact_expired: 0,
-        github_error: 0,
-      },
+      skipped: { rejected: 0, artifact_missing: 0, artifact_expired: 0, github_error: 0 },
       degraded: false,
       message: null,
     };
+    const degrade = (message: string) => {
+      result.degraded = true;
+      result.message ??= message;
+    };
 
-    const github = this.deps.github();
-    const knownIds = await this.deps.store.knownRunIds(workspaceId);
+    const targets = (await this.deps.store.listAllInstallations(workspaceId)).filter(
+      (t) => t.installation.target_type === 'gha',
+    );
+    if (targets.length === 0) return result;
 
-    // Get all installations
-    const installations = await this.deps.store.listInstallations(workspaceId, ''); // All agents
-    if (installations.length === 0) {
+    let github: CiGitHub;
+    try {
+      github = await this.deps.github();
+    } catch (err) {
+      degrade(`GitHub is not reachable: ${errorMessage(err)}`);
+      this.deps.logger.warn('ci.refresh.github_unavailable', { error: errorMessage(err) });
       return result;
     }
 
-    let totalGithubCalls = 0;
-    const skippedByReason: Record<string, number> = {};
+    const known = await this.deps.store.knownRunIds(workspaceId);
+    let githubCalls = 0;
+    let runsSeen = 0;
 
-    for (const inst of installations) {
-      // Skip non-gha targets (they don't auto-ingest)
-      if (inst.target_type !== 'gha') continue;
+    for (const { installation, agentName } of targets) {
+      const ref = repoRef(installation.repo);
 
-      // Update PR status (pr_open → active/pr_closed)
-      try {
-        const prState = await github.getPullRequestState(
-          { owner: inst.repo.split('/')[0], name: inst.repo.split('/')[1] },
-          inst.setup_pr_number!,
-        );
-        if (prState === 'merged' || prState === 'closed') {
-          await this.deps.store.updateInstallationStatus(workspaceId, inst.id, 'active');
+      // the setup PR is checked only while it is open (merged → active, closed → pr_closed)
+      if (installation.status === 'pr_open' && installation.setup_pr_number != null) {
+        try {
+          githubCalls += 1;
+          const next = statusFromSetupPr(await github.getPullRequestState(ref, installation.setup_pr_number));
+          if (next) await this.deps.store.updateInstallationStatus(workspaceId, installation.id, next);
+        } catch (err) {
+          degrade(`GitHub error reading the setup PR of ${installation.repo}: ${errorMessage(err)}`);
         }
-      } catch {
-        // Ignore PR state errors (PR may not exist yet)
       }
 
-      // List workflow runs
-      let runMetas: WorkflowRunMeta[] = [];
+      let runs: WorkflowRunMeta[];
       try {
-        const repoRef = { owner: inst.repo.split('/')[0], name: inst.repo.split('/')[1] };
-        runMetas = await github.listWorkflowRuns(repoRef, WORKFLOW_FILE, {
-          createdSince: inst.installed_at,
-        });
-        totalGithubCalls += 1;
+        githubCalls += 1;
+        runs = await github.listWorkflowRuns(ref, WORKFLOW_FILE, { createdSince: installation.installed_at });
       } catch (err) {
-        result.degraded = true;
-        result.message = `GitHub error listing runs: ${err instanceof Error ? err.message : String(err)}`;
-        this.deps.logger.warn('ci.refresh.github_error', { error: result.message });
         result.skipped.github_error += 1;
+        degrade(`GitHub error listing runs of ${installation.repo}: ${errorMessage(err)}`);
+        this.deps.logger.warn('ci.refresh.github_error', { repo: installation.repo, error: errorMessage(err) });
         continue;
       }
 
-      // Process runs (max 20 new per installation, newest first)
-      let processedCount = 0;
-      for (const run of runMetas) {
-        if (processedCount >= RUNS_LIST_MAX) break;
-        if (knownIds.has(run.id)) continue; // Skip already ingested
+      for (const run of runs) {
+        if (known.has(run.id)) continue;
+        // only completed runs with a result are ingested; cancelled or skipped runs are not (Q12)
+        if (run.conclusion !== 'success' && run.conclusion !== 'failure') continue;
+        runsSeen += 1;
 
-        processedCount += 1;
-
-        // Check conclusion (success/failure only)
-        if (run.conclusion !== 'success' && run.conclusion !== 'failure') {
-          skippedByReason.invalid_conclusion = (skippedByReason.invalid_conclusion || 0) + 1;
-          continue;
-        }
-
-        // List artifacts
-        let artifacts: any[] = [];
-        try {
-          const repoRef = { owner: inst.repo.split('/')[0], name: inst.repo.split('/')[1] };
-          artifacts = await github.listRunArtifacts(repoRef, run.id);
-          totalGithubCalls += 1;
-        } catch (err) {
-          result.degraded = true;
-          skippedByReason.github_error = (skippedByReason.github_error || 0) + 1;
-          continue;
-        }
-
-        // Find devdigest-result artifact
-        const resultArtifact = artifacts.find((a) => a.name === 'devdigest-result');
-        if (!resultArtifact) {
-          skippedByReason.artifact_missing = (skippedByReason.artifact_missing || 0) + 1;
-          this.deps.logger.info('ci.refresh.no_artifact', { run_id: run.id });
-          continue;
-        }
-
-        if (resultArtifact.expired) {
-          skippedByReason.artifact_expired = (skippedByReason.artifact_expired || 0) + 1;
-          continue;
-        }
-
-        // Download artifact
-        let artifactBuffer: Buffer;
-        try {
-          const repoRef = { owner: inst.repo.split('/')[0], name: inst.repo.split('/')[1] };
-          artifactBuffer = await github.downloadArtifact(repoRef, resultArtifact.id, 1024 * 1024);
-          totalGithubCalls += 1;
-        } catch (err) {
-          skippedByReason.rejected = (skippedByReason.rejected || 0) + 1;
-          this.deps.logger.info('ci.refresh.reject', {
-            run_id: run.id,
-            reason: 'download_failed',
-            error: err instanceof Error ? err.message : String(err),
-          });
-          continue;
-        }
-
-        // Extract and verify artifact
-        let raw: string;
-        try {
-          const extracted = extractArtifactFromZip(artifactBuffer);
-          raw = extracted.raw;
-        } catch (err) {
-          skippedByReason.rejected = (skippedByReason.rejected || 0) + 1;
-          this.deps.logger.info('ci.refresh.reject', {
-            run_id: run.id,
-            reason: 'unzip_failed',
-            error: err instanceof Error ? err.message : String(err),
-          });
-          continue;
-        }
-
-        const checkResult = verifyArtifact(raw, run, inst.repo);
-        if (!checkResult.ok) {
-          skippedByReason.rejected = (skippedByReason.rejected || 0) + 1;
-          this.deps.logger.info('ci.refresh.reject', {
-            run_id: run.id,
-            reason: checkResult.reason,
-          });
-          continue;
-        }
-
-        // Ingest the run
-        try {
-          const ingestRecord = buildIngestRecord(checkResult.artifact, run, inst.agent_id);
-
-          // Find the agent name (from artifact if available)
-          const agentName = checkResult.artifact.provenance.agent || 'unknown';
-
-          const result_insert = await this.deps.store.ingestRun(workspaceId, inst.agent_id, {
-            agentRunInsert: ingestRecord.agentRunInsert,
-            runTrace: ingestRecord.runTrace,
-            ciRunInsert: ingestRecord.ciRunInsert,
-            githubRunId: run.id,
-            // GitHub numbers attempts from 1; the field is absent on some payloads.
-            runAttempt: run.run_attempt ?? 1,
-            repo: inst.repo,
-            headSha: run.head_sha,
-          });
-
-          if (result_insert === 'inserted') {
-            result.accepted += 1;
-            knownIds.add(run.id);
-          }
-        } catch (err) {
-          this.deps.logger.warn('ci.refresh.ingest_error', {
-            run_id: run.id,
-            error: err instanceof Error ? err.message : String(err),
-          });
-          skippedByReason.rejected = (skippedByReason.rejected || 0) + 1;
+        const outcome = await this.ingestRun(workspaceId, github, installation, agentName, run, () => {
+          githubCalls += 1;
+        });
+        if (outcome.kind === 'accepted') {
+          result.accepted += 1;
+          known.add(run.id);
+        } else if (outcome.kind === 'duplicate') {
+          known.add(run.id);
+        } else {
+          result.skipped[outcome.reason] += 1;
+          if (outcome.message) degrade(outcome.message);
+          this.deps.logger.info('ci.refresh.reject', { run_id: run.id, reason: outcome.detail });
         }
       }
     }
 
-    // Update result
-    if (skippedByReason.rejected) result.skipped.rejected = skippedByReason.rejected;
-    if (skippedByReason.artifact_missing) result.skipped.artifact_missing = skippedByReason.artifact_missing;
-    if (skippedByReason.artifact_expired) result.skipped.artifact_expired = skippedByReason.artifact_expired;
-
-    // Log
     this.deps.logger.info('ci.refresh.complete', {
-      installations: installations.length,
+      installations: targets.length,
+      runs_seen: runsSeen,
       accepted: result.accepted,
-      skipped: result.skipped,
-      github_calls: totalGithubCalls,
+      skipped_by_reason: result.skipped,
+      github_calls: githubCalls,
+      duration_ms: Date.now() - startedAt,
     });
-
     return result;
   }
 
-  /**
-   * This would normally be called by a background job or SSE, but for now it's just the refresh method.
-   */
-  async listInstallations(workspaceId: string, agentId: string) {
-    return this.deps.store.listInstallations(workspaceId, agentId);
+  /** Two GitHub calls per new run: list its artifacts, download the result artifact. */
+  private async ingestRun(
+    workspaceId: string,
+    github: CiGitHub,
+    installation: CiInstallation,
+    agentName: string,
+    run: WorkflowRunMeta,
+    countCall: () => void,
+  ): Promise<RunOutcome> {
+    const ref = repoRef(installation.repo);
+
+    let artifacts;
+    try {
+      countCall();
+      artifacts = await github.listRunArtifacts(ref, run.id);
+    } catch (err) {
+      return {
+        kind: 'skipped',
+        reason: 'github_error',
+        detail: 'list_artifacts_failed',
+        message: `GitHub error listing artifacts of run ${run.id}: ${errorMessage(err)}`,
+      };
+    }
+
+    const artifact = artifacts.find((a) => a.name === ARTIFACT_NAME);
+    if (!artifact) return { kind: 'skipped', reason: 'artifact_missing', detail: 'artifact_missing' };
+    if (artifact.expired) return { kind: 'skipped', reason: 'artifact_expired', detail: 'artifact_expired' };
+    if (artifact.size_in_bytes > ARTIFACT_ZIP_MAX) {
+      return { kind: 'skipped', reason: 'rejected', detail: 'artifact_too_large' };
+    }
+
+    let zip: Buffer;
+    try {
+      countCall();
+      zip = await github.downloadArtifact(ref, artifact.id, ARTIFACT_ZIP_MAX);
+    } catch (err) {
+      return {
+        kind: 'skipped',
+        reason: 'github_error',
+        detail: 'download_failed',
+        message: `GitHub error downloading the artifact of run ${run.id}: ${errorMessage(err)}`,
+      };
+    }
+
+    let raw: string;
+    try {
+      raw = extractArtifactFromZip(zip).raw;
+    } catch {
+      return { kind: 'skipped', reason: 'rejected', detail: 'unreadable_artifact' };
+    }
+
+    const check = verifyArtifact(raw, run, installation.repo);
+    if (!check.ok) return { kind: 'skipped', reason: 'rejected', detail: check.reason };
+
+    try {
+      const record = buildIngestRecord(check.artifact, run, { agentName, repo: installation.repo });
+      const stored = await this.deps.store.ingestRun(workspaceId, {
+        agentId: installation.agent_id,
+        installationId: installation.id,
+        record,
+      });
+      return { kind: stored === 'inserted' ? 'accepted' : 'duplicate' };
+    } catch (err) {
+      this.deps.logger.warn('ci.refresh.ingest_error', { run_id: run.id, error: errorMessage(err) });
+      return {
+        kind: 'skipped',
+        reason: 'rejected',
+        detail: 'store_failed',
+        message: `Could not store run ${run.id}: ${errorMessage(err)}`,
+      };
+    }
   }
 }

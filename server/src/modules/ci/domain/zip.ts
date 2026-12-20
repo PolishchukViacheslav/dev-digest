@@ -36,23 +36,33 @@ export function extractArtifactFromZip(zipBuffer: Buffer, maxBytes: number = ART
   }
 
   let extracted: Record<string, Uint8Array>;
+  let declaredSize = 0;
   try {
-    extracted = unzipSync(zipBuffer);
+    // inflate only the result file, and only when its declared size is within the unpacked cap
+    extracted = unzipSync(zipBuffer, {
+      filter: (file) => {
+        if (file.name !== RESULT_FILE) return false;
+        declaredSize = file.originalSize;
+        return file.originalSize <= maxBytes;
+      },
+    });
   } catch (err) {
     throw new Error(`Failed to unzip artifact: ${err instanceof Error ? err.message : String(err)}`);
   }
 
-  if (!(RESULT_FILE in extracted)) {
-    throw new Error(`${RESULT_FILE} not found in artifact zip`);
-  }
-
   const data = extracted[RESULT_FILE];
-  const raw = strFromU8(data);
-
-  // Check the declared size
-  if (raw.length > ARTIFACT_JSON_MAX) {
-    throw new Error(`${RESULT_FILE} exceeds ${ARTIFACT_JSON_MAX} bytes: ${raw.length}`);
+  if (!data) {
+    throw new Error(
+      declaredSize > maxBytes
+        ? `${RESULT_FILE} exceeds ${maxBytes} bytes unpacked: ${declaredSize}`
+        : `${RESULT_FILE} not found in artifact zip`,
+    );
   }
+
+  if (data.length > ARTIFACT_JSON_MAX) {
+    throw new Error(`${RESULT_FILE} exceeds ${ARTIFACT_JSON_MAX} bytes: ${data.length}`);
+  }
+  const raw = strFromU8(data);
 
   let parsed: unknown;
   try {

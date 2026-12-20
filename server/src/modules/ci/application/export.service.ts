@@ -1,18 +1,22 @@
-import { CiExportInput, CiFile, CiFileKind, CiInstallation } from '@devdigest/shared';
+import type { CiExport, CiExportInput, CiFile, CiFileKind, CiInstallation, CiTarget } from '@devdigest/shared';
 import { AppError } from '../../../platform/errors.js';
 import { buildManifest, manifestToYaml, manifestPath } from '../domain/manifest.js';
 import { generateCiFile } from '../domain/ci-files.js';
 import { validateCiFile } from '../domain/ci-file-check.js';
 import { createZip } from '../domain/zip.js';
-import { ciFileVersion, areRunsIngested } from '../domain/installation.js';
+import { ciFileVersion, prNumberFromUrl } from '../domain/installation.js';
 import { memoryToJsonl } from '../domain/memory-export.js';
-import { CI_MANIFEST_DIR, CI_SKILLS_DIR, CI_RUNNER_DIR, CI_MEMORY_FILE } from '../constants.js';
+import { agentSlug, assignSkillSlugs } from '../domain/slug.js';
+import { CI_BRANCH, CI_MEMORY_FILE, CI_RUNNER_DIR, CI_SKILLS_DIR, SETUP_PR_TITLE } from '../constants.js';
 import type {
-  CiStore,
+  CiAgent,
   CiAgentSource,
+  CiGitHubFactory,
+  CiLogger,
+  CiRepoRef,
+  CiStore,
   RunnerBundleSource,
   ShellSyntaxCheck,
-  CiLogger,
 } from '../ports.js';
 
 export interface CiExportServiceDeps {
@@ -20,380 +24,292 @@ export interface CiExportServiceDeps {
   agentSource: CiAgentSource;
   runnerBundle: RunnerBundleSource;
   shellCheck: ShellSyntaxCheck;
-  github: () => any; // Will be typed as GitHubClient when needed
+  github: CiGitHubFactory;
   logger: CiLogger;
 }
 
+/** One exported file with its exact bytes. `contents` is the text shown in Preview (null for runner files). */
+interface BundleFile {
+  path: string;
+  kind: CiFileKind;
+  editable: boolean;
+  bytes: Buffer;
+  contents: string | null;
+}
+
+interface Assembled {
+  agent: CiAgent;
+  repo: CiRepoRef;
+  manifestPath: string;
+  ciFile: BundleFile;
+  files: BundleFile[];
+}
+
+export const TARGET_LABELS: Record<CiTarget, string> = {
+  gha: 'GitHub Actions',
+  circle: 'CircleCI',
+  jenkins: 'Jenkins',
+  cli: 'Generic CLI',
+};
+
+/** Strict UTF-8 that keeps a BOM, so decoding and re-encoding gives back the same bytes. */
+const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
+const textFile = (path: string, kind: CiFileKind, contents: string, editable = false): BundleFile => ({
+  path,
+  kind,
+  editable,
+  bytes: Buffer.from(contents, 'utf-8'),
+  contents,
+});
+
+const toCiFile = (f: BundleFile): CiFile => ({
+  path: f.path,
+  kind: f.kind,
+  editable: f.editable,
+  size_bytes: f.bytes.length,
+  contents: f.contents,
+});
+
+function repoRef(fullName: string): { owner: string; name: string } {
+  const [owner = '', name = ''] = fullName.split('/');
+  return { owner, name };
+}
+
+/**
+ * The text committed for a file. GitHub commits carry text, so a runner file is decoded as strict
+ * UTF-8 and must encode back to exactly the same bytes; anything else is refused, never mangled.
+ */
+function commitText(file: BundleFile): string {
+  if (file.contents !== null) return file.contents;
+  let text: string;
+  try {
+    text = UTF8.decode(file.bytes);
+  } catch {
+    text = '';
+  }
+  if (!Buffer.from(text, 'utf-8').equals(file.bytes)) {
+    throw new AppError(
+      'runner_bundle_invalid',
+      `Runner bundle file ${file.path} is not UTF-8 text and cannot be committed byte for byte`,
+      409,
+    );
+  }
+  return text;
+}
+
+/**
+ * Export an agent to a repository's CI (Flow A): preview the files, open or update the setup PR on
+ * `devdigest/ci`, or download them as a zip. One installation per repository (one agent, one target).
+ */
 export class CiExportService {
-  constructor(private deps: CiExportServiceDeps) {}
+  constructor(private readonly deps: CiExportServiceDeps) {}
 
-  /**
-   * Generate a preview of the files that will be created.
-   * Does NOT create a PR or store an installation.
-   * Returns the manifest, skill files, memory.jsonl, runner files, and CI file.
-   */
-  async preview(workspaceId: string, input: any): Promise<{ files: CiFile[] }> {
-    // Get agent
-    const agentId = input.agent_id || input.agentId;
-    const agent = await this.deps.agentSource.getAgent(workspaceId, agentId);
-    if (!agent) {
-      throw new AppError('agent_not_found', 'Agent not found', 404);
-    }
-
-    // Check repo is imported
-    const repo = await this.deps.store.findRepoByFullName(workspaceId, input.repo);
-    if (!repo) {
-      throw new AppError('repo_not_found', 'Repository not imported', 404);
-    }
-
-    // Get enabled skills
-    const skills = await this.deps.agentSource.linkedSkills(agent.id);
-    const skillSlugs = skills.map((s) => s.slug);
-
-    // Build manifest
-    const manifest = buildManifest({
-      name: agent.name,
-      provider: agent.provider,
-      model: agent.model,
-      systemPrompt: agent.systemPrompt,
-      skillSlugs,
-      agentVersion: agent.version,
-      ciFailOn: agent.ciFailOn,
-    });
-
-    // Convert manifest to YAML
-    const manifestYaml = manifestToYaml(manifest);
-    const mPath = manifestPath(agent.name);
-
-    // Get memory entries
-    const memoryEntries = await this.deps.store.memoryForExport(workspaceId, repo.id);
-    const memoryJsonl = memoryToJsonl(memoryEntries);
-
-    // Generate CI file
-    const ciFileData = generateCiFile({
-      target: input.target,
-      triggers: input.triggers,
-      postAs: input.post_as,
-      repo: input.repo,
-    });
-
-    // Get runner bundle
-    const runnerBundle = await this.deps.runnerBundle.list();
-    if (!runnerBundle || runnerBundle.length === 0) {
-      throw new AppError('runner_bundle_missing', 'Runner bundle missing: build agent-runner first', 409);
-    }
-
-    // Build file list in AC3 order: manifest, skills, memory, runner, CI file
-    const files: CiFile[] = [];
-
-    // 1. Manifest
-    files.push({
-      path: mPath,
-      kind: 'manifest',
-      editable: false,
-      size_bytes: Buffer.byteLength(manifestYaml, 'utf-8'),
-      contents: manifestYaml,
-    });
-
-    // 2. Skills
-    for (const skill of skills) {
-      const skillPath = `${CI_SKILLS_DIR}/${skill.slug}.md`;
-      files.push({
-        path: skillPath,
-        kind: 'skill',
-        editable: false,
-        size_bytes: Buffer.byteLength(skill.body, 'utf-8'),
-        contents: skill.body,
-      });
-    }
-
-    // 3. Memory
-    files.push({
-      path: CI_MEMORY_FILE,
-      kind: 'memory',
-      editable: false,
-      size_bytes: Buffer.byteLength(memoryJsonl, 'utf-8'),
-      contents: memoryJsonl,
-    });
-
-    // 4. Runner files (size only, no contents)
-    for (const file of runnerBundle) {
-      files.push({
-        path: file.path,
-        kind: 'runner',
-        editable: false,
-        size_bytes: file.size,
-        contents: null,
-      });
-    }
-
-    // 5. CI file
-    files.push({
-      path: ciFileData.path,
-      kind: 'ci_file',
-      editable: true,
-      size_bytes: Buffer.byteLength(ciFileData.contents, 'utf-8'),
-      contents: ciFileData.contents,
-    });
-
-    return { files };
+  /** The files that would be created (CI-AC3). Nothing is written, nothing is sent to GitHub. */
+  async preview(workspaceId: string, agentId: string, input: CiExportInput): Promise<CiExport> {
+    const { files } = await this.assemble(workspaceId, agentId, input, { forWrite: false });
+    return { installation: null, files: files.map(toCiFile), pr_url: null };
   }
 
   /**
-   * Install the CI configuration to a repository.
-   * - Validates manifest and CI file
-   * - Checks repo is not taken by another agent/target
-   * - Commits files to devdigest/ci branch
-   * - Opens or reuses a PR
-   * - Stores the installation
-   * Returns the PR URL and installation record (if created).
+   * Write every file in one commit on `devdigest/ci` and open the setup PR, or add a commit to the
+   * open one (CI-AC5, CI-AC24). With no open PR the branch is first reset to the default branch (Q21).
+   * Refusals (repo taken, invalid CI file, missing runner) happen before any GitHub call, and a GitHub
+   * failure stores nothing (CI-AC7).
    */
-  async install(
-    workspaceId: string,
-    input: CiExportInput & { agent_id: string },
-  ): Promise<{ pr_url: string | null; installation: CiInstallation | null }> {
-    // Get agent
-    const agent = await this.deps.agentSource.getAgent(workspaceId, input.agent_id);
-    if (!agent) {
-      throw new AppError('agent_not_found', 'Agent not found', 404);
-    }
+  async install(workspaceId: string, agentId: string, input: CiExportInput): Promise<CiExport> {
+    const assembled = await this.assemble(workspaceId, agentId, input, { forWrite: true });
+    const { agent, repo, files, ciFile } = assembled;
+    await this.checkCiFile(input.target, ciFile.contents ?? '');
+    const commitFiles = files.map((f) => ({ path: f.path, contents: commitText(f) }));
 
-    // Check repo is imported
-    const repo = await this.deps.store.findRepoByFullName(workspaceId, input.repo);
-    if (!repo) {
-      throw new AppError('repo_not_found', 'Repository not imported', 404);
-    }
-
-    // Check repo is not taken by another agent/target
-    const existingInstallation = await this.deps.store.getInstallation(workspaceId, agent.id, input.repo);
-    if (!existingInstallation && (await this.repoIsTaken(workspaceId, agent.id, input.repo))) {
+    let prUrl: string;
+    let reusedPr: boolean;
+    try {
+      const github = await this.deps.github();
+      const ref = repoRef(repo.fullName);
+      const openPr = await github.findOpenPr(ref, CI_BRANCH);
+      reusedPr = openPr !== null;
+      await github.commitFiles(ref, {
+        branch: CI_BRANCH,
+        base: repo.defaultBranch,
+        message: reusedPr ? `Update DevDigest CI review (${agent.name})` : SETUP_PR_TITLE,
+        files: commitFiles,
+        resetToBase: !reusedPr,
+      });
+      prUrl = openPr
+        ? openPr.url
+        : (
+            await github.openPullRequest(ref, {
+              head: CI_BRANCH,
+              base: repo.defaultBranch,
+              title: SETUP_PR_TITLE,
+              body: this.prBody(agent.name, input.target, ciFile.path),
+            })
+          ).url;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.log(agent.id, input, files.length, 'github_error');
       throw new AppError(
-        'ci_repo_taken',
-        `${input.repo} already runs another agent via a different target`,
+        'github_error',
+        `GitHub refused the export: ${message}. The studio token needs Contents, Pull requests and Workflows write access to ${repo.fullName}.`,
+        502,
+      );
+    }
+
+    const installation = await this.deps.store.upsertInstallation(workspaceId, {
+      agent_id: agent.id,
+      repo: repo.fullName,
+      target_type: input.target,
+      status: 'pr_open',
+      manifest_path: assembled.manifestPath,
+      manifest_version: agent.version,
+      ci_file_version: ciFileVersion(ciFile.contents ?? ''),
+      setup_pr_url: prUrl,
+      setup_pr_number: prNumberFromUrl(prUrl),
+    });
+    this.log(agent.id, input, files.length, reusedPr ? 'pr_updated' : 'pr_opened');
+    return { installation, files: files.map(toCiFile), pr_url: prUrl };
+  }
+
+  /** One zip with exactly the Preview files at their repository paths; records a Manual installation (CI-AC6). */
+  async downloadZip(
+    workspaceId: string,
+    agentId: string,
+    input: CiExportInput,
+  ): Promise<{ zip: Buffer; fileName: string; installation: CiInstallation }> {
+    const assembled = await this.assemble(workspaceId, agentId, input, { forWrite: true });
+    const { agent, repo, files, ciFile } = assembled;
+    await this.checkCiFile(input.target, ciFile.contents ?? '');
+
+    const zip = createZip(files.map((f) => ({ path: f.path, contents: f.bytes })));
+    const installation = await this.deps.store.upsertInstallation(workspaceId, {
+      agent_id: agent.id,
+      repo: repo.fullName,
+      target_type: input.target,
+      status: 'manual',
+      manifest_path: assembled.manifestPath,
+      manifest_version: agent.version,
+      ci_file_version: ciFileVersion(ciFile.contents ?? ''),
+      setup_pr_url: null,
+      setup_pr_number: null,
+    });
+    this.log(agent.id, input, files.length, 'zip');
+    return { zip, fileName: `devdigest-ci-${agentSlug(agent.name)}.zip`, installation };
+  }
+
+  /**
+   * Build the file set in Preview order: manifest, skills, memory, runner, CI file.
+   * `forWrite` enforces one installation per repository before anything else is read (Q1-b, Q2).
+   */
+  private async assemble(
+    workspaceId: string,
+    agentId: string,
+    input: CiExportInput,
+    opts: { forWrite: boolean },
+  ): Promise<Assembled> {
+    const agent = await this.deps.agentSource.getAgent(workspaceId, agentId);
+    if (!agent) throw new AppError('agent_not_found', 'Agent not found', 404);
+
+    const repo = await this.deps.store.findRepoByFullName(workspaceId, input.repo);
+    if (!repo) throw new AppError('repo_not_found', `${input.repo} is not an imported repository`, 404);
+
+    const existing = await this.deps.store.installationForRepo(workspaceId, repo.fullName);
+    const ownInstallation = existing && existing.installation.agent_id === agent.id ? existing.installation : null;
+    if (opts.forWrite && existing) {
+      const installed = existing.installation;
+      if (installed.agent_id !== agent.id || installed.target_type !== input.target) {
+        throw new AppError(
+          'ci_repo_taken',
+          `${repo.fullName} already runs the agent "${existing.agentName}" via ${TARGET_LABELS[installed.target_type]}. ` +
+            'A repository has one DevDigest CI installation: one agent and one target.',
+          409,
+          { agent_id: installed.agent_id, agent_name: existing.agentName, target: installed.target_type },
+        );
+      }
+    }
+
+    const bundle = await this.deps.runnerBundle.load();
+    if (!bundle.ok) {
+      throw new AppError(
+        'runner_bundle_missing',
+        `Runner bundle missing: build agent-runner first (cd agent-runner && pnpm install --frozen-lockfile && npm run build). ${bundle.reason}.`,
         409,
       );
     }
 
-    // Get skills and build manifest
-    const skills = await this.deps.agentSource.linkedSkills(agent.id);
-    const skillSlugs = skills.map((s) => s.slug);
-
+    const skills = assignSkillSlugs(await this.deps.agentSource.linkedSkills(agent.id));
     const manifest = buildManifest({
       name: agent.name,
       provider: agent.provider,
       model: agent.model,
       systemPrompt: agent.systemPrompt,
-      skillSlugs,
+      skillSlugs: skills.map((s) => s.slug),
       agentVersion: agent.version,
       ciFailOn: agent.ciFailOn,
+      strategy: agent.strategy,
     });
+    // an update reuses the stored manifest path, so renaming the agent never leaves two manifests
+    const mPath = ownInstallation?.manifest_path ?? manifestPath(agent.name);
+    const memory = memoryToJsonl(await this.deps.store.memoryForExport(workspaceId, repo.id));
 
-    const manifestYaml = manifestToYaml(manifest);
-    const mPath = manifestPath(agent.name);
-
-    // Validate CI file (from override or generated)
-    let ciFileContents = input.ci_file_override;
-    if (!ciFileContents) {
-      const generated = generateCiFile({
-        target: input.target,
-        triggers: input.triggers,
-        postAs: input.post_as,
-        repo: input.repo,
-      });
-      ciFileContents = generated.contents;
-    }
-
-    // Validate CI file based on target
-    if (input.target === 'cli') {
-      const shellResult = await this.deps.shellCheck.check(ciFileContents);
-      if (!shellResult.valid) {
-        throw new AppError('ci_file_invalid', `CI file has shell syntax error: ${shellResult.reason}`, 422);
-      }
-    } else {
-      const checkResult = validateCiFile(input.target, ciFileContents);
-      if (!checkResult.valid) {
-        throw new AppError('ci_file_invalid', checkResult.reason, 422);
-      }
-    }
-
-    // Check runner bundle exists
-    const runnerBundle = await this.deps.runnerBundle.read();
-    if (!runnerBundle) {
-      throw new AppError('runner_bundle_missing', 'Runner bundle missing: build agent-runner first', 409);
-    }
-
-    // Get memory and runner bundle contents
-    const memoryEntries = await this.deps.store.memoryForExport(workspaceId, repo.id);
-    const memoryJsonl = memoryToJsonl(memoryEntries);
-    const runnerBundleList = await this.deps.runnerBundle.list();
-
-    // Prepare commit files
-    const commitFiles = [
-      {
-        path: mPath,
-        contents: manifestYaml,
-      },
-      ...skills.map((s) => ({
-        path: `${CI_SKILLS_DIR}/${s.slug}.md`,
-        contents: s.body,
-      })),
-      {
-        path: CI_MEMORY_FILE,
-        contents: memoryJsonl,
-      },
-    ];
-
-    // Add runner files
-    for (const file of runnerBundleList) {
-      commitFiles.push({
-        path: file.path,
-        contents: runnerBundle.toString('base64'), // Will be binary in real implementation
-      });
-    }
-
-    // Add CI file
-    const ciFileData = generateCiFile({
+    const generated = generateCiFile({
       target: input.target,
       triggers: input.triggers,
       postAs: input.post_as,
-      repo: input.repo,
+      repo: repo.fullName,
     });
-    commitFiles.push({
-      path: ciFileData.path,
-      contents: ciFileContents,
-    });
+    const override = opts.forWrite && input.ci_file_override?.trim() ? input.ci_file_override : null;
+    const ciFile = textFile(generated.path, 'ci_file', override ?? generated.contents, true);
 
-    // Try to commit to devdigest/ci branch
-    let prUrl: string | null = null;
-    try {
-      const github = this.deps.github();
-      const repoRef = { owner: input.repo.split('/')[0], name: input.repo.split('/')[1] };
+    const files: BundleFile[] = [
+      textFile(mPath, 'manifest', manifestToYaml(manifest)),
+      ...skills.map((s) => textFile(`${CI_SKILLS_DIR}/${s.slug}.md`, 'skill', s.body)),
+      textFile(CI_MEMORY_FILE, 'memory', memory),
+      ...bundle.files.map((f) => ({
+        path: `${CI_RUNNER_DIR}/${f.path}`,
+        kind: 'runner' as const,
+        editable: false,
+        bytes: f.bytes,
+        contents: null,
+      })),
+      ciFile,
+    ];
+    return { agent, repo, manifestPath: mPath, ciFile, files };
+  }
 
-      // Find or create PR
-      const openPr = await github.findOpenPr(repoRef, 'devdigest/ci');
-
-      // Commit files
-      await github.commitFiles(repoRef, {
-        branch: 'devdigest/ci',
-        base: repo.defaultBranch,
-        message: 'Add DevDigest CI review',
-        files: commitFiles,
-        resetToBase: !openPr,
-      });
-
-      // Open PR if none exists
-      if (!openPr) {
-        const opened = await github.openPullRequest(repoRef, {
-          head: 'devdigest/ci',
-          base: repo.defaultBranch,
-          title: 'Add DevDigest CI review',
-          body: `DevDigest Review Agent: ${agent.name}\n\nThis PR configures ${agent.name} to review every pull request.`,
-        });
-        prUrl = opened.url;
-      } else {
-        prUrl = openPr.url;
+  /** CI-AC7: YAML targets must parse, the CLI script must pass `bash -n`. */
+  private async checkCiFile(target: CiTarget, contents: string): Promise<void> {
+    const basic = validateCiFile(target, contents);
+    if (!basic.valid) throw new AppError('ci_file_invalid', basic.reason, 422);
+    if (target === 'cli') {
+      const shell = await this.deps.shellCheck.check(contents);
+      if (!shell.valid) {
+        throw new AppError('ci_file_invalid', `CI file has a shell syntax error: ${shell.reason}`, 422);
       }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      this.deps.logger.warn('github_error_on_install', { error: message });
-      throw new AppError('github_error', `GitHub error: ${message}. Check Contents / Pull requests / Workflows write permissions.`, 502);
     }
+  }
 
-    // Store installation
-    const fileVersion = ciFileVersion(ciFileContents);
-    const installRecord = await this.deps.store.upsertInstallation(workspaceId, {
-      agent_id: agent.id,
-      repo: input.repo,
-      target_type: input.target,
-      status: 'pr_open',
-      manifest_path: mPath,
-      manifest_version: agent.version,
-      ci_file_version: fileVersion,
-      setup_pr_url: prUrl,
-      setup_pr_number: prUrl ? parseInt(prUrl.split('/').pop() || '0', 10) : null,
-    });
+  private prBody(agentName: string, target: CiTarget, ciFilePath: string): string {
+    return [
+      `Adds the DevDigest CI review: the agent **${agentName}** reviews every pull request (${TARGET_LABELS[target]}).`,
+      '',
+      `Files: the agent manifest and skills under \`.devdigest/\`, \`${CI_MEMORY_FILE}\`, the bundled runner in`,
+      `\`${CI_RUNNER_DIR}/\` and \`${ciFilePath}\`. Please review the CI file before merging.`,
+      '',
+      'Before the first review: add the `OPENROUTER_API_KEY` secret to this repository\'s CI.',
+      'To block merges: set "Fail CI on" for the agent in DevDigest, then make "DevDigest Review" a required status check.',
+    ].join('\n');
+  }
 
-    // Log
-    this.deps.logger.info('ci_install_success', {
-      agent_id: agent.id,
+  private log(agentId: string, input: CiExportInput, fileCount: number, outcome: string): void {
+    this.deps.logger.info('ci.export', {
+      agent_id: agentId,
       repo: input.repo,
       target: input.target,
       action: input.action,
+      file_count: fileCount,
+      outcome,
     });
-
-    return { pr_url: prUrl, installation: installRecord };
-  }
-
-  /**
-   * Download CI files as a zip.
-   */
-  async downloadZip(
-    workspaceId: string,
-    input: CiExportInput & { agent_id: string },
-  ): Promise<Buffer> {
-    // Get agent
-    const agent = await this.deps.agentSource.getAgent(workspaceId, input.agent_id);
-    if (!agent) {
-      throw new AppError('agent_not_found', 'Agent not found', 404);
-    }
-
-    // Check repo is imported
-    const repo = await this.deps.store.findRepoByFullName(workspaceId, input.repo);
-    if (!repo) {
-      throw new AppError('repo_not_found', 'Repository not imported', 404);
-    }
-
-    // Build files (same as preview)
-    const { files } = await this.preview(workspaceId, { ...input, agent_id: agent.id });
-
-    // Prepare for zip (resolve contents for runner files)
-    const zipFiles = [];
-    for (const file of files) {
-      if (file.kind === 'runner' && file.contents === null) {
-        // Load runner contents
-        const runnerBuffer = await this.deps.runnerBundle.read();
-        if (!runnerBuffer) {
-          throw new AppError('runner_bundle_missing', 'Runner bundle missing', 409);
-        }
-        zipFiles.push({ path: file.path, contents: runnerBuffer });
-      } else if (file.contents) {
-        zipFiles.push({ path: file.path, contents: file.contents });
-      }
-    }
-
-    // Create zip and store installation as 'manual'
-    const zip = createZip(zipFiles);
-
-    const fileVersion = ciFileVersion(files.find((f) => f.kind === 'ci_file')?.contents || '');
-    await this.deps.store.upsertInstallation(workspaceId, {
-      agent_id: agent.id,
-      repo: input.repo,
-      target_type: input.target,
-      status: 'manual',
-      manifest_path: files.find((f) => f.kind === 'manifest')?.path || '.devdigest/agents/agent.yaml',
-      manifest_version: agent.version,
-      ci_file_version: fileVersion,
-      setup_pr_url: null,
-      setup_pr_number: null,
-    });
-
-    this.deps.logger.info('ci_zip_download', {
-      agent_id: agent.id,
-      repo: input.repo,
-      target: input.target,
-      file_count: zipFiles.length,
-    });
-
-    return zip;
-  }
-
-  /**
-   * Check if a repository is taken by another agent/target.
-   */
-  private async repoIsTaken(workspaceId: string, agentId: string, repo: string): Promise<boolean> {
-    // For simplicity, check if there's any installation for this repo
-    // In a real implementation, this would check a unique index on (workspace_id, repo)
-    const existing = await this.deps.store.getInstallation(workspaceId, agentId, repo);
-    return existing !== null;
   }
 }

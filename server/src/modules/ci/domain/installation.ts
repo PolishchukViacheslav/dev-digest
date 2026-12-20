@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
+import type { CiInstallationStatus } from '@devdigest/shared';
 
 /**
- * Generate the CI file version identifier (first 12 hex chars of SHA-256).
- * This uniquely identifies a CI file content and helps detect when updates are available.
+ * The CI file version: the first 12 hex chars of the SHA-256 of the shipped CI file.
  */
 export function ciFileVersion(contents: string): string {
   const hash = createHash('sha256');
@@ -11,8 +11,7 @@ export function ciFileVersion(contents: string): string {
 }
 
 /**
- * Determine if an update is available based on agent and manifest versions.
- * Updates are available when the agent config version > manifest version at export.
+ * An update is available when the agent config version moved past the manifest version at export.
  */
 export function isUpdateAvailable(agentVersion: number, manifestVersion: number | undefined): boolean {
   if (manifestVersion === undefined) return false;
@@ -20,10 +19,24 @@ export function isUpdateAvailable(agentVersion: number, manifestVersion: number 
 }
 
 /**
- * Determine if runs are ingested for a given CI target.
- * Only GitHub Actions ('gha') runs are automatically ingested.
- * Other targets ('circle', 'jenkins', 'cli') require manual verification.
+ * Only GitHub Actions ('gha') runs are ingested; other targets keep their results in their own CI.
  */
 export function areRunsIngested(target: string): boolean {
   return target === 'gha';
+}
+
+/** The PR number at the end of a GitHub pull-request URL (`…/pull/12` → 12), or null. */
+export function prNumberFromUrl(url: string | null): number | null {
+  const match = url ? /\/pull\/(\d+)(?:[/?#].*)?$/.exec(url) : null;
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * The installation status after reading its setup PR: merged → active, closed without merge →
+ * pr_closed, still open → unchanged (null).
+ */
+export function statusFromSetupPr(prState: 'open' | 'closed' | 'merged'): CiInstallationStatus | null {
+  if (prState === 'merged') return 'active';
+  if (prState === 'closed') return 'pr_closed';
+  return null;
 }

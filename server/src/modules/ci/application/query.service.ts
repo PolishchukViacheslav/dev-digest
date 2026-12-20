@@ -1,40 +1,21 @@
-import { CiInstallation, CiRun } from '@devdigest/shared';
-import type { CiStore } from '../ports.js';
+import type { CiInstallation, CiRun } from '@devdigest/shared';
+import type { CiRunsFilter, CiStore } from '../ports.js';
 
 export interface CiQueryServiceDeps {
   store: CiStore;
 }
 
+/** Read side of the CI module: an agent's installations and the workspace's CI runs. */
 export class CiQueryService {
-  constructor(private deps: CiQueryServiceDeps) {}
+  constructor(private readonly deps: CiQueryServiceDeps) {}
 
-  /**
-   * Get all CI installations for an agent.
-   */
+  /** Installations of an agent with update_available, runs_ingested and last_run filled in. */
   async getInstallations(workspaceId: string, agentId: string): Promise<CiInstallation[]> {
     return this.deps.store.listInstallations(workspaceId, agentId);
   }
 
-  /**
-   * Get CI runs with optional filters.
-   */
-  async getRuns(
-    workspaceId: string,
-    filter?: {
-      days?: 7 | 30 | 90;
-      agent?: string;
-      repo?: string;
-      status?: string;
-      source?: string;
-      limit?: number;
-    },
-  ): Promise<
-    Array<
-      CiRun & {
-        agent_name: string | null;
-      }
-    >
-  > {
+  /** CI runs, newest first, ≤ 200; every filter is applied by the store. */
+  async getRuns(workspaceId: string, filter: CiRunsFilter = {}): Promise<CiRun[]> {
     return this.deps.store.listRuns(workspaceId, filter);
   }
 }

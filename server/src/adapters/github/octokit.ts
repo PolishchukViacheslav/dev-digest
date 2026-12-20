@@ -286,14 +286,18 @@ export class OctokitGitHubClient implements GitHubClient {
           const name = repo.name;
           const g = this.octokit.rest.git;
 
-          // Parent commit: the target branch if it already exists, else the base.
-          let parentSha: string;
+          // Parent commit: the target branch if it already exists, else the base. With `resetToBase`
+          // an existing branch is moved onto the base head (its earlier commits are dropped).
+          let parentSha: string | null = null;
           let branchExists = false;
           try {
             const ref = await g.getRef({ owner, repo: name, ref: `heads/${payload.branch}` });
             parentSha = ref.data.object.sha;
             branchExists = true;
-          } catch {
+          } catch (err) {
+            if ((err as { status?: number }).status !== 404) throw err;
+          }
+          if (!parentSha || payload.resetToBase) {
             const baseRef = await g.getRef({ owner, repo: name, ref: `heads/${payload.base}` });
             parentSha = baseRef.data.object.sha;
           }
@@ -399,7 +403,10 @@ export class OctokitGitHubClient implements GitHubClient {
               workflow_id: workflowFile,
               event: 'pull_request',
               status: 'completed',
-              created: options?.createdSince ? `>=${options.createdSince}` : undefined,
+              // GitHub's date filter takes `YYYY-MM-DDTHH:MM:SSZ`, without milliseconds
+              created: options?.createdSince
+                ? `>=${new Date(options.createdSince).toISOString().replace(/\.\d{3}Z$/, 'Z')}`
+                : undefined,
               per_page: 50,
             });
 

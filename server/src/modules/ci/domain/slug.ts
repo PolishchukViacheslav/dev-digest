@@ -1,46 +1,49 @@
-import { AGENT_SLUG_MAX, SKILLS_DEDUP_MAX } from '../constants.js';
+import { AGENT_SLUG_MAX } from '../constants.js';
 
 /**
- * Generate a kebab-case agent slug from the agent name.
- * Max 64 chars, fallback to 'agent' if empty.
+ * Kebab-case slug of a name (agent or skill): lowercase ASCII letters, digits and single dashes,
+ * at most 64 chars, never starting with a dash. Falls back to 'agent' when nothing is left.
+ * The result always matches the shared `CiSlug` pattern.
  */
 export function agentSlug(name: string): string {
-  if (!name || name.trim().length === 0) {
-    return 'agent';
-  }
-
-  const slug = name
+  const slug = (name ?? '')
     .toLowerCase()
     .replace(/\s+/g, '-')
     .replace(/[^a-z0-9-]/g, '')
-    .replace(/^-+|-+$/g, '')
     .replace(/-+/g, '-')
-    .slice(0, AGENT_SLUG_MAX);
+    .replace(/^-+|-+$/g, '')
+    .slice(0, AGENT_SLUG_MAX)
+    .replace(/-+$/g, '');
 
   return slug || 'agent';
 }
 
+/** `base`, or `base-2`, `base-3`, … (trimmed so the result stays ≤ 64 chars) — the first one not in `used`. */
+function uniqueSlug(base: string, used: Set<string>): string {
+  if (!used.has(base)) return base;
+  for (let n = 2; ; n += 1) {
+    const suffix = `-${n}`;
+    const head = base.slice(0, AGENT_SLUG_MAX - suffix.length).replace(/-+$/g, '');
+    const candidate = `${head || 'agent'}${suffix}`;
+    if (!used.has(candidate)) return candidate;
+  }
+}
+
 /**
- * Deduplicate skill slugs by appending -2, -3, etc. when duplicates are found.
- * Keeps the first occurrence and renames subsequent ones.
+ * Make every slug unique while keeping the order and the first occurrence: repeats become
+ * `-2`, `-3`, … Nothing is dropped, so the i-th output belongs to the i-th input.
  */
 export function deduplicateSlugs(slugs: string[]): string[] {
-  const seen = new Map<string, number>();
-  const result: string[] = [];
+  const used = new Set<string>();
+  return slugs.map((slug) => {
+    const unique = uniqueSlug(slug, used);
+    used.add(unique);
+    return unique;
+  });
+}
 
-  for (const slug of slugs) {
-    if (!seen.has(slug)) {
-      seen.set(slug, 0);
-      result.push(slug);
-    } else {
-      const count = (seen.get(slug) ?? 0) + 1;
-      seen.set(slug, count);
-      if (count <= SKILLS_DEDUP_MAX) {
-        result.push(`${slug}-${count + 1}`);
-      }
-      // If count exceeds SKILLS_DEDUP_MAX, skip this skill (too many duplicates)
-    }
-  }
-
-  return result;
+/** Give each linked skill a unique slug derived from its name; the manifest and the skill files share it. */
+export function assignSkillSlugs<T extends { name: string }>(skills: T[]): Array<T & { slug: string }> {
+  const slugs = deduplicateSlugs(skills.map((s) => agentSlug(s.name)));
+  return skills.map((skill, i) => ({ ...skill, slug: slugs[i]! }));
 }

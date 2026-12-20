@@ -1,70 +1,49 @@
-import { readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
-import { RunnerBundleSource } from '../ports.js';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { join, sep } from 'node:path';
+import { CI_RUNNER_ENTRY, RUNNER_BUNDLE_MAX } from '../constants.js';
+import type { RunnerBundleLoad, RunnerBundleSource, RunnerFile } from '../ports.js';
 
 /**
- * Load the runner bundle from the filesystem.
- * Reads from agent-runner/dist/, skips .map and .d.ts files, requires index.js.
- * Max 5 MB total size.
+ * The built runner read from `agent-runner/dist/` (`npm run build` there; ncc output).
+ * Every file is shipped with its exact bytes: ncc may split dynamic imports into extra chunks next to
+ * `index.js`, and `package.json` marks the bundle as ESM. Source maps and type declarations are skipped.
+ * A missing directory, a missing or empty `index.js`, any empty file or a bundle over 5 MB is refused,
+ * so an export can never ship an empty or partial runner.
  */
 export class FileSystemRunnerBundle implements RunnerBundleSource {
-  constructor(private bundleDir: string, private maxSize: number = 5 * 1024 * 1024) {}
+  constructor(
+    private readonly bundleDir: string,
+    private readonly maxBytes: number = RUNNER_BUNDLE_MAX,
+  ) {}
 
-  async list(): Promise<Array<{ path: string; size: number }>> {
+  async load(): Promise<RunnerBundleLoad> {
+    let entries: string[];
     try {
-      const files: Array<{ path: string; size: number }> = [];
-      let totalSize = 0;
-
-      const walk = (dir: string, relativePath: string = '') => {
-        const entries = readdirSync(dir);
-        for (const entry of entries) {
-          const fullPath = join(dir, entry);
-          const relPath = relativePath ? `${relativePath}/${entry}` : entry;
-
-          // Skip .map and .d.ts files
-          if (entry.endsWith('.map') || entry.endsWith('.d.ts')) continue;
-
-          const stat = statSync(fullPath);
-          if (stat.isDirectory()) {
-            walk(fullPath, relPath);
-          } else {
-            const size = stat.size;
-            totalSize += size;
-            files.push({ path: `.devdigest/runner/${relPath}`, size });
-          }
-        }
-      };
-
-      walk(this.bundleDir);
-
-      // Check for index.js
-      const hasIndex = files.some((f) => f.path.endsWith('index.js'));
-      if (!hasIndex) {
-        return [];
-      }
-
-      // Check total size
-      if (totalSize > this.maxSize) {
-        return [];
-      }
-
-      return files;
+      entries = await readdir(this.bundleDir, { recursive: true });
     } catch {
-      return [];
+      return { ok: false, reason: `no build output at ${this.bundleDir}` };
     }
-  }
 
-  async read(): Promise<Buffer | null> {
-    try {
-      const files = await this.list();
-      if (files.length === 0) return null;
+    const files: RunnerFile[] = [];
+    let total = 0;
+    for (const entry of [...entries].sort()) {
+      const path = entry.split(sep).join('/');
+      if (path.endsWith('.map') || path.endsWith('.d.ts')) continue;
+      const fullPath = join(this.bundleDir, entry);
+      if (!(await stat(fullPath)).isFile()) continue;
 
-      // For now, return a dummy buffer that represents the bundle
-      // In a real implementation, this would read all files and package them
-      // This is deferred to the actual zip implementation in export.service
-      return Buffer.from('');
-    } catch {
-      return null;
+      const bytes = await readFile(fullPath);
+      if (bytes.length === 0) return { ok: false, reason: `${path} in the runner bundle is empty` };
+      total += bytes.length;
+      if (total > this.maxBytes) {
+        return { ok: false, reason: `the runner bundle exceeds ${this.maxBytes} bytes` };
+      }
+      files.push({ path, bytes });
     }
+
+    if (!files.some((f) => f.path === CI_RUNNER_ENTRY)) {
+      return { ok: false, reason: `${CI_RUNNER_ENTRY} is missing from ${this.bundleDir}` };
+    }
+    return { ok: true, files };
   }
 }

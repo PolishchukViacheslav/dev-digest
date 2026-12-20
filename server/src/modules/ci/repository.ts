@@ -1,303 +1,259 @@
-import { and, eq, sql, gte, desc } from 'drizzle-orm';
-import { CiInstallation } from '@devdigest/shared';
-import { ciInstallations, ciRuns } from '../../db/schema/ci.js';
-import { agentRuns, runTraces } from '../../db/schema/runs.js';
-import { agents } from '../../db/schema/agents.js';
-import { repos } from '../../db/schema/repos.js';
-import type { CiStore, CiRepoRef } from './ports.js';
-import { toCiInstallation, toCiRun } from './mapper.js';
+import { and, desc, eq, gte, inArray, or, type SQL } from 'drizzle-orm';
+import type { CiInstallation, CiMemoryEntry, CiRun } from '@devdigest/shared';
+import type { Db } from '../../db/client.js';
+import * as t from '../../db/schema.js';
+import { AppError } from '../../platform/errors.js';
+import { MEMORY_LINES_MAX, RUNS_LIST_MAX } from './constants.js';
+import type { IngestRecord } from './domain/ingest-record.js';
+import { toCiInstallation, toCiMemoryEntry, toCiRun, type LastRunRow } from './mapper.js';
+import type {
+  CiInstallationWrite,
+  CiRepoInstallation,
+  CiRepoRef,
+  CiRunsFilter,
+  CiStore,
+} from './ports.js';
 
-export interface CiRepositoryDeps {
-  db: any; // Drizzle database instance
-  memoryRepo: any; // Memory repository for export
-}
+/** Thrown inside the ingest transaction to roll it back when the GitHub run is already stored. */
+class DuplicateRun extends Error {}
+
+const DAY_MS = 86_400_000;
 
 /**
- * CI repository — implements the CiStore port.
- * Handles all database operations for CI installations, runs, and queries.
+ * Drizzle implementation of the CiStore port. Every query is scoped by workspace; rows are mapped to
+ * the shared contracts (never returned raw).
  */
 export class CiRepository implements CiStore {
-  constructor(private deps: CiRepositoryDeps) {}
+  constructor(private readonly db: Db) {}
 
   async findRepoByFullName(workspaceId: string, fullName: string): Promise<CiRepoRef | null> {
-    const result = await this.deps.db
-      .select({
-        id: repos.id,
-        fullName: repos.fullName,
-        defaultBranch: repos.defaultBranch,
-      })
-      .from(repos)
-      .where(and(eq(repos.workspaceId, workspaceId as any), eq(repos.fullName, fullName)))
+    const [row] = await this.db
+      .select({ id: t.repos.id, fullName: t.repos.fullName, defaultBranch: t.repos.defaultBranch })
+      .from(t.repos)
+      .where(and(eq(t.repos.workspaceId, workspaceId), eq(t.repos.fullName, fullName)))
       .limit(1);
-
-    if (result.length === 0) return null;
-
-    return {
-      id: result[0].id,
-      fullName: result[0].fullName,
-      defaultBranch: result[0].defaultBranch,
-    };
+    return row ?? null;
   }
 
-  async memoryForExport(workspaceId: string, repoId: string): Promise<any[]> {
-    // Delegate to memory module to get entries for this repo
-    // Returns repo-scoped and global entries, excluding team-scoped
-    const entries = await this.deps.memoryRepo.getForExport(workspaceId, repoId);
-    return entries || [];
-  }
-
-  async getInstallation(workspaceId: string, agentId: string, repo: string): Promise<CiInstallation | null> {
-    const result = await this.deps.db
-      .select()
-      .from(ciInstallations)
+  async memoryForExport(workspaceId: string, repoId: string): Promise<CiMemoryEntry[]> {
+    const rows = await this.db
+      .select({
+        id: t.memory.id,
+        scope: t.memory.scope,
+        kind: t.memory.kind,
+        content: t.memory.content,
+        confidence: t.memory.confidence,
+        sources: t.memory.sources,
+        updatedAt: t.memory.updatedAt,
+      })
+      .from(t.memory)
       .where(
         and(
-          eq(ciInstallations.workspaceId, workspaceId as any),
-          eq(ciInstallations.agentId, agentId as any),
-          eq(ciInstallations.repo, repo),
+          eq(t.memory.workspaceId, workspaceId),
+          or(and(eq(t.memory.scope, 'repo'), eq(t.memory.repoId, repoId)), eq(t.memory.scope, 'global')),
         ),
       )
-      .limit(1);
-
-    if (result.length === 0) return null;
-
-    return toCiInstallation(result[0]);
+      .orderBy(desc(t.memory.updatedAt))
+      .limit(MEMORY_LINES_MAX);
+    return rows.flatMap((row) => {
+      const entry = toCiMemoryEntry(row);
+      return entry ? [entry] : [];
+    });
   }
 
-  async listInstallations(workspaceId: string, agentId: string = ''): Promise<CiInstallation[]> {
-    let query = this.deps.db
-      .select()
-      .from(ciInstallations)
-      .where(eq(ciInstallations.workspaceId, workspaceId as any));
-
-    if (agentId) {
-      query = query.where(and(eq(ciInstallations.workspaceId, workspaceId as any), eq(ciInstallations.agentId, agentId as any)));
-    }
-
-    const results = await query;
-    return results.map(toCiInstallation);
+  async installationForRepo(workspaceId: string, repo: string): Promise<CiRepoInstallation | null> {
+    const [found] = await this.installationsWhere(
+      and(eq(t.ciInstallations.workspaceId, workspaceId), eq(t.ciInstallations.repo, repo))!,
+    );
+    return found ?? null;
   }
 
-  async upsertInstallation(
-    workspaceId: string,
-    installation: Omit<CiInstallation, 'id' | 'installed_at' | 'update_available' | 'runs_ingested' | 'last_run'>,
-  ): Promise<CiInstallation> {
-    const existing = await this.getInstallation(workspaceId, installation.agent_id, installation.repo);
+  async listInstallations(workspaceId: string, agentId: string): Promise<CiInstallation[]> {
+    const rows = await this.installationsWhere(
+      and(eq(t.ciInstallations.workspaceId, workspaceId), eq(t.ciInstallations.agentId, agentId))!,
+    );
+    return rows.map((r) => r.installation);
+  }
 
-    if (existing) {
-      // Update
-      await this.deps.db
-        .update(ciInstallations)
-        .set({
-          targetType: installation.target_type,
-          status: installation.status,
-          manifestPath: installation.manifest_path,
-          manifestVersion: installation.manifest_version,
-          ciFileVersion: installation.ci_file_version,
-          setupPrUrl: installation.setup_pr_url,
-          setupPrNumber: installation.setup_pr_number,
-          updatedAt: new Date(),
-        })
-        .where(eq(ciInstallations.id, existing.id as any));
+  async listAllInstallations(workspaceId: string): Promise<CiRepoInstallation[]> {
+    return this.installationsWhere(eq(t.ciInstallations.workspaceId, workspaceId));
+  }
 
-      return (await this.getInstallation(workspaceId, installation.agent_id, installation.repo)) as CiInstallation;
-    } else {
-      // Insert
-      const result = await this.deps.db
-        .insert(ciInstallations)
-        .values({
-          workspaceId: workspaceId as any,
-          agentId: installation.agent_id as any,
-          repo: installation.repo,
-          targetType: installation.target_type,
-          status: installation.status,
-          manifestPath: installation.manifest_path,
-          manifestVersion: installation.manifest_version,
-          ciFileVersion: installation.ci_file_version,
-          setupPrUrl: installation.setup_pr_url,
-          setupPrNumber: installation.setup_pr_number,
-        })
-        .returning();
-
-      return toCiInstallation(result[0]);
+  async upsertInstallation(workspaceId: string, w: CiInstallationWrite): Promise<CiInstallation> {
+    const fields = {
+      targetType: w.target_type,
+      status: w.status,
+      manifestPath: w.manifest_path,
+      manifestVersion: w.manifest_version,
+      ciFileVersion: w.ci_file_version,
+      setupPrUrl: w.setup_pr_url,
+      setupPrNumber: w.setup_pr_number,
+    };
+    const written = await this.db
+      .insert(t.ciInstallations)
+      .values({ workspaceId, agentId: w.agent_id, repo: w.repo, ...fields })
+      .onConflictDoUpdate({
+        target: [t.ciInstallations.workspaceId, t.ciInstallations.repo],
+        set: { ...fields, updatedAt: new Date() },
+        // one agent per repository: only the agent that already serves the repo may update it
+        setWhere: eq(t.ciInstallations.agentId, w.agent_id),
+      })
+      .returning({ id: t.ciInstallations.id });
+    if (written.length === 0) {
+      throw new AppError('ci_repo_taken', `${w.repo} already has a DevDigest CI installation of another agent`, 409);
     }
+    const found = await this.installationForRepo(workspaceId, w.repo);
+    if (!found) throw new AppError('internal', 'CI installation vanished after it was written', 500);
+    return found.installation;
   }
 
   async updateInstallationStatus(
     workspaceId: string,
     installationId: string,
-    status: 'pr_open' | 'active' | 'pr_closed' | 'manual',
+    status: CiInstallation['status'],
   ): Promise<void> {
-    await this.deps.db
-      .update(ciInstallations)
-      .set({ status })
-      .where(and(eq(ciInstallations.id, installationId as any), eq(ciInstallations.workspaceId, workspaceId as any)));
+    await this.db
+      .update(t.ciInstallations)
+      .set({ status, updatedAt: new Date() })
+      .where(and(eq(t.ciInstallations.id, installationId), eq(t.ciInstallations.workspaceId, workspaceId)));
   }
 
   async knownRunIds(workspaceId: string): Promise<Set<number>> {
-    const results = await this.deps.db
-      .select({ githubRunId: ciRuns.githubRunId })
-      .from(ciRuns)
-      .where(eq(ciRuns.workspaceId, workspaceId as any));
-
-    return new Set(results.map((r: any) => r.githubRunId as number));
+    const rows = await this.db
+      .select({ githubRunId: t.ciRuns.githubRunId })
+      .from(t.ciRuns)
+      .where(eq(t.ciRuns.workspaceId, workspaceId));
+    return new Set(rows.map((r) => r.githubRunId));
   }
 
   async ingestRun(
     workspaceId: string,
-    agentId: string,
-    record: {
-      agentRunInsert: {
-        source: 'ci';
-        status: 'done' | 'failed';
-        ranAt: Date;
-        error: string | null;
-      };
-      runTrace: any;
-      ciRunInsert: {
-        prTitle: string;
-        githubUrl: string;
-        source: 'gha';
-        verdict: string | null;
-        errorKind: string | null;
-        gateTriggered: boolean | null;
-        critical: number;
-        warning: number;
-        suggestion: number;
-        findings: unknown[];
-      };
-      githubRunId: number;
-      runAttempt: number;
-      repo: string;
-      headSha: string;
-    },
+    input: { agentId: string; installationId: string; record: IngestRecord },
   ): Promise<'inserted' | 'duplicate'> {
-    return this.deps.db.transaction(async (tx: any) => {
-      // Insert agent run
-      const agentRunResult = await tx
-        .insert(agentRuns)
-        .values({
-          workspaceId: workspaceId as any,
-          agentId: agentId as any,
-          source: 'ci',
-          status: record.agentRunInsert.status,
-          ranAt: record.agentRunInsert.ranAt,
-          error: record.agentRunInsert.error,
-          costUsd: null,
-        })
-        .returning({ id: agentRuns.id });
+    const { agentRun, runTrace, ciRun } = input.record;
+    try {
+      await this.db.transaction(async (tx) => {
+        const [run] = await tx
+          .insert(t.agentRuns)
+          .values({
+            workspaceId,
+            agentId: input.agentId,
+            source: 'ci',
+            status: agentRun.status,
+            ranAt: agentRun.ranAt,
+            provider: agentRun.provider,
+            model: agentRun.model,
+            durationMs: agentRun.durationMs,
+            tokensIn: agentRun.tokensIn,
+            tokensOut: agentRun.tokensOut,
+            costUsd: agentRun.costUsd,
+            findingsCount: agentRun.findingsCount,
+            blockers: agentRun.blockers,
+            grounding: agentRun.grounding,
+            error: agentRun.error,
+          })
+          .returning({ id: t.agentRuns.id });
 
-      if (agentRunResult.length === 0) {
-        await tx.rollback();
-        return 'duplicate';
-      }
+        await tx.insert(t.runTraces).values({ runId: run!.id, trace: runTrace });
 
-      const agentRunId = agentRunResult[0].id;
+        // The unique (workspace, github_run_id) index makes a concurrent second insert wait, then do nothing.
+        const inserted = await tx
+          .insert(t.ciRuns)
+          .values({
+            workspaceId,
+            agentRunId: run!.id,
+            ciInstallationId: input.installationId,
+            githubRunId: ciRun.githubRunId,
+            runAttempt: ciRun.runAttempt,
+            repo: ciRun.repo,
+            prNumber: ciRun.prNumber,
+            prTitle: ciRun.prTitle,
+            headSha: ciRun.headSha,
+            ranAt: ciRun.ranAt,
+            status: ciRun.status,
+            errorKind: ciRun.errorKind,
+            verdict: ciRun.verdict,
+            gateTriggered: ciRun.gateTriggered,
+            critical: ciRun.critical,
+            warning: ciRun.warning,
+            suggestion: ciRun.suggestion,
+            findings: ciRun.findings,
+            githubUrl: ciRun.githubUrl,
+            source: 'gha',
+          })
+          .onConflictDoNothing({ target: [t.ciRuns.workspaceId, t.ciRuns.githubRunId] })
+          .returning({ id: t.ciRuns.id });
 
-      // Insert run trace
-      await tx.insert(runTraces).values({
-        runId: agentRunId,
-        trace: record.runTrace,
+        // already ingested: roll back the agent run and trace written above
+        if (inserted.length === 0) throw new DuplicateRun();
       });
-
-      // Insert CI run with idempotent check
-      const ciRunResult = await tx
-        .insert(ciRuns)
-        .values({
-          workspaceId: workspaceId as any,
-          agentRunId: agentRunId,
-          githubRunId: record.githubRunId,
-          runAttempt: record.runAttempt,
-          repo: record.repo,
-          headSha: record.headSha,
-          prTitle: record.ciRunInsert.prTitle,
-          verdict: record.ciRunInsert.verdict,
-          errorKind: record.ciRunInsert.errorKind,
-          gateTriggered: record.ciRunInsert.gateTriggered,
-          critical: record.ciRunInsert.critical,
-          warning: record.ciRunInsert.warning,
-          suggestion: record.ciRunInsert.suggestion,
-          findings: record.ciRunInsert.findings,
-        })
-        .onConflictDoNothing({
-          target: [ciRuns.workspaceId, ciRuns.githubRunId],
-        })
-        .returning();
-
-      if (ciRunResult.length === 0) {
-        // Conflict detected — this run already exists
-        await tx.rollback();
-        return 'duplicate';
-      }
-
       return 'inserted';
-    });
+    } catch (err) {
+      if (err instanceof DuplicateRun) return 'duplicate';
+      throw err;
+    }
   }
 
-  async listRuns(
-    workspaceId: string,
-    filter?: {
-      days?: 7 | 30 | 90;
-      agentId?: string;
-      repo?: string;
-      status?: string;
-      source?: string;
-      limit?: number;
-    },
-  ): Promise<
-    Array<
-      any & {
-        agent_name: string | null;
-      }
-    >
-  > {
-    let query = this.deps.db
+  async listRuns(workspaceId: string, filter: CiRunsFilter = {}): Promise<CiRun[]> {
+    const conditions: SQL[] = [eq(t.ciRuns.workspaceId, workspaceId)];
+    if (filter.days) conditions.push(gte(t.ciRuns.ranAt, new Date(Date.now() - filter.days * DAY_MS)));
+    if (filter.agentId) conditions.push(eq(t.agentRuns.agentId, filter.agentId));
+    if (filter.repo) conditions.push(eq(t.ciRuns.repo, filter.repo));
+    if (filter.status) conditions.push(eq(t.ciRuns.status, filter.status));
+    if (filter.source) conditions.push(eq(t.ciRuns.source, filter.source));
+    const limit = Math.min(Math.max(filter.limit ?? RUNS_LIST_MAX, 1), RUNS_LIST_MAX);
+
+    const rows = await this.db
       .select({
-        ciRun: ciRuns,
+        ci: t.ciRuns,
+        agentId: t.agentRuns.agentId,
+        agentName: t.agents.name,
+        durationMs: t.agentRuns.durationMs,
+        costUsd: t.agentRuns.costUsd,
       })
-      .from(ciRuns)
-      .where(eq(ciRuns.workspaceId, workspaceId as any));
+      .from(t.ciRuns)
+      .innerJoin(t.agentRuns, eq(t.agentRuns.id, t.ciRuns.agentRunId))
+      .leftJoin(t.agents, eq(t.agents.id, t.agentRuns.agentId))
+      .where(and(...conditions))
+      .orderBy(desc(t.ciRuns.ranAt), desc(t.ciRuns.githubRunId))
+      .limit(limit);
+    return rows.map(toCiRun);
+  }
 
-    // Apply filters
-    if (filter?.days) {
-      const since = new Date();
-      since.setDate(since.getDate() - filter.days);
-      query = query.where(gte(ciRuns.ranAt, since));
-    }
-
-    if (filter?.repo) {
-      query = query.where(eq(ciRuns.repo, filter.repo));
-    }
-
-    // Order by ran_at descending (newest first)
-    query = query.orderBy(desc(ciRuns.ranAt)).limit(filter?.limit || 200);
-
-    const results = await query;
-    return results.map(({ ciRun }: any) => ({
-      ...toCiRun(ciRun),
-      agent_name: null, // Will be populated from agentRuns table later
+  /** Installations matching `where`, with their agent's name and version and their latest CI run. */
+  private async installationsWhere(where: SQL): Promise<CiRepoInstallation[]> {
+    const rows = await this.db
+      .select({ inst: t.ciInstallations, agentName: t.agents.name, agentVersion: t.agents.version })
+      .from(t.ciInstallations)
+      .innerJoin(t.agents, eq(t.agents.id, t.ciInstallations.agentId))
+      .where(where)
+      .orderBy(t.ciInstallations.installedAt);
+    const lastRuns = await this.lastRuns(rows.map((r) => r.inst.id));
+    return rows.map((r) => ({
+      agentName: r.agentName,
+      installation: toCiInstallation(r.inst, {
+        agentVersion: r.agentVersion,
+        lastRun: lastRuns.get(r.inst.id) ?? null,
+      }),
     }));
   }
 
-  async lastRunForInstallation(
-    workspaceId: string,
-    installationId: string,
-  ): Promise<{ status: string; ran_at: string } | null> {
-    const result = await this.deps.db
-      .select({
-        status: ciRuns.verdict,
-        ranAt: ciRuns.ranAt,
+  /** The newest CI run of each installation (scoped by installation id, not by workspace). */
+  private async lastRuns(installationIds: string[]): Promise<Map<string, LastRunRow>> {
+    if (installationIds.length === 0) return new Map();
+    const rows = await this.db
+      .selectDistinctOn([t.ciRuns.ciInstallationId], {
+        installationId: t.ciRuns.ciInstallationId,
+        status: t.ciRuns.status,
+        ranAt: t.ciRuns.ranAt,
       })
-      .from(ciRuns)
-      .where(eq(ciRuns.workspaceId, workspaceId as any))
-      .orderBy(desc(ciRuns.ranAt))
-      .limit(1);
-
-    if (result.length === 0) return null;
-
-    return {
-      status: result[0].status || 'unknown',
-      ran_at: result[0].ranAt?.toISOString() || new Date().toISOString(),
-    };
+      .from(t.ciRuns)
+      .where(inArray(t.ciRuns.ciInstallationId, installationIds))
+      .orderBy(t.ciRuns.ciInstallationId, desc(t.ciRuns.ranAt));
+    const byInstallation = new Map<string, LastRunRow>();
+    for (const row of rows) {
+      if (row.installationId) byInstallation.set(row.installationId, { status: row.status, ranAt: row.ranAt });
+    }
+    return byInstallation;
   }
 }

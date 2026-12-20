@@ -1,168 +1,79 @@
-import type { FastifyPluginAsync } from 'fastify';
-import { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { z } from 'zod';
-import { CiExportInput, CiExportInputBody, CiSlug } from '@devdigest/shared';
-import { NotFoundError, AppError } from '../../platform/errors.js';
-import { getContext } from '../_shared/context.js';
-import type { CiServices } from './wiring.js';
-
-declare const ciServices: CiServices; // Injected by Container at runtime
-
 /**
- * CI module routes — export agents to CI, refresh GitHub Actions results, query CI data.
+ * CI HTTP module (thin: schema -> getContext -> one service call -> status code).
  *
- * Routes:
- * - POST /agents/:id/export-ci — preview, open PR, or download zip
- * - GET /agents/:id/ci-installations — list installations for an agent
- * - GET /ci/runs — list CI runs with filters
- * - POST /ci/refresh — refresh CI runs from GitHub
+ *   POST /agents/:id/export-ci         200 CiExport (preview | open_pr) · application/zip (zip)
+ *   GET  /agents/:id/ci-installations  200 CiInstallation[]
+ *   GET  /ci/runs?days&agent&repo&status&source&limit  200 CiRun[] (newest first, ≤ 200)
+ *   POST /ci/refresh                   200 CiRefreshResult
  */
-const ciRoutes: FastifyPluginAsync<{ ciServices: CiServices }> = async (fastify, options) => {
-  const { ciServices } = options;
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { CiExport, CiExportInput, CiInstallation, CiRefreshResult, CiRun, CiRunStatus } from '@devdigest/shared';
+import { getContext } from '../_shared/context.js';
+import { IdParams } from '../_shared/schemas.js';
+import { RUNS_LIST_MAX } from './constants.js';
+import { createCiServices } from './wiring.js';
 
-  // Type-safe Fastify instance
-  fastify.withTypeProvider<ZodTypeProvider>();
+const RunsQuery = z.object({
+  days: z
+    .enum(['7', '30', '90'])
+    .transform((d) => Number(d) as 7 | 30 | 90)
+    .optional(),
+  agent: z.string().uuid().optional(),
+  repo: z
+    .string()
+    .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)
+    .optional(),
+  status: CiRunStatus.optional(),
+  source: z.enum(['gha']).optional(),
+  limit: z.coerce.number().int().min(1).max(RUNS_LIST_MAX).optional(),
+});
 
-  /**
-   * POST /agents/:id/export-ci
-   * Preview, install (open PR), or download CI configuration as zip.
-   */
-  fastify.post<{
-    Params: { id: string };
-    Body: CiExportInputBody;
-  }>(
+export default async function ciRoutes(appBase: FastifyInstance) {
+  const app = appBase.withTypeProvider<ZodTypeProvider>();
+  const { exportService, refreshService, queryService } = createCiServices(app.container, {
+    info: (message, data) => app.log.info(data ?? {}, message),
+    warn: (message, data) => app.log.warn(data ?? {}, message),
+  });
+
+  app.post(
     '/agents/:id/export-ci',
-    {
-      schema: {
-        params: z.object({ id: z.string().uuid() }),
-        body: CiExportInput,
-      },
-    },
-    async (req, reply) => {
-      const ctx = await getContext(fastify.container, req);
-      const { id } = req.params;
-      const input = req.body as any;
-      input.agent_id = id;
-
-      try {
-        const action = input.action || 'preview';
-        switch (action) {
-          case 'preview': {
-            const result = await ciServices.exportService.preview(ctx.workspaceId, input);
-            return reply.send(result);
-          }
-
-          case 'open_pr': {
-            const result = await ciServices.exportService.install(ctx.workspaceId, input);
-            return reply.send({
-              installation: result.installation,
-              pr_url: result.pr_url,
-              files: [], // Not included in install response
-            });
-          }
-
-          case 'zip': {
-            const zip = await ciServices.exportService.downloadZip(ctx.workspaceId, input);
-            const fileName = input.agent_id.slice(0, 8);
-            return reply
-              .type('application/zip')
-              .header('content-disposition', `attachment; filename="devdigest-ci-${fileName}.zip"`)
-              .send(zip);
-          }
-
-          default:
-            throw new AppError('invalid_action', 'Invalid action', 400);
-        }
-      } catch (err) {
-        if (err instanceof AppError || err instanceof NotFoundError) {
-          throw err;
-        }
-        throw new AppError('internal', 'Internal server error', 500);
+    // no response schema: the 200 is either CiExport JSON or the zip bytes
+    { schema: { params: IdParams, body: CiExportInput } },
+    async (req, reply): Promise<CiExport | FastifyReply> => {
+      const { workspaceId } = await getContext(app.container, req);
+      const input = req.body;
+      if (input.action === 'zip') {
+        const { zip, fileName } = await exportService.downloadZip(workspaceId, req.params.id, input);
+        return reply
+          .type('application/zip')
+          .header('content-disposition', `attachment; filename="${fileName}"`)
+          .send(zip);
       }
+      return input.action === 'open_pr'
+        ? exportService.install(workspaceId, req.params.id, input)
+        : exportService.preview(workspaceId, req.params.id, input);
     },
   );
 
-  /**
-   * GET /agents/:id/ci-installations
-   * Get all CI installations for an agent.
-   */
-  fastify.get<{
-    Params: { id: string };
-  }>(
+  app.get(
     '/agents/:id/ci-installations',
-    {
-      schema: {
-        params: z.object({ id: z.string().uuid() }),
-      },
-    },
-    async (req, reply) => {
-      const ctx = await getContext(fastify.container, req);
-      const { id } = req.params;
-
-      const installations = await ciServices.queryService.getInstallations(ctx.workspaceId, id);
-      return reply.send(installations);
+    { schema: { params: IdParams, response: { 200: z.array(CiInstallation) } } },
+    async (req) => {
+      const { workspaceId } = await getContext(app.container, req);
+      return queryService.getInstallations(workspaceId, req.params.id);
     },
   );
 
-  /**
-   * GET /ci/runs
-   * List CI runs with optional filters (days, agent, repo, status, source, limit).
-   */
-  fastify.get<{
-    Querystring: {
-      days?: string;
-      agent?: string;
-      repo?: string;
-      status?: string;
-      source?: string;
-      limit?: string;
-    };
-  }>(
-    '/ci/runs',
-    {
-      schema: {
-        querystring: z.object({
-          days: z.enum(['7', '30', '90']).optional(),
-          agent: z.string().uuid().optional(),
-          repo: z.string().optional(),
-          status: z.string().optional(),
-          source: z.string().optional(),
-          limit: z.string().transform((v) => parseInt(v, 10)).optional(),
-        }),
-      },
-    },
-    async (req, reply) => {
-      const ctx = await getContext(fastify.container, req);
-      const { days, agent, repo, status, source, limit } = req.query;
+  app.get('/ci/runs', { schema: { querystring: RunsQuery, response: { 200: z.array(CiRun) } } }, async (req) => {
+    const { workspaceId } = await getContext(app.container, req);
+    const { agent, ...filter } = req.query;
+    return queryService.getRuns(workspaceId, { ...filter, agentId: agent });
+  });
 
-      const runs = await ciServices.queryService.getRuns(ctx.workspaceId, {
-        days: days ? (parseInt(days, 10) as 7 | 30 | 90) : undefined,
-        agent,
-        repo,
-        status,
-        source,
-        limit: limit ? Math.min(limit as unknown as number, 200) : 200,
-      });
-
-      return reply.send(runs);
-    },
-  );
-
-  /**
-   * POST /ci/refresh
-   * Refresh CI runs from GitHub (list completed actions, download artifacts, ingest).
-   * Returns counts and degradation status.
-   */
-  fastify.post<{}>(
-    '/ci/refresh',
-    {},
-    async (req, reply) => {
-      const ctx = await getContext(fastify.container, req);
-
-      const result = await ciServices.refreshService.refresh(ctx.workspaceId);
-      return reply.send(result);
-    },
-  );
-};
-
-export default ciRoutes;
+  app.post('/ci/refresh', { schema: { response: { 200: CiRefreshResult } } }, async (req) => {
+    const { workspaceId } = await getContext(app.container, req);
+    return refreshService.refresh(workspaceId);
+  });
+}

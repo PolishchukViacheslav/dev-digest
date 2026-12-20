@@ -12,6 +12,7 @@ export const RESULT_FILE = 'devdigest-result.json';
 export const CI_MANIFEST_DIR = '.devdigest/agents';
 export const CI_SKILLS_DIR = '.devdigest/skills';
 export const CI_RUNNER_DIR = '.devdigest/runner';
+export const CI_RUNNER_ENTRY = 'index.js';
 export const CI_MEMORY_FILE = '.devdigest/memory.jsonl';
 
 // GitHub Actions
@@ -35,6 +36,7 @@ export const PINNED_UPLOAD_ARTIFACT_ACTION = 'actions/upload-artifact@cf430e030d
 export const JOB_TIMEOUT_MINUTES = 10;
 export const MEMORY_LINES_MAX = 200;
 export const MEMORY_BYTES_MAX = 256 * 1024;
+export const MEMORY_CONTENT_MAX = 2000;
 export const CI_FILE_MAX = 64 * 1024;
 export const ARTIFACT_ZIP_MAX = 1024 * 1024;
 export const ARTIFACT_JSON_MAX = 256 * 1024;
@@ -42,7 +44,6 @@ export const RUNS_LIST_MAX = 200;
 export const RUNNER_BUNDLE_MAX = 5 * 1024 * 1024;
 
 // Skill slug and memory entry limits
-export const SKILLS_DEDUP_MAX = 2;
 export const MEMORY_ENTRIES_MAX = 10;
 export const MEMORY_TOKENS_MAX = 2000;
 export const FINDINGS_MAX = 50;
@@ -51,3 +52,6 @@ export const LOG_LINES_MAX = 200;
 export const LOG_MSG_MAX = 500;
 export const PR_TITLE_MAX = 256;
 export const AGENT_SLUG_MAX = 64;
+
+/** Shown as the agent of a CI run whose agent was deleted. */
+export const DELETED_AGENT_NAME = '—';

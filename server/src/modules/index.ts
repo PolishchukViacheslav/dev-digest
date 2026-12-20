@@ -50,6 +50,6 @@ export const modules: Record<string, FastifyPluginAsync> = {
   brief,
   onboarding,
   evals: evalRoutes,
-  ci: ci as FastifyPluginAsync,
+  ci,
   agentStats,
 };
