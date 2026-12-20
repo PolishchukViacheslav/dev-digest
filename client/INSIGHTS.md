@@ -42,6 +42,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-20 — an "empty list = all" URL/API filter cannot express "nothing ticked", so unticking the last Memory scope/kind box re-ticked every box: `none` is now its own state (`scope=none` in the URL → `noScope`/`noKind` in `MemoryFilters`, list shown empty while the request stays unfiltered) → keep that separate flag when touching the filters (client/src/app/memory/_components/MemoryView/helpers.ts `toggleValue`)
 - 2026-12-20 — the `Agent` DTO has no `created_at`, so the Multi-Agent agent colours (design palette by creation order, DEC9) are keyed by agent id order on the client (`agentOrderIds`), which is stable but not true creation order → switch to `created_at` once the DTO carries it (client/src/app/multi-agent/helpers.ts `agentOrderIds`)
 - 2026-12-20 — supersedes the 2026-12-20 `agentOrderIds` entry ("keyed by agent id order … switch to created_at"): `GET /agents` now returns agents oldest first (`created_at ASC, id ASC`), so `agentOrderIds` keeps the list order as returned and no longer sorts by id (random UUIDs, unrelated to age); the DTO still has no `created_at` → never re-sort the agents list on the client for colours (client/src/app/multi-agent/helpers.ts `agentOrderIds`, server/src/modules/agents/repository.ts:54)
+- 2026-12-20 — supersedes the 2026-12-20 "run trace drawer is route-private … Stats links to `/repos/<id>/pulls/<n>?trace=`" entry: the drawer is `src/components/RunTraceDrawer`, and every page that lists runs (CI Runs, agent CI and Stats tabs) renders `<RunTraceSlot />`, which opens it in place for `?trace=<runId>` and closes with `router.replace` minus that param; the drawer reads agent and PR from the trace and hides Findings when no `findings` prop is passed → link with `traceHref(pathname, search, runId)` + `scroll={false}`. `useRouter` from next/navigation throws without the app router in vitest (useSearchParams/usePathname just return null), so the slot calls it only in its open child and tests that never open a trace need no navigation mock (client/src/components/RunTraceSlot/RunTraceSlot.tsx)
 
 ## Tool & Library Notes
 <!-- Dependency/tool/env quirks and measured facts (timings, limits, sizes) -->
@@ -108,6 +109,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-20 — Multi-Agent Review page, shared FindingCard with Learn and Reply — 3 entries
 - 2026-12-20 — Multi-Agent design-fidelity pass (Configure run, results, picker, FindingCard badges, Memory) — 2 entries
 - 2026-12-20 — multi-agent gap closing (agent colour order, cost, picker, restore tests) — 1 entry
+- 2026-12-20 — in-place run traces (CI Runs, CI tab, Stats tab), CI provenance rows, suppressed severity — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->

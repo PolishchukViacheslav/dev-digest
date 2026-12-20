@@ -40,6 +40,8 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-20 — `toMemoryEntry` parses `sources` with `MemorySource.array().safeParse`, and zod strips unknown keys, so a provenance field written by `learn` but missing from the contract silently disappears on read (no error) → add every new source field (e.g. `severity`) to `MemorySource` in vendor/shared and the client copy first, as `.nullish()` so old rows still parse (server/src/modules/memory/mapper.ts:16)
 - 2026-12-20 — the curator merged duplicates across scopes and `mergeEntries` took the WIDEST scope, so a repo entry plus a similar global one became one global entry without the MAR-AC26 confirmation → duplicates are grouped only by `sameScope` (same scope, same repo for `repo`); conflicts still use `scopesOverlap`; `mergeEntries` throws on a mixed group (server/src/modules/memory/domain/curator.ts, policy.ts `sameScope`)
 - 2026-12-20 — `GET /agents` had no ORDER BY (heap order, which moves on UPDATE), so clients could not derive creation order and ids are random UUIDs; it is now `created_at ASC, id ASC`. Inside an `.it` test transaction every `POST /agents` gets the same `now()`, so the id tiebreak decides → set `createdAt` explicitly when a test depends on agent order (server/src/modules/agents/repository.ts:54, server/test/multi-agent-run.it.test.ts "creation order")
+- 2026-12-20 — `.devdigest/memory.jsonl` is committed into the target repository, so global memory learned in other repositories must not reach one that is not private; the visibility comes from `GitHubClient.getRepoVisibility` (one `repos.get`), asked ONLY when a global entry with a foreign or unknown-origin source exists (Install already spends 7–8 of its ≤ 8 GitHub calls) and treated as public on any error (fail closed) → keep that call lazy; `CountingGitHub.calls` in ci-export-service.test pins the exact call list (server/src/modules/ci/application/export.service.ts `exportableMemory`, domain/memory-export.ts `isForeignGlobal`)
+- 2026-12-20 — Jenkins binds `credentials()` to every Multibranch build, fork PRs included (CircleCI and GitHub Actions withhold secrets from forks), so the generated stage skips forks with `when { beforeAgent true; allOf { changeRequest(); expression { env.CHANGE_FORK == null } } }` and restores `.devdigest/` from `origin/$CHANGE_TARGET` before the runner. The stub `git` the other CI-file tests put on PATH echoes HEAD for every command, so the restore can only be tested on a real checkout: bare origin + PR branch, remote-tracking ref of the target deleted (server/test/ci-domain.test.ts `runJenkins`)
 
 ## Tool & Library Notes
 <!-- Dependency/tool/env quirks and measured facts (timings, limits, sizes) -->
@@ -89,6 +91,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-20 — multi-agent server test gaps (AC1/25/27/29/31/32/35) — 1 entry
 - 2026-12-20 — security fixes: linear redaction/term extraction, strict suppression, same-scope curator merges — 5 entries
 - 2026-12-20 — multi-agent gap closing (curator history, partial cost, agent creation order) — 2 entries
+- 2026-12-20 — CI merge wiring + security fixes (Jenkins forks, artifact bounds, public-repo memory) — 2 entries
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->

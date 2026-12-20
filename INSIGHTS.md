@@ -24,6 +24,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-11-30 — extends the 2026-11-22 PR-body entry: linked skill bodies also reach the reviewer prompt (`## Skills / rules`), so skill good/bad examples that reuse the experiment PR's exact routes/fields hand the with-skills run the answer key and inflate the with/without comparison → write skill examples on a different resource than the fixture PR (docs/agent-prompts/skills/api-contract/breaking-change.md:11, reviewer-core/src/prompt.ts:109)
 - 2026-12-06 — changing a reviewer-core public type (`PromptParts.specs`: `string[]` → `{ path, content }[]`) passed reviewer-core tests, reviewer-core typecheck and `pnpm --dir server typecheck`, yet broke two server tests at runtime: server `tsconfig` only includes `src/**`, and `server/test/*` call `assemblePrompt` directly → after any reviewer-core or `vendor/shared` change run `pnpm --dir server exec vitest run --exclude '**/*.it.test.ts'`, not just the typechecks (server/tsconfig.json:28, server/test/prompt-callers.test.ts:20)
 - 2026-12-13 — mcp-server cannot import `@devdigest/shared` (own install, zod 4), so its tool outputs drift from the contracts silently: `get_blast_radius` renamed BlastRadius fields (`symbols`, `at`, `endpoints`, `no_callers`) while the route already matched the contract, and a reviewer flagged it as "the route ignores the contract" → MCP tools keep the shared contract's field names (`changed_symbols`, `downstream[].callers{name,file,line}`, `endpoints_affected`) and only ADD fields, and `api/types.ts` mirrors the contract (mcp-server/src/core/blast.ts:20)
+- 2026-12-20 — merging the multi-agent branch made reviewer-core fence the whole `## Relevant memory` section with `wrapUntrusted('memory', …)`; reviewer-core, server and client stayed green, but 2 agent-runner tests failed (the runner fenced each entry too: nested fences whose closers the outer fence escapes). agent-runner consumes reviewer-core and vendor/shared as source with its own suite → after any reviewer-core or vendor/shared change also run `cd agent-runner && npx vitest run` and `npm run build` (dist/ is gitignored and goes stale silently) (agent-runner/src/run.test.ts CI-AC14)
 
 ## Tool & Library Notes
 <!-- Dependency/tool/env quirks and measured facts (timings, limits, sizes) -->
@@ -58,6 +59,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-13 — eval pipeline via run-plan (spec → plan → 3 waves + phase 2) — 2 entries
 - 2026-12-14 — eval pipeline rework after review: harness evals, CI with a break PR, judge ↔ fixer rounds — 4 entries
 - 2026-12-20 — multi-agent review (T1–T5, 175 files, all 35 ACs) — 11 entries
+- 2026-12-20 — export-to-CI merge wiring and security review fixes — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
