@@ -2,7 +2,7 @@
  * Agent stats service — orchestrates data retrieval and calculations.
  */
 
-import type { AgentStats, AgentPerformance, AgentPerfRow, AgentRunRow } from '@devdigest/shared';
+import type { AgentStats, AgentPerformance, AgentStatsRow, AgentRunRow } from '@devdigest/shared';
 import type { StatsStore } from './ports.js';
 import * as domain from './domain.js';
 
@@ -135,8 +135,8 @@ export class AgentStatsService {
     const data = await this.deps.store.getAgentPerformance(workspaceId, days);
     const prevRowsMap = new Map(data.prevRows.map((r: any) => [r.agentId, r]));
 
-    // Map rows to AgentPerfRow
-    const agents: AgentPerfRow[] = data.rows.map((r: any) => {
+    // Map rows to AgentStatsRow
+    const agents: AgentStatsRow[] = data.rows.map((r: any) => {
       const prevRow = prevRowsMap.get(r.agentId);
       const accept_rate = domain.acceptRate(r.acceptedCount, r.dismissedCount);
       const accept_rate_prev = prevRow ? domain.acceptRate(prevRow.acceptedCount, prevRow.dismissedCount) : null;

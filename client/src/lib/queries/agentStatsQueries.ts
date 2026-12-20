@@ -13,8 +13,7 @@ export const agentStatsQueries = {
     queryOptions({
       queryKey: ['agent-stats', agentId, days],
       queryFn: async () => {
-        const response = await apiFetch(`/agents/${agentId}/stats?days=${days}`);
-        return response.json() as Promise<AgentStats>;
+        return apiFetch<AgentStats>(`/agents/${agentId}/stats?days=${days}`);
       },
       staleTime: 1000 * 60 * 5, // 5 minutes
     }),
@@ -23,8 +22,7 @@ export const agentStatsQueries = {
     queryOptions({
       queryKey: ['agent-performance', days],
       queryFn: async () => {
-        const response = await apiFetch(`/agent-performance?days=${days}`);
-        return response.json() as Promise<AgentPerformance>;
+        return apiFetch<AgentPerformance>(`/agent-performance?days=${days}`);
       },
       staleTime: 1000 * 60 * 5, // 5 minutes
     }),

@@ -9,7 +9,7 @@ interface StatsTabProps {
   agentId: string;
 }
 
-export function StatsTab({ agentId }: StatsTabProps) {
+export function StatsTab({}: StatsTabProps) {
   // TODO: T4 implementation
   // - Load stats with useGetAgentStats(agentId)
   // - Render MetricCard for accept rate, cost, duration, findings

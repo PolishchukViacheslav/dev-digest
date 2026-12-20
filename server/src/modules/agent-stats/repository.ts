@@ -5,7 +5,7 @@
 import { and, eq, gte, lt, sql, desc, sum as dbSum, count } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
-import type { StatsStore } from './ports.js';
+import type { StatsStore, StatsRun, StatsFinding, StatsRunHistory } from './ports.js';
 
 export class AgentStatsRepository implements StatsStore {
   constructor(private db: Db) {}
@@ -18,29 +18,11 @@ export class AgentStatsRepository implements StatsStore {
     agentId: string;
     agentName: string;
     agentEnabled: boolean;
-    runs: StatsRow[];
-    findings: Array<{
-      agentId: string | null;
-      severity: string;
-      category: string;
-      acceptedAt: Date | null;
-      dismissedAt: Date | null;
-    }>;
+    runs: StatsRun[];
+    findings: StatsFinding[];
     skills: Array<{ name: string; count: number }>;
     memory: Array<{ text: string; count: number }>;
-    runHistory: Array<{
-      runId: string;
-      ranAt: Date;
-      source: 'local' | 'ci';
-      repo: string | null;
-      prNumber: number | null;
-      costUsd: number | null;
-      durationMs: number | null;
-      tokensIn: number | null;
-      tokensOut: number | null;
-      findingsCount: number | null;
-      status: string;
-    }>;
+    runHistory: StatsRunHistory[];
   }> {
     const windowStart = new Date();
     windowStart.setUTCDate(windowStart.getUTCDate() - days);
@@ -451,8 +433,15 @@ export class AgentStatsRepository implements StatsStore {
       prevRows,
       costByAgent: costByAgentRows
         .filter((r) => r.agentId !== null)
-        .map((r) => ({ agentId: r.agentId as string, name: r.name ?? '', costUsd: r.costUsd ?? 0 })),
-      costByModel: costByModelRows.map((r) => ({ model: r.model ?? '', costUsd: r.costUsd ?? 0 })),
+        .map((r) => ({
+          agentId: r.agentId as string,
+          name: r.name ?? '',
+          costUsd: typeof r.costUsd === 'number' ? r.costUsd : (Number(r.costUsd) || 0),
+        })),
+      costByModel: costByModelRows.map((r) => ({
+        model: r.model ?? '',
+        costUsd: typeof r.costUsd === 'number' ? r.costUsd : (Number(r.costUsd) || 0),
+      })),
       costUnknownRuns,
       runsByDay,
     };

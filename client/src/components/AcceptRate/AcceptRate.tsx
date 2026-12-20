@@ -48,7 +48,7 @@ export function AcceptRate({ accepted, dismissed, pending = 0, compact = false }
 
   return (
     <div>
-      <div className={`text-lg font-semibold ${colorClass}`}>{ratioPercent}%</div>
+      <div className={`text-lg font-semibold ${colorClass}`}>{ratePercent}%</div>
       <div className="text-sm text-muted-foreground">
         {accepted}/{triaged} {t('triaged')}
         {pending > 0 && ` · ${pending} untriaged`}
