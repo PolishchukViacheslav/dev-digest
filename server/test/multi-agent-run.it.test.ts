@@ -1,0 +1,265 @@
+// Covers:
+// - a multi-agent run is recorded with linked agent runs and every id is returned before any agent finishes (MAR-AC1)
+// - the status read reflects a running run and then a finished one, with a column per agent (MAR-AC13)
+// - totals equal the stored sums; an unknown cost flags cost_complete false (MAR-AC23)
+// - legacy agentId / all forms return multi_run_id null and create no multi-agent run (MAR-AC4)
+// - cancelling one of three agents leaves the others running and it stays cancelled (MAR-AC21)
+// - the recent-runs list returns the multi-run with its derived status
+import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll } from 'vitest';
+import { eq } from 'drizzle-orm';
+import type { LLMProvider, StructuredRequest } from '@devdigest/shared';
+import { startPg, dockerAvailable, type PgFixture } from './helpers/pg.js';
+import { waitForPrRuns } from './helpers/runs.js';
+import { buildApp } from '../src/app.js';
+import { loadConfig } from '../src/platform/config.js';
+import { seed } from '../src/db/seed.js';
+import { MockEmbedder, MockGitClient } from '../src/adapters/mocks.js';
+import * as t from '../src/db/schema.js';
+import type { Db } from '../src/db/client.js';
+
+const hasDocker = await dockerAvailable();
+const d = hasDocker ? describe : describe.skip;
+const ROLLBACK = 'test-rollback';
+
+const config = () => loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
+
+const DIFF = `diff --git a/src/config.ts b/src/config.ts
+--- a/src/config.ts
++++ b/src/config.ts
+@@ -10,3 +10,4 @@
+   port: 3000,
++  retries: 3,
+   redisUrl: x,`;
+
+const REVIEW = {
+  verdict: 'request_changes',
+  summary: 'one issue',
+  score: 50,
+  findings: [
+    {
+      id: 'f1',
+      severity: 'WARNING',
+      category: 'bug',
+      title: 'Retry count is unbounded elsewhere',
+      file: 'src/config.ts',
+      start_line: 11,
+      end_line: 11,
+      rationale: 'r',
+      confidence: 0.8,
+      kind: 'finding',
+    },
+  ],
+};
+
+/** Fake provider at the LLMProvider seam; every call waits for `open()` while the gate is closed. */
+class GatedLlm implements LLMProvider {
+  readonly id = 'openai' as const;
+  finished = 0;
+  private opened: () => void = () => undefined;
+  private gate: Promise<void>;
+  constructor(gated: boolean, private readonly costUsd: number | null = 0.01) {
+    this.gate = gated ? new Promise<void>((r) => (this.opened = r)) : Promise.resolve();
+  }
+  open() {
+    this.opened();
+  }
+  async listModels() {
+    return [];
+  }
+  async complete(): Promise<never> {
+    throw new Error('not used');
+  }
+  async embed(): Promise<number[][]> {
+    return [];
+  }
+  async completeStructured<T>(req: StructuredRequest<T>) {
+    await this.gate;
+    this.finished += 1;
+    return {
+      data: REVIEW as unknown as T,
+      model: req.model,
+      tokensIn: 10,
+      tokensOut: 5,
+      costUsd: this.costUsd,
+      raw: JSON.stringify(REVIEW),
+      attempts: 1,
+    };
+  }
+}
+
+d('multi-agent runs (Testcontainers pg)', () => {
+  let pg: PgFixture;
+  let workspaceId: string;
+  let tx: Db;
+  let rollback: () => void;
+  let txDone: Promise<void>;
+  let app: Awaited<ReturnType<typeof buildApp>> | undefined;
+  let seq = 0;
+
+  beforeAll(async () => {
+    pg = await startPg();
+    await seed(pg.handle.db);
+    const [ws] = await pg.handle.db.select().from(t.workspaces);
+    workspaceId = ws!.id;
+  });
+  afterAll(async () => {
+    await pg?.stop();
+  });
+
+  beforeEach(async () => {
+    await new Promise<void>((ready) => {
+      txDone = pg.handle.db
+        .transaction(async (handle) => {
+          tx = handle as unknown as Db;
+          ready();
+          await new Promise<never>((_, reject) => {
+            rollback = () => reject(new Error(ROLLBACK));
+          });
+        })
+        .catch((err: Error) => {
+          if (err.message !== ROLLBACK) throw err;
+        });
+    });
+  });
+  afterEach(async () => {
+    await app?.close();
+    app = undefined;
+    rollback();
+    await txDone;
+  });
+
+  async function start(llm: GatedLlm) {
+    app = await buildApp({
+      config: config(),
+      db: tx,
+      overrides: { embedder: new MockEmbedder(), git: new MockGitClient({ diff: DIFF }), llm: { openai: llm } },
+    });
+    return app;
+  }
+
+  async function setup(a: Awaited<ReturnType<typeof buildApp>>, agentCount: number) {
+    seq += 1;
+    const [repo] = await tx
+      .insert(t.repos)
+      .values({ workspaceId, owner: 'acme', name: `multi-${seq}`, fullName: `acme/multi-${seq}` })
+      .returning();
+    const [pr] = await tx
+      .insert(t.pullRequests)
+      .values({
+        workspaceId,
+        repoId: repo!.id,
+        number: 100 + seq,
+        title: 'Add retries',
+        author: 'x',
+        branch: 'b',
+        base: 'main',
+        headSha: 'sha1',
+        status: 'needs_review',
+      })
+      .returning();
+    await tx.insert(t.prFiles).values({
+      prId: pr!.id,
+      path: 'src/config.ts',
+      additions: 1,
+      deletions: 0,
+      patch: '@@ -10,3 +10,4 @@\n   port: 3000,\n+  retries: 3,\n   redisUrl: x,',
+    });
+    const agentIds: string[] = [];
+    for (let i = 0; i < agentCount; i += 1) {
+      const res = await a.inject({
+        method: 'POST',
+        url: '/agents',
+        payload: { name: `Agent ${seq}-${i}`, provider: 'openai', model: 'gpt-4.1', system_prompt: 'review' },
+      });
+      agentIds.push(res.json().id);
+    }
+    return { pr: pr!, agentIds };
+  }
+
+  it('records one multi-agent run with linked agent runs and returns every id before any agent finishes', async () => {
+    const llm = new GatedLlm(true);
+    const a = await start(llm);
+    const { pr, agentIds } = await setup(a, 2);
+
+    const res = await a.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentIds } });
+    const body = res.json();
+    // contract: the response carries the multi-run id and one run id per agent while nothing has finished
+    expect(res.statusCode).toBe(200);
+    expect(body.multi_run_id).toEqual(expect.any(String));
+    expect(body.runs).toHaveLength(2);
+    expect(llm.finished).toBe(0);
+
+    const linked = await tx.select().from(t.agentRuns).where(eq(t.agentRuns.multiRunId, body.multi_run_id));
+    // contract: every agent run is linked to the multi-run and starts as running
+    expect(linked.map((r) => r.id).sort()).toEqual(body.runs.map((r: { run_id: string }) => r.run_id).sort());
+    expect(linked.every((r) => r.status === 'running')).toBe(true);
+
+    // status read while running
+    const running = (await a.inject({ method: 'GET', url: `/multi-agent-runs/${body.multi_run_id}` })).json();
+    expect(running.status).toBe('running');
+    expect(running.columns.map((c: { agent_id: string }) => c.agent_id)).toEqual(agentIds);
+
+    llm.open();
+    await waitForPrRuns(tx, pr.id, { expected: 2 });
+    // contract: the status read reflects the finished agents, one column each, findings grouped
+    const done = (await a.inject({ method: 'GET', url: `/multi-agent-runs/${body.multi_run_id}` })).json();
+    expect(done).toMatchObject({ status: 'done', agent_count: 2, cost_complete: true });
+    expect(done.columns.map((c: { status: string }) => c.status)).toEqual(['done', 'done']);
+    // contract: totals equal the stored sums (2 × 0.01)
+    expect(done.total_cost_usd).toBeCloseTo(0.02, 10);
+    // contract: both agents flagged the same spot at one severity → one unanimous group
+    expect(done.conflicts).toHaveLength(1);
+    expect(done.conflicts[0]).toMatchObject({ divergent: false });
+
+    const recent = (await a.inject({ method: 'GET', url: '/multi-agent-runs' })).json();
+    expect(recent[0]).toMatchObject({ id: body.multi_run_id, agent_count: 2, status: 'done' });
+  });
+
+  it('flags cost_complete false when a run cost is unknown', async () => {
+    const llm = new GatedLlm(false, null);
+    const a = await start(llm);
+    const { pr, agentIds } = await setup(a, 2);
+    const body = (await a.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentIds } })).json();
+    await waitForPrRuns(tx, pr.id, { expected: 2 });
+    const done = (await a.inject({ method: 'GET', url: `/multi-agent-runs/${body.multi_run_id}` })).json();
+    // contract: unknown cost is never summed around: total stays null and the run is flagged incomplete
+    expect(done.total_cost_usd).toBeNull();
+    expect(done.cost_complete).toBe(false);
+  });
+
+  it('legacy agentId / all forms return multi_run_id null and create no multi-agent run', async () => {
+    const llm = new GatedLlm(false);
+    const a = await start(llm);
+    const { pr, agentIds } = await setup(a, 1);
+    const single = (await a.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentId: agentIds[0] } })).json();
+    await waitForPrRuns(tx, pr.id, { expected: 1 });
+    // contract: single-agent form keeps the old shape
+    expect(single.multi_run_id).toBeNull();
+    expect(await tx.select().from(t.multiAgentRuns)).toHaveLength(0);
+
+    const invalid = await a.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: {} });
+    // contract: an empty request is still 400 invalid_run_request
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.json().error.code).toBe('invalid_run_request');
+  });
+
+  it('cancelling one of three agents leaves the others running and it stays cancelled', async () => {
+    const llm = new GatedLlm(true);
+    const a = await start(llm);
+    const { pr, agentIds } = await setup(a, 3);
+    const body = (await a.inject({ method: 'POST', url: `/pulls/${pr.id}/review`, payload: { agentIds } })).json();
+    const cancelId = body.runs[1].run_id as string;
+
+    await a.inject({ method: 'POST', url: `/runs/${cancelId}/cancel` });
+    const midway = (await a.inject({ method: 'GET', url: `/multi-agent-runs/${body.multi_run_id}` })).json();
+    // contract: only the cancelled column changed; the other two are still running
+    expect(midway.columns.map((c: { status: string }) => c.status)).toEqual(['running', 'cancelled', 'running']);
+
+    llm.open();
+    await waitForPrRuns(tx, pr.id, { expected: 3 });
+    const done = (await a.inject({ method: 'GET', url: `/multi-agent-runs/${body.multi_run_id}` })).json();
+    // contract: the in-flight result of the cancelled agent does not overwrite `cancelled`
+    expect(done.columns.map((c: { status: string }) => c.status)).toEqual(['done', 'cancelled', 'done']);
+    expect(done.status).toBe('partial');
+  });
+});
