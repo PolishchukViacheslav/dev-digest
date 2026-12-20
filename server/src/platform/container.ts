@@ -32,6 +32,8 @@ import type { RepoIntel } from '../modules/repo-intel/types.js';
 import { RepoIntelService } from '../modules/repo-intel/service.js';
 import type { IntentFacade } from '../modules/intent/types.js';
 import { createIntentService } from '../modules/intent/wiring.js';
+import type { MemoryFacade } from '../modules/memory/types.js';
+import { createMemoryService } from '../modules/memory/wiring.js';
 import type { ProjectContextFacade } from '../modules/project-context/types.js';
 import { createProjectContextFacade } from '../modules/project-context/wiring.js';
 import { type DepGraph, DepCruiseGraph } from '../adapters/depgraph/index.js';
@@ -61,6 +63,8 @@ export interface ContainerOverrides {
   intent?: IntentFacade;
   /** Project-context facade — tests inject a fake to control injected documents. */
   projectContext?: ProjectContextFacade;
+  /** Memory facade (Learn, run-time selection, learned dismissals) — tests inject a fake. */
+  memory?: MemoryFacade;
   /** repo-intel T3 adapters — only the indexer pipeline reads these. */
   depgraph?: DepGraph;
   tokenizer?: Tokenizer;
@@ -90,6 +94,7 @@ export class Container {
   private _repoIntel?: RepoIntel;
   private _intent?: IntentFacade;
   private _projectContext?: ProjectContextFacade;
+  private _memory?: MemoryFacade;
   private _depgraph?: DepGraph;
   private _tokenizer?: Tokenizer;
   private _priceBook?: PriceBook;
@@ -163,6 +168,13 @@ export class Container {
     if (this.overrides.projectContext) return this.overrides.projectContext;
     this._projectContext ??= createProjectContextFacade(this);
     return this._projectContext;
+  }
+
+  /** Reviewer memory facade; the reviews module reaches the memory module only through this getter. */
+  get memory(): MemoryFacade {
+    if (this.overrides.memory) return this.overrides.memory;
+    this._memory ??= createMemoryService(this);
+    return this._memory;
   }
 
   /** Import-graph builder (dependency-cruiser). T3 indexer pipeline only. */
