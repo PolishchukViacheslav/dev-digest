@@ -449,7 +449,9 @@ export class AgentStatsRepository implements StatsStore {
     return {
       rows,
       prevRows,
-      costByAgent: costByAgentRows.map((r) => ({ agentId: r.agentId, name: r.name ?? '', costUsd: r.costUsd ?? 0 })),
+      costByAgent: costByAgentRows
+        .filter((r) => r.agentId !== null)
+        .map((r) => ({ agentId: r.agentId as string, name: r.name ?? '', costUsd: r.costUsd ?? 0 })),
       costByModel: costByModelRows.map((r) => ({ model: r.model ?? '', costUsd: r.costUsd ?? 0 })),
       costUnknownRuns,
       runsByDay,
