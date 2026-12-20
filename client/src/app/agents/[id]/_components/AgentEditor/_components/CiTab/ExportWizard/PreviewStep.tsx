@@ -6,20 +6,28 @@ import { Button } from "@devdigest/ui";
 import { s } from "./styles";
 
 interface PreviewStepProps {
-  files: CiFile[];
+  /** null while the dry run is still generating. */
+  files: CiFile[] | null;
+  error: Error | null;
   onBack: () => void;
   onNext: () => void;
 }
 
-export function PreviewStep({ files, onBack, onNext }: PreviewStepProps) {
+export function PreviewStep({ files, error, onBack, onNext }: PreviewStepProps) {
   const t = useTranslations("ci.exportWizard");
 
   return (
     <div style={s.step}>
       <div style={s.section}>
         <h3 style={s.label}>{t("filesToCreate")}</h3>
+        {error && (
+          <div style={errorStyle} role="alert">
+            {error.message}
+          </div>
+        )}
+        {!files && !error && <div style={fileSize}>{t("generating")}</div>}
         <div style={filesList}>
-          {files.map((file) => (
+          {(files ?? []).map((file) => (
             <div key={file.path} style={fileItem}>
               <div style={filePath}>{file.path}</div>
               <div style={fileSize}>{file.size_bytes} bytes</div>
@@ -30,7 +38,9 @@ export function PreviewStep({ files, onBack, onNext }: PreviewStepProps) {
 
       <div style={s.actions}>
         <Button onClick={onBack}>{t("back")}</Button>
-        <Button onClick={onNext}>{t("continue")}</Button>
+        <Button onClick={onNext} disabled={!files}>
+          {t("continue")}
+        </Button>
       </div>
     </div>
   );
@@ -60,4 +70,12 @@ const filePath = {
 const fileSize = {
   fontSize: 11,
   color: "var(--text-secondary)",
+} as const;
+
+const errorStyle = {
+  padding: "12px",
+  backgroundColor: "var(--crit-bg)",
+  color: "var(--crit)",
+  borderRadius: 4,
+  fontSize: 12,
 } as const;

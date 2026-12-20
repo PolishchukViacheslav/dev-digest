@@ -2,6 +2,7 @@
   "runs": {
     "emptyTitle": "No CI runs yet",
     "emptyBody": "Once you export an agent to CI, every automated review shows up here.",
+    "emptyCta": "Set up CI for an agent",
     "title": "CI Runs",
     "subtitle": "Agent reviews executed inside CI · not local runs",
     "autoRefresh": "auto-refresh on",
@@ -75,13 +76,16 @@
     "secretNote": "Add {key} to the repo's Actions secrets before the workflow runs."
   },
   "ciTab": {
-    "heading": "Continuous Integration",
-    "subtitle": "Run this agent automatically on pull requests in a target repo.",
-    "exportToCi": "Export to CI",
+    "heading": "CI deployment",
+    "activeIn": "Active in {count} repos",
+    "addToCi": "Add to CI",
+    "updateConfig": "Update CI config",
+    "addRepository": "Add repository",
     "publish": "Publish to CI",
     "update": "Update CI",
     "noRepo": "Connect a repository first",
-    "empty": "Not deployed to CI yet. Use “Publish to CI” to open a PR that adds the workflow + agent config.",
+    "emptyTitle": "Not in CI yet",
+    "emptyBody": "Deploy this agent to run automatically on every pull request in a repo's CI pipeline.",
     "installed": "installed {date}"
   },
   "publishDialog": {

@@ -19,10 +19,9 @@ export function CiInstallationsView({ installations, onAddClick }: CiInstallatio
     <div style={s.section}>
       <div style={s.header}>
         <div>
-          <div style={s.deploymentLabel}>{t("ciTab.heading")}</div>
-          <div style={s.deploymentStatus}>Active in {activeCount} repos</div>
+          <div style={s.deploymentStatus}>{t("ciTab.activeIn", { count: activeCount })}</div>
         </div>
-        <Button onClick={onAddClick}>{t("ciTab.exportToCi")}</Button>
+        <Button onClick={onAddClick}>{t("ciTab.addToCi")}</Button>
       </div>
 
       <div style={s.installationsList}>

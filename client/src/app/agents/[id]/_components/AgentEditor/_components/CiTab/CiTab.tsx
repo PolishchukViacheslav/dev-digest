@@ -26,15 +26,15 @@ export function CiTab({ agent }: { agent: Agent }) {
       <div style={s.wrap}>
         <div style={s.header}>
           <h2 style={s.h2}>{t("ciTab.heading")}</h2>
-          <p style={s.subtitle}>{t("ciTab.subtitle")}</p>
         </div>
 
-        <EmptyState icon="Workflow" title={t("ciTab.empty")} />
-        <div style={s.emptyAction}>
-          <button onClick={() => setShowWizard(true)} style={s.addButton}>
-            {t("ciTab.exportToCi")}
-          </button>
-        </div>
+        <EmptyState
+          icon="Workflow"
+          title={t("ciTab.emptyTitle")}
+          body={t("ciTab.emptyBody")}
+          cta={t("ciTab.addToCi")}
+          onCta={() => setShowWizard(true)}
+        />
 
         {showWizard && <ExportWizard agent={agent} onClose={() => setShowWizard(false)} />}
       </div>
@@ -45,7 +45,6 @@ export function CiTab({ agent }: { agent: Agent }) {
     <div style={s.wrap}>
       <div style={s.header}>
         <h2 style={s.h2}>{t("ciTab.heading")}</h2>
-        <p style={s.subtitle}>{t("ciTab.subtitle")}</p>
       </div>
 
       <CiInstallationsView installations={installations} onAddClick={() => setShowWizard(true)} />

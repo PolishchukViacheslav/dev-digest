@@ -187,7 +187,8 @@ export class CiRefreshService {
             runTrace: ingestRecord.runTrace,
             ciRunInsert: ingestRecord.ciRunInsert,
             githubRunId: run.id,
-            runAttempt: run.run_attempt,
+            // GitHub numbers attempts from 1; the field is absent on some payloads.
+            runAttempt: run.run_attempt ?? 1,
             repo: inst.repo,
             headSha: run.head_sha,
           });

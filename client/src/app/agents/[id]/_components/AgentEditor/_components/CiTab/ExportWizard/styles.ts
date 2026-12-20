@@ -56,6 +56,7 @@ export const s = {
     color: "var(--text-secondary)",
   } satisfies CSSProperties,
   recommended: {
+    marginLeft: 8,
     fontSize: 10,
     fontWeight: 600,
     color: "var(--ok)",

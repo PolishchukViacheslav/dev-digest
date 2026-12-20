@@ -15,6 +15,8 @@ import { ConfigureStep } from "./ConfigureStep";
 import { InstallStep } from "./InstallStep";
 import { s } from "./styles";
 
+const STEPS = ["target", "preview", "configure", "install"] as const;
+
 /** Export wizard — multi-step flow for exporting agent to CI. */
 export function ExportWizard({ agent, onClose }: { agent: Agent; onClose: () => void }) {
   const t = useTranslations("ci.exportWizard");
@@ -36,7 +38,7 @@ export function ExportWizard({ agent, onClose }: { agent: Agent; onClose: () => 
     ci_file_override: ciFileOverride,
   };
 
-  const preview = useGetCiExportPreview(agent.id, input);
+  const preview = useGetCiExportPreview(agent.id, input, step !== "target" && repo.trim() !== "");
   const install = useInstallCi();
   const downloadZip = useDownloadCiZip();
 
@@ -78,9 +80,17 @@ export function ExportWizard({ agent, onClose }: { agent: Agent; onClose: () => 
   };
 
   return (
-    <Modal title={t("title")} onClose={onClose} width={720}>
+    <Modal
+      title={t("title")}
+      subtitle={t("subtitle", { agentName: agent.name })}
+      onClose={onClose}
+      width={720}
+    >
       <div style={s.content}>
-        <ExportWizardSteps step={0} labels={["Target", "Preview", "Configure", "Install"]} />
+        <ExportWizardSteps
+          step={STEPS.indexOf(step)}
+          labels={STEPS.map((id) => t(`steps.${id}`))}
+        />
 
         {step === "target" && (
           <TargetStep
@@ -89,13 +99,13 @@ export function ExportWizard({ agent, onClose }: { agent: Agent; onClose: () => 
             target={target}
             setTarget={setTarget}
             onNext={() => setStep("preview")}
-            onClose={onClose}
           />
         )}
 
-        {step === "preview" && preview.data && (
+        {step === "preview" && (
           <PreviewStep
-            files={preview.data.files}
+            files={preview.data?.files ?? null}
+            error={preview.error}
             onBack={() => setStep("target")}
             onNext={() => setStep("configure")}
           />

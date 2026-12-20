@@ -11,10 +11,9 @@ interface TargetStepProps {
   target: CiTarget;
   setTarget: (target: CiTarget) => void;
   onNext: () => void;
-  onClose: () => void;
 }
 
-export function TargetStep({ repo, setRepo, target, setTarget, onNext, onClose }: TargetStepProps) {
+export function TargetStep({ repo, setRepo, target, setTarget, onNext }: TargetStepProps) {
   const t = useTranslations("ci.exportWizard");
 
   const targets: Array<{ id: CiTarget; label: string; desc: string }> = [
@@ -38,9 +37,11 @@ export function TargetStep({ repo, setRepo, target, setTarget, onNext, onClose }
                 ...(target === tgt.id ? s.targetCardActive : {}),
               }}
             >
-              <div style={s.targetLabel}>{tgt.label}</div>
+              <div style={s.targetLabel}>
+                {tgt.label}
+                {tgt.id === "gha" && <span style={s.recommended}>{t("recommended")}</span>}
+              </div>
               <div style={s.targetDesc}>{tgt.desc}</div>
-              {tgt.id === "gha" && <div style={s.recommended}>{t("recommended")}</div>}
             </button>
           ))}
         </div>
@@ -53,7 +54,6 @@ export function TargetStep({ repo, setRepo, target, setTarget, onNext, onClose }
       </div>
 
       <div style={s.actions}>
-        <Button onClick={onClose}>{t("back")}</Button>
         <Button onClick={onNext} disabled={!repo || !target}>
           {t("continue")}
         </Button>

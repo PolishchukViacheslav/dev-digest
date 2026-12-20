@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { EmptyState } from "@devdigest/ui";
 import { useGetCiRuns } from "@/lib/hooks/useGetCiRuns";
 import { useRefreshCi } from "@/lib/hooks/useRefreshCi";
@@ -14,6 +14,7 @@ import { s } from "./styles";
 export function CiRunsView() {
   const t = useTranslations("ci.runs");
   const searchParams = useSearchParams();
+  const router = useRouter();
 
   const filters = {
     days: parseInt(searchParams.get("days") || "7"),
@@ -46,18 +47,7 @@ export function CiRunsView() {
     };
   }, []);
 
-  if (!runs || runs.length === 0) {
-    return (
-      <div style={s.wrap}>
-        <div style={s.header}>
-          <h1 style={s.h1}>{t("title")}</h1>
-          <p style={s.subtitle}>{t("subtitle")}</p>
-        </div>
-        <EmptyState icon="Workflow" title={t("emptyTitle")} />
-        <RunTraceSlot />
-      </div>
-    );
-  }
+  const isEmpty = !runs || runs.length === 0;
 
   return (
     <div style={s.wrap}>
@@ -77,7 +67,17 @@ export function CiRunsView() {
         </div>
       </div>
 
-      <CiRunsTable runs={runs} />
+      {isEmpty ? (
+        <EmptyState
+          icon="Workflow"
+          title={t("emptyTitle")}
+          body={t("emptyBody")}
+          cta={t("emptyCta")}
+          onCta={() => router.push("/agents")}
+        />
+      ) : (
+        <CiRunsTable runs={runs} />
+      )}
       <RunTraceSlot />
     </div>
   );
