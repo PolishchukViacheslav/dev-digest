@@ -38,6 +38,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-20 — a dialog opened from a FindingCard must be portalled to `<body>` (LearnDialog, EvalCasePreviewModal): the card is dimmed with `opacity: .6` once decided, which would dim a nested fixed Modal too, and Learn is only enabled on decided cards. FindingCard gets `prNumber` from callers that know it (Tabs view) and otherwise LearnDialog fetches `/pulls/:id` on open, because FindingsPanel and DiffTab only have `prId` (client/src/components/FindingCard/LearnDialog.tsx:36)
 - 2026-12-20 — an "empty list = all" URL/API filter cannot express "nothing ticked", so unticking the last Memory scope/kind box re-ticked every box: `none` is now its own state (`scope=none` in the URL → `noScope`/`noKind` in `MemoryFilters`, list shown empty while the request stays unfiltered) → keep that separate flag when touching the filters (client/src/app/memory/_components/MemoryView/helpers.ts `toggleValue`)
 - 2026-12-20 — the `Agent` DTO has no `created_at`, so the Multi-Agent agent colours (design palette by creation order, DEC9) are keyed by agent id order on the client (`agentOrderIds`), which is stable but not true creation order → switch to `created_at` once the DTO carries it (client/src/app/multi-agent/helpers.ts `agentOrderIds`)
+- 2026-12-20 — supersedes the 2026-12-20 `agentOrderIds` entry ("keyed by agent id order … switch to created_at"): `GET /agents` now returns agents oldest first (`created_at ASC, id ASC`), so `agentOrderIds` keeps the list order as returned and no longer sorts by id (random UUIDs, unrelated to age); the DTO still has no `created_at` → never re-sort the agents list on the client for colours (client/src/app/multi-agent/helpers.ts `agentOrderIds`, server/src/modules/agents/repository.ts:54)
 
 ## Tool & Library Notes
 <!-- Dependency/tool/env quirks and measured facts (timings, limits, sizes) -->
@@ -94,6 +95,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-20 — shared run UI (AgentPicker, shared RunTraceDrawer, multi-run links) — 2 entries
 - 2026-12-20 — Multi-Agent Review page, shared FindingCard with Learn and Reply — 3 entries
 - 2026-12-20 — Multi-Agent design-fidelity pass (Configure run, results, picker, FindingCard badges, Memory) — 2 entries
+- 2026-12-20 — multi-agent gap closing (agent colour order, cost, picker, restore tests) — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->

@@ -37,6 +37,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-20 — learned-dismissal suppression must NOT reuse `similarSubstance` (same category alone = similar, fine for "Where agents disagree" grouping): a dismissed SUGGESTION hid a later CRITICAL and a decoy anchor 1–99999 hid a whole file → suppression has its own `repeatsDismissal`: anchor ≤ 40 lines, same spot, same category AND title Jaccard ≥ 0.3, not more severe than the dismissed finding (unknown severity never hides a CRITICAL); keep grouping untouched (server/src/modules/reviews/domain/suppression.ts)
 - 2026-12-20 — `toMemoryEntry` parses `sources` with `MemorySource.array().safeParse`, and zod strips unknown keys, so a provenance field written by `learn` but missing from the contract silently disappears on read (no error) → add every new source field (e.g. `severity`) to `MemorySource` in vendor/shared and the client copy first, as `.nullish()` so old rows still parse (server/src/modules/memory/mapper.ts:16)
 - 2026-12-20 — the curator merged duplicates across scopes and `mergeEntries` took the WIDEST scope, so a repo entry plus a similar global one became one global entry without the MAR-AC26 confirmation → duplicates are grouped only by `sameScope` (same scope, same repo for `repo`); conflicts still use `scopesOverlap`; `mergeEntries` throws on a mixed group (server/src/modules/memory/domain/curator.ts, policy.ts `sameScope`)
+- 2026-12-20 — `GET /agents` had no ORDER BY (heap order, which moves on UPDATE), so clients could not derive creation order and ids are random UUIDs; it is now `created_at ASC, id ASC`. Inside an `.it` test transaction every `POST /agents` gets the same `now()`, so the id tiebreak decides → set `createdAt` explicitly when a test depends on agent order (server/src/modules/agents/repository.ts:54, server/test/multi-agent-run.it.test.ts "creation order")
 
 ## Tool & Library Notes
 <!-- Dependency/tool/env quirks and measured facts (timings, limits, sizes) -->
@@ -58,6 +59,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-06 — `PUT /settings` stores each top-level key as one row, so `{"feature_models":{"risk_brief":…}}` REPLACES the whole feature_models map: it silently dropped the `conventions` OpenRouter override → always send the full `feature_models` object (GET /settings first, merge, then PUT); in this env both `conventions` and `risk_brief` must point at openrouter (server/src/modules/settings/routes.ts:52)
 - 2026-12-13 — GitHub push protection rejected the branch push because a reviewer fixture contained a realistic fake Stripe key (`sk_live_` + 42 chars) in `mailerLines` → split the literal in source (`'sk_' + 'live_' + '…'`): the joined string the model sees in the frozen diff is unchanged (checked with tsx). Don't use the unblock URL; rewrite the offending commit before pushing (server/src/db/seed-eval-fixtures.ts:67)
 - 2026-12-20 — `vi.waitFor` ADVANCES fake timers (and so a faked `Date`) on every poll, so an integration test that freezes `Date` to assert a stored timestamp (e.g. memory `last_used_at` at run start) saw +4.8 s drift → freeze with `vi.useFakeTimers({ toFake: ['Date'] })` and wait for background runs with a counted `setTimeout` loop, not `vi.waitFor`; `waitForPrRuns` also returns early when the fixture PR already owns a 'done' run (server/test/memory.it.test.ts MAR-AC27)
+- 2026-12-20 — curator apply answered 409 `memory_changed` in an `.it` test that froze `Date` at a fixed past time (2026-12-20T12:00Z) before creating entries: rows get `updated_at` from Postgres `now()` (the real transaction start), the dry run's `generated_at` is the frozen JS time, so every entry looks edited after the dry run → keep the real clock through setup and dry run, then freeze at `generated_at + 60 s` for the apply and assert event `at` against that (server/test/memory.it.test.ts "MAR-AC34" curator history tests, server/src/modules/memory/service.ts curatorApply)
 
 ## Session Notes
 <!-- One line per session that added entries: date — task — entries -->
@@ -79,6 +81,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-20 — multi-agent review T1 (contracts, migration 0017, redact, similarity) — 2 entries
 - 2026-12-20 — multi-agent server test gaps (AC1/25/27/29/31/32/35) — 1 entry
 - 2026-12-20 — security fixes: linear redaction/term extraction, strict suppression, same-scope curator merges — 5 entries
+- 2026-12-20 — multi-agent gap closing (curator history, partial cost, agent creation order) — 2 entries
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
