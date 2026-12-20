@@ -10,10 +10,18 @@ describe("ColumnsView", () => {
     const onTrace = vi.fn();
     const run = makeRun();
     run.columns.push(
-      makeColumn("r3", "a3", "Perf", { status: "failed", error: "429 rate limited", score: null, duration_ms: null, cost_usd: null }),
+      makeColumn("r3", "a3", "Perf", {
+        status: "failed",
+        error: "429 rate limited",
+        score: null,
+        duration_ms: null,
+        cost_usd: null,
+      }),
     );
     const user = userEvent.setup();
-    renderWithProviders(<ColumnsView columns={run.columns} agentOrder={["a1", "a2", "a3"]} onTrace={onTrace} />);
+    renderWithProviders(
+      <ColumnsView columns={run.columns} agentOrder={["a1", "a2", "a3"]} onTrace={onTrace} />,
+    );
 
     const security = screen.getByRole("region", { name: "Security" });
     // Expect: status word, "{s}s · ${c}", the mini-card and the count in the footer.
@@ -29,7 +37,9 @@ describe("ColumnsView", () => {
     expect(within(perf).getByText("429 rate limited")).toBeInTheDocument();
     expect(within(perf).getByText("— · —")).toBeInTheDocument();
 
-    await user.click(within(screen.getByRole("region", { name: "Style" })).getByRole("button", { name: "View trace" }));
+    await user.click(
+      within(screen.getByRole("region", { name: "Style" })).getByRole("button", { name: "View trace" }),
+    );
     expect(onTrace).toHaveBeenCalledWith("r2");
   });
 });

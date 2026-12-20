@@ -33,7 +33,11 @@ function mockApi() {
       const method = init?.method ?? "GET";
       requests.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
       if (path === "/repos/repo1/pulls") {
-        return jsonResponse([pull("p1", 10, "open"), pull("p2", 12, "needs_review"), pull("p3", 11, "merged")]);
+        return jsonResponse([
+          pull("p1", 10, "open"),
+          pull("p2", 12, "needs_review"),
+          pull("p3", 11, "merged"),
+        ]);
       }
       if (path === "/agent-estimates") {
         return jsonResponse([
@@ -58,7 +62,9 @@ describe("ConfigureRun", () => {
   it("greys agents until a PR is chosen and labels the run button", async () => {
     mockApi();
     const user = userEvent.setup();
-    renderWithProviders(<ConfigureRun agents={agents} preselectedPrId={null} preselectedAgentIds={[]} onStarted={vi.fn()} />);
+    renderWithProviders(
+      <ConfigureRun agents={agents} preselectedPrId={null} preselectedAgentIds={[]} onStarted={vi.fn()} />,
+    );
 
     // Expect: step 2 is greyed (checkboxes disabled) with its hint, and the run button cannot be pressed.
     expect(await screen.findByText("Pick a pull request first")).toBeInTheDocument();
@@ -94,7 +100,12 @@ describe("ConfigureRun", () => {
     const onStarted = vi.fn();
     const user = userEvent.setup();
     renderWithProviders(
-      <ConfigureRun agents={agents} preselectedPrId="p2" preselectedAgentIds={["a1", "a3"]} onStarted={onStarted} />,
+      <ConfigureRun
+        agents={agents}
+        preselectedPrId="p2"
+        preselectedAgentIds={["a1", "a3"]}
+        onStarted={onStarted}
+      />,
     );
 
     await user.click(await screen.findByRole("button", { name: "Run multi-agent review (2)" }));

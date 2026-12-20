@@ -17,7 +17,12 @@ export function makeAgent(id: string, name: string, enabled = true): Agent {
   } as Agent;
 }
 
-export function makeColumn(runId: string, agentId: string, name: string, patch: Partial<AgentColumn> = {}): AgentColumn {
+export function makeColumn(
+  runId: string,
+  agentId: string,
+  name: string,
+  patch: Partial<AgentColumn> = {},
+): AgentColumn {
   return {
     run_id: runId,
     agent_id: agentId,
@@ -54,7 +59,16 @@ export function makeRun(patch: Partial<MultiAgentRun> = {}): MultiAgentRun {
     cost_complete: true,
     columns: [
       makeColumn("r1", "a1", "Security", {
-        findings: [{ id: "f1", severity: "CRITICAL", category: "security", title: "SQL injection", file: "src/db.ts", start_line: 12 }],
+        findings: [
+          {
+            id: "f1",
+            severity: "CRITICAL",
+            category: "security",
+            title: "SQL injection",
+            file: "src/db.ts",
+            start_line: 12,
+          },
+        ],
       }),
       makeColumn("r2", "a2", "Style", { score: 95 }),
     ],
@@ -66,7 +80,13 @@ export function makeRun(patch: Partial<MultiAgentRun> = {}): MultiAgentRun {
         title: "SQL injection",
         divergent: true,
         takes: [
-          { agent_id: "a1", persona: "Security", verdict: "CRITICAL", note: "SQL injection", finding_ids: ["f1"] },
+          {
+            agent_id: "a1",
+            persona: "Security",
+            verdict: "CRITICAL",
+            note: "SQL injection",
+            finding_ids: ["f1"],
+          },
           { agent_id: "a2", persona: "Style", verdict: "ignored", note: "", finding_ids: [] },
         ],
       },
@@ -77,8 +97,20 @@ export function makeRun(patch: Partial<MultiAgentRun> = {}): MultiAgentRun {
         title: "Unused import",
         divergent: false,
         takes: [
-          { agent_id: "a1", persona: "Security", verdict: "SUGGESTION", note: "Unused import", finding_ids: ["f2"] },
-          { agent_id: "a2", persona: "Style", verdict: "SUGGESTION", note: "Unused import", finding_ids: ["f3"] },
+          {
+            agent_id: "a1",
+            persona: "Security",
+            verdict: "SUGGESTION",
+            note: "Unused import",
+            finding_ids: ["f2"],
+          },
+          {
+            agent_id: "a2",
+            persona: "Style",
+            verdict: "SUGGESTION",
+            note: "Unused import",
+            finding_ids: ["f3"],
+          },
         ],
       },
     ],
