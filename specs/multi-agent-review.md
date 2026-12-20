@@ -576,43 +576,45 @@ Owner answers of 2026-12-20; every proposed default was accepted as written. No 
 Filled after implementation from the plan-verifier's final matrix; the live copy until then is the AC coverage table in
 `docs/plans/multi-agent-review.md`.
 
-| AC-ID | Plan task | Test / check | Commit |
-|---|---|---|---|
-| MAR-AC1 | | | |
-| MAR-AC2 | | | |
-| MAR-AC3 | | | |
-| MAR-AC4 | | | |
-| MAR-AC5 | | | |
-| MAR-AC6 | | | |
-| MAR-AC7 | | | |
-| MAR-AC8 | | | |
-| MAR-AC9 | | | |
-| MAR-AC10 | | | |
-| MAR-AC11 | | | |
-| MAR-AC12 | | | |
-| MAR-AC13 | | | |
-| MAR-AC14 | | | |
-| MAR-AC15 | | | |
-| MAR-AC16 | | | |
-| MAR-AC17 | | | |
-| MAR-AC18 | | | |
-| MAR-AC19 | | | |
-| MAR-AC20 | | | |
-| MAR-AC21 | | | |
-| MAR-AC22 | | | |
-| MAR-AC23 | | | |
-| MAR-AC24 | | | |
-| MAR-AC25 | | | |
-| MAR-AC26 | | | |
-| MAR-AC27 | | | |
-| MAR-AC28 | | | |
-| MAR-AC29 | | | |
-| MAR-AC30 | | | |
-| MAR-AC31 | | | |
-| MAR-AC32 | | | |
-| MAR-AC33 | | | |
-| MAR-AC34 | | | |
-| MAR-AC35 | | | |
+From the final plan-verifier matrix (`docs/plans/multi-agent-review.verify.md`, 2026-12-21). Short paths: `mar.it` = `server/test/multi-agent-run.it.test.ts`, `mem.it` = `server/test/memory.it.test.ts`, `ex.test` = `server/test/reviews-multi-agent-executor.test.ts`, `ma/` = `client/src/app/multi-agent/_components/`, `pr/` = `client/src/app/repos/[repoId]/pulls/[number]/_components/`, `shots/` = `specs/assets/multi-agent-review/screens/`. All 35 ACs closed.
+
+| AC-ID | Plan task | Test / check | Commit (impl / test) | Status |
+|---|---|---|---|---|
+| MAR-AC1 | T1, T4 | `mar.it:181-237` (`llm.finished` 0 at response, runs linked by `multiRunId`); `mar.it:288-318` (400 for >10, duplicate, none, unknown, other-workspace ids; nothing created) | 8bc7571 / 9a291e1, 99dcf19 | closed |
+| MAR-AC2 | T4 | `ex.test:191-209` (3 started, 0 finished; `gitDiff` called once; one log line) | 8bc7571 / 9a291e1 | closed |
+| MAR-AC3 | T4 | `ex.test:211-227` (done/failed/done, 2 reviews stored); `ex.test:324-337` (cancel); `mar.it:267-285` | 8bc7571 / 9a291e1, 2636a0b | closed |
+| MAR-AC4 | T4 | `mar.it:251-265` (agentId), `mar.it:320-336` (all: one run per enabled agent, `multi_run_id` null, no parent) | 8bc7571 / 9a291e1, 99dcf19 | closed |
+| MAR-AC5 | T3 | `AgentPicker.test.tsx:49-84` (enabled only, checked, "~12s", "no history", one Select all/Clear link, "Select an agent" disabled, "Run Security", "Run multi-agent review (2)", link to /agents); `:86-107` (title, Escape returns focus); `PrDetailHeader.test.tsx:80` (header trigger "Run Review") | 8bc7571, 1709627 / 8bc7571, 1709627 | closed |
+| MAR-AC6 | T3, T4 | `PrDetailHeader.test.tsx:62-90` (one POST `/pulls/pr1/review {agentIds:[a1,a2]}`); `AgentPicker.test.tsx:80-81` (subset `["a2"]`); `RunStatus.test.tsx:53-62` (link `/multi-agent?run=…`, none for single run) | 8bc7571, 1709627 / 1709627 | closed |
+| MAR-AC7 | T3, T5 | `PRRow.test.tsx:31-56` checks only that the "Run Review" trigger exists; `ma/ConfigureRun/helpers.test.ts:79-86` (URL agents preselected, helper only); no screenshot of row or Agent Editor; `PRRow.test.tsx:94` (POST {agentIds}, toast with Open → /multi-agent?run=), `agents/[id]/page.test.tsx:57`, `MultiAgentView.test.tsx:137` | 8bc7571, 1709627 / 1709627, a3f68ff | closed |
+| MAR-AC8 | T5 | `ConfigureRun.test.tsx:63-108` (no-PR state "Pick a pull request first", "#12 · Title 12" newest first with merged hidden, card estimate "8.2s · $0.06", Select all/Clear all, "Run 1 agent", "Select agents" disabled); `helpers.test.ts:57-69` (DEC10); `shots/configure-run.png` (step labels) | 8bc7571, 1709627 / 8bc7571, 694a445, 1709627 | closed |
+| MAR-AC9 | T3, T4, T5 | `server/test/reviews-estimates.test.ts:12-38` (last 10, null costs left out, no history → null); `ma/ConfigureRun/helpers.test.ts:34-53` (max/sum, null); `ConfigureRun.test.tsx:94-96` ("≈ 8.2s · $0.20 · parallel fan-out", "no history") | 8bc7571 / 9a291e1, 694a445, 1709627 | closed |
+| MAR-AC10 | T5 | `ConfigureRun.test.tsx:110-131` (PR synced, POST `/pulls/p2/review {agentIds:[a1,a3]}`, `onStarted("mr9")`) | 8bc7571 / 694a445, 1709627 | closed |
+| MAR-AC11 | T4, T5 | `MultiAgentView.test.tsx:69-92`, `:113-120`; `mar.it:235-236`; `shots/columns.png` (GLOBAL item active) | 8bc7571, 1709627 / 694a445, 1709627 | closed |
+| MAR-AC12 | T5 | `MultiAgentView.test.tsx:75-96` (breadcrumb, "2 selected agents · parallel", meta row, `?view` kept in URL); `ColumnsView.test.tsx:9-44`; `shots/columns.png`; `mar.it:273` (GET /agents oldest first; fails without the fix), `multi-agent/helpers.test.ts:7,16` | 8bc7571, 1709627, 2d59e59 / 694a445, 1709627, f3cc673, a3f68ff | closed |
+| MAR-AC13 | T4, T5 | `mar.it:199-209` (running → done columns); `mar.it:275-277` (statuses change independently); `ColumnsView.test.tsx:28,36`; tab status visible in `tabs-and-disagreements.png` | 95cdc10, 8bc7571 / 9a291e1, 3847cf4, 412a1e4 | closed |
+| MAR-AC14 | T3, T5 | `MultiAgentView.test.tsx:97-111` (drawer "Agent run · Security" for `?trace=`); `ColumnsView.test.tsx:40-43`; `TabsView.test.tsx:43-44`; `RunTraceDrawer.test.tsx:58-87` (Configuration, Stats, live log); `TraceBody.test.tsx` (Prompt assembly); `shots/agent-trace.png` | 419fcf0, 8bc7571 / 419fcf0, 8bc7571, 1709627 | closed |
+| MAR-AC15 | T5 | `TabsView.test.tsx:11-50` (tab per agent with score, summary, "8.2s · $0.06", Accept/Dismiss/Learn/Turn into eval case/Reply to author, View trace); `tabs-and-disagreements.png` (ring, "conf") | 8bc7571, 1709627 / 8bc7571, 1709627 | closed |
+| MAR-AC16 | T1, T4 | `server/test/reviews-finding-groups.test.ts:28-72` (overlap, no overlap, different substance, transitive, any input order, originals not mutated); `mar.it:194-197` | 8e6e666, 8bc7571 / 9a291e1 | closed |
+| MAR-AC17 | T4, T5 | `reviews-finding-groups.test.ts:73-107`; `Disagreements.test.tsx:28-35` ("CRITICAL" text + own title, "did not flag", "no result"); `tabs-and-disagreements.png` | 8bc7571, 1709627 / 9a291e1, 1709627 | closed |
+| MAR-AC18 | T5 | `Disagreements.test.tsx:37-42` (off by default; hides the unanimous group) | 8bc7571 / 694a445, 1709627 | closed |
+| MAR-AC19 | T5 | `MultiAgentView.test.tsx:122-134` (title, design body, CTA → `/agents`) | 8bc7571, 1709627 / 1709627 | closed |
+| MAR-AC20 | T3 | `RunHistory.test.tsx:171-181`; `ReviewRunAccordion.test.tsx:58-67` | 8bc7571 / 1709627 | closed |
+| MAR-AC21 | T3, T4 | `mar.it:267-285` (`running, cancelled, running` → `done, cancelled, done`); `ex.test:324-337`; `RunTraceDrawer.test.tsx:89-102` | 8bc7571 / 9a291e1, 8bc7571 | closed |
+| MAR-AC22 | T1, T3, T4 | `reviewer-core/test/run.test.ts` (calls, sections, grounding "2/3 passed", dropped); `server/test/reviews-trace.test.ts:20-57`; `ex.test:267-270`; `TraceBody.test.tsx` observability test ("800→120", "$0.002", "900 ms", "1/2 passed", "Ghost line" + reason, "~22 tokens"); `shots/agent-trace.png` | 8e6e666, 8bc7571 / 4ff90b0, 9a291e1, 1709627 | closed |
+| MAR-AC23 | T3, T4, T5 | `mar.it:229-230` (sum 0.02); `mar.it:239-249` (all unknown → null, `cost_complete` false); `ColumnsView.test.tsx:38` ("— · —"); `mar.it:257` (known + unknown cost → sum, cost_complete false), `RunResults.test.tsx:39,68` ("≥ $0.06" + tooltip, "—") | 8bc7571, 2d59e59 / 9a291e1, 1709627, a3f68ff | closed |
+| MAR-AC24 | T1, T2, T4 | `server/test/redact.test.ts:27-38` (all 13 spec types); `ex.test:312-322` (trace + bus events); `reviews-trace.test.ts:59-74` (input to the model untouched); `mem.it:196-204` | 8e6e666, 8bc7571, 42ec6dc / 9a291e1, 2636a0b | closed |
+| MAR-AC25 | T2, T4, T5 | `mem.it:159-185`; `mem.it:335-377` (finding, run, multi-run, agent id/name, repo, PR, decision, file/lines, title, category, severity; history `created` by user at time); `mem.it:379-387`; `LearnDialog.test.tsx:43-108` | efb71b9, 8bc7571 / 9a291e1, 99dcf19, 694a445 | closed |
+| MAR-AC26 | T2, T4, T5 | `mem.it:206-227` (422 `wide_scope_unconfirmed` for Learn and Edit); `LearnDialog.test.tsx:110-136` (checkbox "Apply to every repository in this workspace"; Save disabled until ticked) | 95cdc10, efb71b9, 42ec6dc / 9a291e1, 694a445 | closed |
+| MAR-AC27 | T1, T2, T4 | `server/test/memory-relevance.test.ts:42-80`; `reviewer-core/test/prompt.test.ts` (wrapped as untrusted, cannot close the delimiter); `ex.test:238-261`; `mem.it:427-492` (only the relevant entry gets `last_used_at` = run start; unrelated and foreign stay null; trace and memory block equal the selection) | efb71b9, 8e6e666, 8bc7571 / 9a291e1, 4ff90b0, 99dcf19 | closed |
+| MAR-AC28 | T3 | `TraceBody.test.tsx` ("1 item"; "[convention · repo] rate-limit public endpoints"); `agent-trace.png` ("Memory pulled 0 items") | 419fcf0, 8bc7571 / 1709627 | closed |
+| MAR-AC29 | T1, T2, T4 | `server/test/reviews-suppression.test.ts:45-130`; `ex.test:238-266` (`suppressed[]` with `mem-9`, `findingsCount` 1); `ex.test:273-310` | 8bc7571, 2bf79c9, 42ec6dc / 9a291e1, 99dcf19, 2636a0b | closed |
+| MAR-AC30 | T2 | `MemoryView.test.tsx:92-135` (markdown, PR chips, "used 2026-05-20", header, untick to none, `include_stale`); `shots/memory.png` (pill, badge, conf, counts, GLOBAL "Memory" active) | efb71b9, 1709627 / 1709627 | closed |
+| MAR-AC31 | T2 | `mem.it:522-543` (keyword: only matches, best first); `mem.it:545-554` (semantic) | efb71b9 / 99dcf19 | closed |
+| MAR-AC32 | T2 | `mem.it:558-600` (fields updated; `edited` event with by/at; empty edit refused; Delete adds `archived` event); `shots/memory.png` (detail pane) | efb71b9 / 99dcf19 | closed |
+| MAR-AC33 | T1, T2 | `server/test/memory-curator.test.ts:45-153`; `mem.it:263-274` (rows identical after dry run); `mem.it:311-321` | efb71b9, 42ec6dc / 9a291e1, 2636a0b | closed |
+| MAR-AC34 | T2 | `mem.it:229-252` (archive, excluded, restore unchanged); `mem.it:276-309` (409, then `removed: 2`, one active); `mem.it:588-597` (Delete event); `memory-curator.test.ts:156-163` (union, domain only); `mem.it:606` (merged history: by/at/reason/related_ids, union of sources), `mem.it:670` (conflict side), `MemoryView.test.tsx:137` (Show archived → Restore) | efb71b9, 42ec6dc / 9a291e1, 99dcf19, a3f68ff | closed |
+| MAR-AC35 | T5 | `server/test/finding-reply.it.test.ts:120-163` (mock GitHub: one comment at path/line/head SHA; error 400 `github_comment_failed` with GitHub's message, nothing saved); `LearnDialog.test.tsx:158-200` | 8bc7571 / 99dcf19, 694a445 | closed |
 
 ## Self-check
 - [x] Every AC has an ID, a priority and a verification hint
