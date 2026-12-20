@@ -11,26 +11,39 @@ instance.
 ```
 agent-runner/
 ├── src/
-│   ├── index.ts        # CLI entry: load manifest → assemble prompt → review → post → exit code
-│   └── ...              # helpers (manifest loading, GitHub posting, artifact writing)
-├── dist/index.js        # ncc-bundled output — the file actually shipped to target repos
-├── package.json          # scripts: typecheck, build (ncc), test
-├── tsconfig.json         # mirrors server/tsconfig.json's path aliases
-└── vitest.config.ts      # hermetic tests, LLM stubbed
+│   ├── index.ts              # CLI entry: wire deps and call runCi
+│   ├── run.ts                # orchestration: context → manifest + skills + memory → review → post → artifact
+│   ├── context.ts            # resolve PR context (owner/repo/number/title/body) from env + event payload
+│   ├── manifest.ts           # load + validate AgentManifest from YAML
+│   ├── skills.ts             # load skill bodies from .devdigest/skills/
+│   ├── memory.ts             # rank memory entries by overlap + confidence + recency
+│   ├── github.ts             # fetch diff + post review/comment via GitHub API
+│   ├── artifact.ts           # build + validate v2 CiResultArtifact
+│   ├── log.ts                # log collector (shrinkable to fit ≤256KB artifact)
+│   ├── version.ts            # read runner + reviewer-core versions
+│   ├── errors.ts             # RunnerError class
+│   └── diff.ts               # minimal unified-diff parser
+├── dist/index.js             # ncc-bundled output — the file actually shipped to target repos
+├── package.json              # scripts: typecheck, build (ncc), test
+├── tsconfig.json             # mirrors server/tsconfig.json's path aliases
+├── README.md                 # user-facing setup guide
+├── CLAUDE.md                 # this file
+├── insights/INSIGHTS.md      # session learnings (auto-updated by /engineering-insights)
+└── vitest.config.ts          # hermetic tests, LLM stubbed
 ```
 
 ## What This Package Does
 
-1. Reads the checked-in `.devdigest/agents/<slug>.yaml` manifest and `.devdigest/skills/*.md` from
-   the target repo's working tree (validated against `AgentManifest` before use).
-2. Assembles the PR diff + PR body/title from CI context and runs them through the same
-   `reviewer-core` pipeline a local studio run uses (`assemblePrompt` / `wrapUntrusted` /
-   `groundFindings` / deterministic verdict).
-3. Injects `OpenRouterProvider` (built from a CI-injected env var, not the studio's
-   `SecretsProvider`) into `reviewPullRequest`.
-4. Posts the result to the PR (`github_review` | `pr_comment` | `none`) using a CI-injected GitHub
-   token, writes `devdigest-result.json` (`CiResultArtifact`), and exits non-zero iff the
-   deterministic gate triggered `REQUEST_CHANGES`.
+1. **Resolves CI context**: reads `GITHUB_REPOSITORY`, `PR_NUMBER`, `ci_system`, and PR title/body from env + event payload.
+2. **Loads configuration**: reads `.devdigest/agents/<slug>.yaml` manifest and `.devdigest/skills/*.md` bodies, validates both.
+3. **Ranks memory**: reads `.devdigest/memory.jsonl` (optional), ranks ≤10 entries by overlap with diff + confidence + recency, ≤2000 tokens.
+4. **Fetches the diff**: from GitHub API; strips `.devdigest/` and `.github/workflows/` before parsing.
+5. **Reviews via reviewer-core**: runs the same pipeline as local reviews (`assemblePrompt` / `wrapUntrusted` / `groundFindings` / deterministic gate).
+6. **Builds v2 artifact**: `CiResultArtifact` with full provenance (ci_system, repository_id, run_id, head_sha, config_sha), outcome (status, error_kind, verdict, findings, grounding, stats), and memory_pulled, clamped to ≤50 findings and ≤256KB total.
+7. **Posts per policy**: posts to PR as `github_review` (REQUEST_CHANGES or COMMENT), `pr_comment`, or nothing.
+8. **Exits deterministically**: exit code 0 unless the gate triggered REQUEST_CHANGES or a hard failure occurred.
+
+All logic is in `src/run.ts` (`runCi`), which takes every side effect as an injectable parameter so it can be unit-tested hermetically. `src/index.ts` only wires dependencies and maps the result to `process.exitCode`.
 
 ## Why This Package Intentionally Breaks the `SecretsProvider` Rule
 

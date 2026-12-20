@@ -190,7 +190,7 @@ export type CuratorResult = z.infer<typeof CuratorResult>;
 // ---------------------------------------------------------------------------
 
 /** One row in the Agent Performance table. */
-export const AgentPerfRow = z.object({
+export const AgentStatsRow = z.object({
   agent_id: z.string(),
   name: z.string(),
   enabled: z.boolean(),
@@ -206,11 +206,11 @@ export const AgentPerfRow = z.object({
   accept_rate_prev: z.number().nullable(),
   cost_usd_prev: z.number().nullable(),
 });
-export type AgentPerfRow = z.infer<typeof AgentPerfRow>;
+export type AgentStatsRow = z.infer<typeof AgentStatsRow>;
 
 /** Summary and rows for Agent Performance page. */
 export const AgentPerformance = z.object({
-  agents: z.array(AgentPerfRow),
+  agents: z.array(AgentStatsRow),
   comparable: z.boolean(),
   shared_task_count: z.number().int(),
   runs_total: z.number().int(),

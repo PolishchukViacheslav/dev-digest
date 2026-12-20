@@ -124,3 +124,54 @@ leaves this repo, it must preserve every reviewer-core invariant:
   the manifest's `ci_fail_on`, never the model's self-reported verdict.
 
 See `CLAUDE.md` for the full rationale and `insights/INSIGHTS.md` for gotchas.
+
+## Setup
+
+### Secrets
+
+The generated workflow needs two secrets configured in the target repository:
+
+1. **`OPENROUTER_API_KEY`** (required) — Your OpenRouter API key. The runner uses this to call the LLM.
+   Set it in the target repo's GitHub Settings → Secrets and variables → Actions.
+
+2. **`GITHUB_TOKEN`** (required for GitHub Actions; optional for CircleCI/Jenkins/CLI) — A GitHub personal access token or repository token with these permissions:
+   - **Contents** — read (fetch the diff from the GitHub API)
+   - **Pull requests** — write (post the review or comment)
+   - **Workflows** — write (if the generated workflow needs to push commits)
+   - **Actions** — read (optional; only if you want to list or download artifacts from other Actions)
+
+   For GitHub Actions, you can use the automatically-provided `${{ secrets.GITHUB_TOKEN }}` (the job token) instead of a personal token. It has the necessary permissions by default.
+
+   For CircleCI and Jenkins, provide your own GitHub token via their secret management UI.
+
+### Required check (GitHub Actions only)
+
+After the first run succeeds, add "DevDigest Review" as a required check in the target repo's branch protection rules:
+
+1. Go to **Settings** → **Branches** → **Branch protection rules** (usually on `main`)
+2. Click **Edit** (or create a new rule if none exists)
+3. Under **Require status checks to pass before merging**, search for and add `DevDigest Review`
+4. Save
+
+This ensures that PRs must pass the DevDigest review (or return exit code 0 if `ci_fail_on` is `never`) before they can merge.
+
+### Base-commit isolation
+
+**GitHub Actions** (`target: gha` in the export) automatically isolates the review to the base commit of the PR. The workflow checks out only the base branch (`github.event.pull_request.base.sha`) without credentials, so the PR head's code is never on disk alongside the secret. This protects against secrets being leaked via the PR code or a malicious workflow step.
+
+**CircleCI, Jenkins, and the generic CLI script** do not isolate the base commit — they check out the working tree (including PR changes) before the runner starts. Only use these targets when you trust the PR author's code. For untrusted PRs, use GitHub Actions (the generated `.github/workflows/devdigest-review.yml`) and configure the fork policy below.
+
+### Fork policy (CircleCI and Jenkins)
+
+CircleCI and Jenkins will run workflows on PRs from forks by default, **even if the fork author is untrusted**. The runner will execute with the target repo's secrets, so a malicious PR can steal them.
+
+**Recommended:** Disable forked PR builds in your CI system:
+- **CircleCI**: Settings → Advanced → "Build forked pull requests" → **Off**
+- **Jenkins**: Job configuration → **Scan repository and report (without build)** for forks, or disable fork PRs entirely
+
+**GitHub Actions** does not have this problem because:
+1. The workflow runs on the base commit (untrusted PR code is not checked out)
+2. GitHub automatically disables secret access for fork PRs (the `GITHUB_TOKEN` is read-only)
+3. The DevDigest export workflow includes an explicit fork check: `if: github.event.pull_request.head.repo.full_name == github.repository`
+
+This means GitHub Actions is the only target where you can safely review PRs from untrusted forks without leaking your secrets.

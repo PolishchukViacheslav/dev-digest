@@ -1,12 +1,16 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import type { LLMProvider, GitHubReviewPayload, CiResultArtifact } from '@devdigest/shared';
-import { reviewPullRequest, toReviewPayload, gateTriggered, countBlockers } from '@devdigest/reviewer-core';
+import path from 'node:path';
+import type { LLMProvider, GitHubReviewPayload, CiResultArtifact, CiArtifactFinding, Verdict, CiVerdict } from '@devdigest/shared';
+import { reviewPullRequest, toReviewPayload, gateTriggered, countBlockers, wrapUntrusted } from '@devdigest/reviewer-core';
 import { loadManifest } from './manifest.js';
 import { loadSkillBodies } from './skills.js';
 import { resolvePrContext, type CiEnv } from './context.js';
 import { parseUnifiedDiff, stripIgnoredFiles } from './diff.js';
 import { fetchPrDiff, postGithubReview, postPrComment, type FetchLike } from './github.js';
 import { buildResultArtifact } from './artifact.js';
+import { LogCollector } from './log.js';
+import { rankMemory } from './memory.js';
+import { getVersionInfo } from './version.js';
 import { RunnerError } from './errors.js';
 
 /**
@@ -80,6 +84,38 @@ export interface RunCiFailure {
 
 export type RunCiResult = RunCiSuccess | RunCiFailure;
 
+/** Extract file paths from a diff to help with memory ranking. */
+function getChangedPaths(diff: ReturnType<typeof parseUnifiedDiff>): string[] {
+  return Array.from(new Set(diff.files.map((f) => f.path)));
+}
+
+/** Extract added identifiers from diff to help with memory ranking. */
+function getAddedIdentifiers(diff: ReturnType<typeof parseUnifiedDiff>): string[] {
+  const identifiers = new Set<string>();
+  // For each line in the raw diff that starts with '+' and is not '+++',
+  // extract identifiers
+  const lines = diff.raw.split('\n');
+  for (const line of lines) {
+    if (line.startsWith('+') && !line.startsWith('+++')) {
+      // Simple extraction: split by non-alphanumeric and underscore
+      const matches = line.match(/\b[a-zA-Z_][a-zA-Z0-9_]*\b/g);
+      if (matches) {
+        for (const match of matches) {
+          if (match.length > 2) identifiers.add(match);
+        }
+      }
+    }
+  }
+  return Array.from(identifiers);
+}
+
+/** Determine the verdict based on the gated outcome. */
+function determineVerdict(gated: boolean, findings: CiArtifactFinding[]): CiVerdict | null {
+  if (gated) return 'request_changes';
+  if (findings.length > 0) return 'comment';
+  return 'approve';
+}
+
 export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
   const readFile = deps.readFile ?? readFileSync;
   const readDir = deps.readDir ?? readdirSync;
@@ -87,33 +123,58 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
   const now = deps.now ?? Date.now;
   const fetchImpl = deps.fetchImpl ?? fetch;
   const fetchDiffImpl = deps.fetchDiff ?? fetchPrDiff;
+  const log = new LogCollector({ now });
 
   try {
-    // 1. Load + validate the manifest BEFORE it is used for anything (AC-20).
+    log.info('[agent-runner] Starting review');
+
+    // 1. Validate CI context (PR number/title/body/repo) from env + event payload.
+    const ctx = resolvePrContext(deps.env, readFile);
+    log.info(`[agent-runner] context: ${ctx.owner}/${ctx.repo} PR #${ctx.prNumber}`);
+
+    // 2. Load + validate the manifest BEFORE it is used for anything.
     const manifest = loadManifest(deps.devdigestDir, { readFile, readDir });
+    log.info(`[agent-runner] manifest: agent=${manifest.name}, skills=${manifest.skills.length}`);
+
+    // 3. Load skill bodies
     const skills = loadSkillBodies(deps.devdigestDir, manifest.skills, readFile);
 
-    // 2. Resolve CI context (PR number/title/body/repo) from env + event payload.
-    const ctx = resolvePrContext(deps.env, readFile);
+    // 4. Check for OPENROUTER_API_KEY early
+    if (!deps.env.OPENROUTER_API_KEY) {
+      throw new RunnerError('OPENROUTER_API_KEY is not set');
+    }
 
+    // 5. Load memory and rank it
+    let memoryJsonl = '';
+    try {
+      const memoryPath = path.join(deps.devdigestDir, 'memory.jsonl');
+      memoryJsonl = readFile(memoryPath, 'utf8') as unknown as string;
+    } catch {
+      // Memory file is optional
+    }
+
+    // 6. Assemble the diff from the CI context. Strip DevDigest's own exported
+    //    artifacts (`.devdigest/**`, the generated workflow) BEFORE parse.
     const githubToken = deps.env.GITHUB_TOKEN;
     if (deps.postAs !== 'none' && !githubToken) {
       throw new RunnerError(`GITHUB_TOKEN is required to post as '${deps.postAs}'`);
     }
 
-    // 3. Assemble the diff from the CI context. Strip DevDigest's own exported
-    //    artifacts (`.devdigest/**`, the generated workflow) BEFORE parse: the
-    //    minified runner bundle would otherwise fail the whole review with a
-    //    GitHub 422 "diff too large", and reviewing our own config is noise.
     const rawDiff = await fetchDiffImpl(ctx, githubToken ?? '', fetchImpl);
     const diff = parseUnifiedDiff(stripIgnoredFiles(rawDiff));
+    log.info(`[agent-runner] diff: ${diff.files.length} files`);
 
-    // 4. Run the SAME engine the studio uses. `reviewPullRequest` internally
-    //    calls `assemblePrompt`/`wrapUntrusted` (diff → `<untrusted
-    //    source="diff">`, prDescription → `<untrusted source="pr-description">`,
-    //    AC-21) and the mandatory `groundFindings()` gate (AC-22: an all-dropped
-    //    result is a valid zero-finding review, not an error — it flows through
-    //    normally below).
+    // 7. Rank memory entries
+    const changedPaths = getChangedPaths(diff);
+    const addedIdentifiers = getAddedIdentifiers(diff);
+    const memoryPulled = rankMemory({ changedPaths, addedIdentifiers, memoryJsonl });
+    log.info(`[agent-runner] memory: ${memoryPulled.length} of ${(memoryJsonl.match(/\n/g) || []).length} entries`);
+
+    // 8. Wrap the PR title with injection guard
+    const wrappedTitle = wrapUntrusted('pr-title', ctx.title);
+    const task = `Review PR #${ctx.prNumber}: ${wrappedTitle}`;
+
+    // 9. Run the SAME engine the studio uses with memory entries
     const start = now();
     const outcome = await reviewPullRequest({
       systemPrompt: manifest.system_prompt,
@@ -123,12 +184,13 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
       strategy: manifest.strategy,
       skills,
       prDescription: ctx.body,
-      task: `Review PR #${ctx.prNumber}: ${ctx.title}`,
+      task,
+      memory: memoryPulled.map((m) => m.text),
     });
     const durationMs = now() - start;
+    log.info(`[agent-runner] review completed in ${durationMs}ms`);
 
-    // 5. Deterministic verdict/gate from GROUNDED findings + `ci_fail_on`
-    //    (AC-23) — never `outcome.review.verdict`.
+    // 10. Deterministic verdict/gate from GROUNDED findings + `ci_fail_on`
     const payload = toReviewPayload(outcome.review, {
       failOn: manifest.ci_fail_on,
       diff,
@@ -137,26 +199,79 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
     const blockers = countBlockers(outcome.review.findings, manifest.ci_fail_on);
     const triggered = gateTriggered(outcome.review.findings, manifest.ci_fail_on);
 
-    // 6. Build + write the artifact before posting, so a GitHub-side posting
-    //    failure never loses the already-computed, already-grounded result.
+    log.result(`[agent-runner] findings=${outcome.review.findings.length} blockers=${blockers} gateTriggered=${triggered}`);
+
+    // 11. Convert findings to artifact format
+    const artifactFindings: CiArtifactFinding[] = outcome.review.findings
+      .slice(0, 50)
+      .map((f) => ({
+        severity: f.severity,
+        category: f.category,
+        title: f.title.length > 200 ? f.title.slice(0, 200) : f.title,
+        file: f.file,
+        start_line: f.start_line,
+        end_line: f.end_line,
+      }));
+
+    // 12. Get version info
+    const versions = getVersionInfo(deps.devdigestDir, readFile);
+
+    // 13. Calculate grounding counts
+    const groundingKept = outcome.review.findings.length;
+    const groundingDropped = outcome.dropped.length;
+
+    // 14. Build + write the artifact before posting
+    const verdict = determineVerdict(triggered, artifactFindings);
     const artifact = buildResultArtifact({
-      findings: outcome.review.findings,
+      ciSystem: ctx.ciSystem,
+      repository: `${ctx.owner}/${ctx.repo}`,
+      repositoryId: ctx.repositoryId,
+      prNumber: ctx.prNumber,
+      headSha: ctx.headSha,
+      configSha: ctx.configSha,
+      runId: ctx.runId,
+      runAttempt: ctx.runAttempt,
+      agent: manifest.name,
+      manifestVersion: manifest.manifest_version ?? null,
+      skills: manifest.skills,
+      model: manifest.model,
+      provider: manifest.provider,
+      runnerVersion: versions.runner_version,
+      dependencies: {
+        reviewer_core: versions.reviewer_core_version,
+        node: versions.node_version,
+      },
+      findings: artifactFindings,
+      grounding: { kept: groundingKept, dropped: groundingDropped },
+      verdict,
+      failOn: manifest.ci_fail_on,
+      gateTriggered: triggered,
+      blockers,
+      tokensIn: outcome.tokensIn ?? null,
+      tokensOut: outcome.tokensOut ?? null,
       costUsd: outcome.costUsd,
       durationMs,
-      agent: manifest.name,
-      prNumber: ctx.prNumber,
+      memoryPulled,
+      logLines: log.shrink(256 * 1024), // Shrink to fit in 256 KB total artifact
+      errorKind: null,
+      posted: deps.postAs,
     });
-    writeFile(deps.resultPath, `${JSON.stringify(artifact, null, 2)}\n`);
 
-    // 7. Post per `post_as` (AC-24).
+    writeFile(deps.resultPath, `${JSON.stringify(artifact, null, 2)}\n`);
+    log.info(`[agent-runner] artifact written to ${deps.resultPath}`);
+
+    // 15. Post per `post_as`
     if (deps.postAs === 'github_review') {
       await postGithubReview(ctx, githubToken as string, payload, fetchImpl);
+      log.info('[agent-runner] posted as github_review');
     } else if (deps.postAs === 'pr_comment') {
       await postPrComment(ctx, githubToken as string, payload.body, fetchImpl);
+      log.info('[agent-runner] posted as pr_comment');
+    } else {
+      log.info('[agent-runner] no post');
     }
-    // 'none' → post nothing (exit-code only).
 
-    // 8. Exit non-zero IFF the gate triggered REQUEST_CHANGES (AC-25).
+    // 16. Exit non-zero IFF the gate triggered
     return {
       exitCode: triggered ? 1 : 0,
       artifact,
@@ -165,9 +280,91 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
       gateTriggered: triggered,
     };
   } catch (err) {
-    // Hard-fail (Q5): non-zero exit, nothing posted, no artifact, no synthetic
-    // review skeleton — regardless of which stage above threw.
+    // Hard-fail: non-zero exit, nothing posted, no artifact
     const message = err instanceof Error ? err.message : String(err);
+    log.error(`[agent-runner] FAILED: ${message}`);
+
+    // Try to write a failed artifact (best effort)
+    try {
+      let errorKind: string | null = null;
+      if (message.includes('OPENROUTER_API_KEY')) {
+        errorKind = 'missing_api_key';
+      } else if (message.includes('manifest')) {
+        errorKind = 'manifest_invalid';
+      } else if (message.includes('diff') || message.includes('fetch')) {
+        errorKind = 'diff_unavailable';
+      } else if (message.includes('GitHub') || message.includes('github')) {
+        errorKind = 'github_error';
+      } else if (message.includes('error') || message.includes('Error')) {
+        errorKind = 'llm_error';
+      } else {
+        errorKind = 'internal';
+      }
+
+      // Try to construct minimal context from env
+      let ctx: ReturnType<typeof resolvePrContext> | null = null;
+      try {
+        ctx = resolvePrContext(deps.env, readFile);
+      } catch {
+        // If we can't resolve context, skip the artifact
+        return { exitCode: 1, artifact: null, posted: null, error: message };
+      }
+
+      let manifest = null;
+      let versions = null;
+      try {
+        manifest = loadManifest(deps.devdigestDir, { readFile, readDir });
+      } catch {
+        // Continue without manifest data
+      }
+
+      try {
+        versions = getVersionInfo(deps.devdigestDir, readFile);
+      } catch {
+        // Continue without version data
+      }
+
+      // Build a minimal failed artifact with what we have
+      const failedArtifact = buildResultArtifact({
+        ciSystem: ctx.ciSystem,
+        repository: `${ctx.owner}/${ctx.repo}`,
+        repositoryId: ctx.repositoryId,
+        prNumber: ctx.prNumber,
+        headSha: ctx.headSha,
+        configSha: ctx.configSha,
+        runId: ctx.runId,
+        runAttempt: ctx.runAttempt,
+        agent: manifest?.name ?? 'unknown',
+        manifestVersion: manifest?.manifest_version ?? null,
+        skills: manifest?.skills ?? [],
+        model: manifest?.model ?? '',
+        provider: manifest?.provider ?? '',
+        runnerVersion: versions?.runner_version ?? '0.0.0',
+        dependencies: {
+          reviewer_core: versions?.reviewer_core_version ?? '0.0.0',
+          node: versions?.node_version ?? process.version,
+        },
+        findings: [],
+        grounding: null,
+        verdict: null,
+        failOn: null,
+        gateTriggered: null,
+        blockers: null,
+        tokensIn: null,
+        tokensOut: null,
+        costUsd: null,
+        durationMs: 0,
+        memoryPulled: [],
+        logLines: log.shrink(256 * 1024),
+        errorKind,
+        posted: deps.postAs,
+      });
+
+      writeFile(deps.resultPath, `${JSON.stringify(failedArtifact, null, 2)}\n`);
+    } catch {
+      // Best effort — if we can't write even a failed artifact, so be it
+    }
+
     return { exitCode: 1, artifact: null, posted: null, error: message };
   }
 }

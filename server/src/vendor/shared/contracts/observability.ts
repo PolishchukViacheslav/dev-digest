@@ -184,3 +184,58 @@ export const CuratorResult = z.object({
   dry_run: z.boolean(),
 });
 export type CuratorResult = z.infer<typeof CuratorResult>;
+
+// ---------------------------------------------------------------------------
+// Agent Performance page (GET /agent-performance)
+// ---------------------------------------------------------------------------
+
+/** One row in the Agent Performance table. */
+export const AgentStatsRow = z.object({
+  agent_id: z.string(),
+  name: z.string(),
+  enabled: z.boolean(),
+  runs: z.number().int(),
+  runs_local: z.number().int(),
+  runs_ci: z.number().int(),
+  avg_cost_usd: z.number().nullable(),
+  avg_duration_ms: z.number().int().nullable(),
+  accepted: z.number().int(),
+  dismissed: z.number().int(),
+  pending: z.number().int(),
+  accept_rate: z.number().nullable(),
+  accept_rate_prev: z.number().nullable(),
+  cost_usd_prev: z.number().nullable(),
+});
+export type AgentStatsRow = z.infer<typeof AgentStatsRow>;
+
+/** Summary and rows for Agent Performance page. */
+export const AgentPerformance = z.object({
+  agents: z.array(AgentStatsRow),
+  comparable: z.boolean(),
+  shared_task_count: z.number().int(),
+  runs_total: z.number().int(),
+  cost_total_usd: z.number().nullable(),
+  cost_total_prev_usd: z.number().nullable(),
+  accept_rate_avg: z.number().nullable(),
+  most_active_agent: z.object({
+    agent_id: z.string(),
+    name: z.string(),
+    runs: z.number().int(),
+    accept_rate: z.number().nullable(),
+  }).nullable(),
+  cost_by_agent: z.array(
+    z.object({
+      label: z.string(),
+      usd: z.number(),
+    }),
+  ),
+  cost_by_model: z.array(
+    z.object({
+      label: z.string(),
+      usd: z.number(),
+    }),
+  ),
+  cost_unknown_runs: z.number().int(),
+  runs_by_day: z.array(StatPoint),
+});
+export type AgentPerformance = z.infer<typeof AgentPerformance>;

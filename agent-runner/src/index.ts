@@ -53,7 +53,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     console.error(`[agent-runner] FAILED: ${result.error}`);
   } else {
     console.log(
-      `[agent-runner] findings=${result.artifact.findings_count} blockers=${result.blockers} ` +
+      `[agent-runner] findings=${result.artifact.outcome.findings_count} blockers=${result.blockers} ` +
         `gateTriggered=${result.gateTriggered} posted=${result.posted.kind}`,
     );
   }
