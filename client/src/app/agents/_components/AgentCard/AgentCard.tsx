@@ -86,6 +86,7 @@ export function AgentCard({
           </Badge>
         )}
       </div>
+      {/* TODO: T4 add stats line from useGetAgentPerformance(30): "<n> runs · <x>% accept · $<avg> avg" */}
     </div>
   );
 }

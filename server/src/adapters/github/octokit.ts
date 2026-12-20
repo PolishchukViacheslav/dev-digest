@@ -388,22 +388,112 @@ export class OctokitGitHubClient implements GitHubClient {
     workflowFile: string,
     options?: { createdSince?: string },
   ) {
-    // T2 implementation: list completed pull_request workflow runs
-    return [];
+    return withRetry(() =>
+      withTimeout(
+        (async () => {
+          try {
+            const res = await this.octokit.rest.actions.listWorkflowRuns({
+              owner: repo.owner,
+              repo: repo.name,
+              workflow_id: workflowFile,
+              event: 'pull_request',
+              status: 'completed',
+              created: options?.createdSince ? `>=${options.createdSince}` : undefined,
+              per_page: 50,
+            });
+
+            return res.data.workflow_runs.map((run) => ({
+              id: run.id,
+              run_attempt: run.run_attempt,
+              head_sha: run.head_sha,
+              event: run.event,
+              path: run.path,
+              conclusion: run.conclusion ?? 'unknown',
+              repository_id: run.repository.id,
+              head_repository_id: run.head_repository?.id ?? null,
+              pull_requests: run.pull_requests.map((pr) => ({ number: pr.number })),
+              html_url: run.html_url,
+              run_started_at: run.run_started_at ?? new Date().toISOString(),
+              display_title: run.display_title ?? '',
+            }));
+          } catch (err: any) {
+            // 404 means the workflow file doesn't exist yet (hasn't been run)
+            if (err.status === 404) {
+              return [];
+            }
+            throw err;
+          }
+        })(),
+        TIMEOUT,
+      ),
+    );
   }
 
   async listRunArtifacts(repo: RepoRef, runId: number) {
-    // T2 implementation: list artifacts of one workflow run
-    return [];
+    return withRetry(() =>
+      withTimeout(
+        (async () => {
+          const res = await this.octokit.rest.actions.listWorkflowRunArtifacts({
+            owner: repo.owner,
+            repo: repo.name,
+            run_id: runId,
+            per_page: 50,
+          });
+
+          return res.data.artifacts.map((artifact) => ({
+            id: artifact.id,
+            name: artifact.name,
+            size_in_bytes: artifact.size_in_bytes,
+            expired: artifact.expired,
+          }));
+        })(),
+        TIMEOUT,
+      ),
+    );
   }
 
   async downloadArtifact(repo: RepoRef, artifactId: number, maxBytes: number): Promise<Buffer> {
-    // T2 implementation: download an artifact as a zip buffer
-    return Buffer.alloc(0);
+    return withRetry(() =>
+      withTimeout(
+        (async () => {
+          const res = await this.octokit.rest.actions.downloadArtifact({
+            owner: repo.owner,
+            repo: repo.name,
+            artifact_id: artifactId,
+            archive_format: 'zip',
+          });
+
+          const buffer = Buffer.from(res.data as any);
+          if (buffer.length > maxBytes) {
+            throw new Error(`Artifact exceeds ${maxBytes} bytes: ${buffer.length}`);
+          }
+          return buffer;
+        })(),
+        TIMEOUT,
+      ),
+    );
   }
 
   async getPullRequestState(repo: RepoRef, n: number): Promise<'open' | 'closed' | 'merged'> {
-    // T2 implementation: get PR state
-    return 'open';
+    return withRetry(() =>
+      withTimeout(
+        (async () => {
+          const res = await this.octokit.rest.pulls.get({
+            owner: repo.owner,
+            repo: repo.name,
+            pull_number: n,
+          });
+
+          if (res.data.merged_at) {
+            return 'merged';
+          }
+          if (res.data.state === 'closed') {
+            return 'closed';
+          }
+          return 'open';
+        })(),
+        TIMEOUT,
+      ),
+    );
   }
 }
