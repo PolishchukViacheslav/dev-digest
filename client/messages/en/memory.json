@@ -2,9 +2,14 @@
   "page": {
     "crumb": "Memory",
     "heading": "Memory",
-    "count": "{count, plural, one {# entry} other {# entries}} · pgvector · semantic",
+    "count": "{count, plural, one {# entry} other {# entries}} · last curated {when}",
+    "neverCurated": "never",
     "searchPlaceholder": "Search memory…",
+    "searchLabel": "Search memory",
+    "searchModeSemantic": "semantic",
+    "searchModeKeyword": "keyword",
     "filterBadge": "filter",
+    "loading": "Loading memory",
     "loadError": "Could not load memory.",
     "empty": {
       "title": "No memory matches",
@@ -14,7 +19,8 @@
       "scope": "Scope",
       "kind": "Kind",
       "freshness": "Freshness",
-      "showStale": "Show stale (>60d)"
+      "showStale": "Show stale (>60d)",
+      "showArchived": "Show archived"
     }
   },
   "scope": {
@@ -31,18 +37,28 @@
   },
   "card": {
     "neverUsed": "never used",
-    "usedToday": "used today",
-    "usedDayAgo": "used 1d ago",
-    "usedDaysAgo": "used {days}d ago"
+    "archived": "archived",
+    "used": "used {date}"
   },
   "detail": {
     "edit": "Edit",
     "delete": "Delete",
+    "restore": "Restore",
+    "archivedNote": "This entry is archived: it is not used in reviews until you restore it.",
     "contentLabel": "Content",
     "kindLabel": "Kind",
     "scopeLabel": "Scope",
+    "confidenceLabel": "Confidence (%)",
+    "applyEverywhere": "Apply to every repository in this workspace",
+    "applyEverywhereHint": "A global or team entry is used in reviews of every repository of this workspace. Confirm to save it.",
     "save": "Save",
     "cancel": "Cancel",
+    "saved": "Entry saved",
+    "deleted": "Entry deleted. Show archived to restore it.",
+    "restored": "Entry restored",
+    "saveError": "Could not save the entry.",
+    "wideScopeUnconfirmed": "Confirm that this entry applies to every repository.",
+    "select": "Select an entry to see its details.",
     "stat": {
       "confidence": "CONFIDENCE",
       "scope": "SCOPE",
@@ -50,6 +66,39 @@
     },
     "sourceContexts": "Source contexts",
     "noSources": "No source contexts recorded.",
-    "prLabel": "PR #{pr}"
+    "prLabel": "PR #{pr}",
+    "decision": {
+      "accepted": "Accepted",
+      "dismissed": "Dismissed"
+    }
+  },
+  "curator": {
+    "run": "Run curator",
+    "running": "Running the curator…",
+    "title": "Curator report",
+    "close": "Close report",
+    "intro": "Nothing changes until you apply the proposals you select.",
+    "empty": "Nothing to curate",
+    "scanned": "{count, plural, one {# active entry scanned} other {# active entries scanned}}",
+    "groups": {
+      "duplicate": "Duplicates to merge",
+      "stale": "Stale entries to archive",
+      "conflict": "Conflicting decisions"
+    },
+    "proposal": {
+      "merge": "Merge into one entry",
+      "archive": "Archive",
+      "mergedContent": "Merged entry",
+      "similarity": "similarity {pct}%",
+      "involved": "Entries involved",
+      "entryMissing": "Entry no longer listed",
+      "pickSide": "Archive which side?"
+    },
+    "apply": "Apply selected ({count})",
+    "applying": "Applying…",
+    "applied": "{count, plural, one {# entry} other {# entries}} archived by the curator",
+    "changed": "Memory changed after this report was made.",
+    "runAgain": "Run the curator again",
+    "applyError": "Could not apply the proposals."
   }
 }

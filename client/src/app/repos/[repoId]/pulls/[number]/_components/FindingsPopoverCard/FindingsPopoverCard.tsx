@@ -9,7 +9,7 @@ import React from "react";
 import { Icon, SEV, CategoryTag, ConfidenceNum } from "@devdigest/ui";
 import type { FindingRecord } from "@devdigest/shared";
 import { visibleFindings } from "../FindingsPanel/helpers";
-import { lineLabel } from "../FindingCard/helpers";
+import { lineLabel } from "@/components/FindingCard/helpers";
 import { s } from "./styles";
 
 export function FindingsPopoverCard({

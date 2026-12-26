@@ -34,3 +34,10 @@
 .dd-pr-row:hover .dd-pr-row-title {
   color: var(--accent-text);
 }
+
+/* Native <select> keeps the width of its longest option; let it shrink to its frame and ellipsize. */
+.dd-select-ellipsis select {
+  min-width: 0;
+  width: 100%;
+  text-overflow: ellipsis;
+}

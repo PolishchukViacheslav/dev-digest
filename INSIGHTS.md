@@ -43,6 +43,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 
 ## Recurring Errors & Fixes
 <!-- Exact error → root cause → fix -->
+- 2026-12-20 — reviews.it.test.ts test timeout flakiness under parallel load (reported ~4s, near the 5s default) → run integration tests serially or give them an extended timeout; the test is legitimate and passes in isolation (server/test/reviews.it.test.ts:1)
 
 ## Session Notes
 <!-- One line per session that added entries: date — task — entries -->
@@ -56,6 +57,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-13 — devdigest-mcp tool shapes aligned with shared contracts after review — 1 entry
 - 2026-12-13 — eval pipeline via run-plan (spec → plan → 3 waves + phase 2) — 2 entries
 - 2026-12-14 — eval pipeline rework after review: harness evals, CI with a break PR, judge ↔ fixer rounds — 4 entries
+- 2026-12-20 — multi-agent review (T1–T5, 175 files, all 35 ACs) — 11 entries
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->

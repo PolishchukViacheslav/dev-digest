@@ -3,12 +3,12 @@
    screen_agents.jsx. */
 "use client";
 
-import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Button, ButtonLink, Dropdown, ErrorState, Skeleton, Icon, Badge } from "@devdigest/ui";
+import { Button, Dropdown, ErrorState, Skeleton, Icon, Badge } from "@devdigest/ui";
 import { AppShell } from "../../../components/app-shell";
 import { NotFoundState } from "@/components/NotFoundState/NotFoundState";
+import { AgentPicker } from "@/components/AgentPicker/AgentPicker";
 import { AgentCard } from "../_components/AgentCard";
 import { AgentEditor } from "./_components/AgentEditor";
 import { TABS } from "./_components/AgentEditor/constants";
@@ -129,9 +129,14 @@ export default function AgentEditorPage() {
               </Badge>
               {!agent.enabled && <Badge color="var(--text-muted)">disabled</Badge>}
               <div style={{ marginLeft: "auto" }}>
-                <ButtonLink as={Link} href="/" kind="secondary" size="sm" icon="GitPullRequest">
-                  Run on a PR…
-                </ButtonLink>
+                {/* No PR here: Configure run opens with the checked agents preselected and no PR chosen. */}
+                <AgentPicker
+                  kind="secondary"
+                  size="sm"
+                  onConfirm={(agentIds) =>
+                    router.push(`/multi-agent?new=1&agents=${agentIds.map(encodeURIComponent).join(",")}`)
+                  }
+                />
               </div>
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>

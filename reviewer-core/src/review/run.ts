@@ -7,7 +7,7 @@ import type {
   UnifiedDiff,
 } from '@devdigest/shared';
 import { Review as ReviewSchema } from '@devdigest/shared';
-import { assemblePrompt, type PromptIntent, type SpecDoc } from '../prompt.js';
+import { assemblePrompt, type PromptIntent, type PromptSectionStat, type SpecDoc } from '../prompt.js';
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 import { ScopedReviewSchema, applyScopeGate } from './scope.js';
@@ -128,6 +128,10 @@ export interface ReviewOutcome {
   assembly: PromptAssembly;
   /** Per-chunk labels (for the run trace's tool_calls). */
   chunks: { label: string }[];
+  /** One entry per model call (one per chunk): usage and wall-clock, for the run trace. costUsd null = unknown price. */
+  calls: { label: string; tokensIn: number; tokensOut: number; costUsd: number | null; ms: number }[];
+  /** Prompt section stats (estimated tokens per section) of the same assembly `assembly` reports. */
+  sections: PromptSectionStat[];
   tokensIn: number;
   tokensOut: number;
   costUsd: number | null;
@@ -169,7 +173,9 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   const schema = input.intent ? ScopedReviewSchema : ReviewSchema;
 
   // Whole-diff assembly is the trace default; overwritten below for single-pass.
-  let assembly: PromptAssembly = assemblePrompt({ ...promptParts, diff: input.diff.raw }).assembly;
+  const whole = assemblePrompt({ ...promptParts, diff: input.diff.raw });
+  let assembly: PromptAssembly = whole.assembly;
+  let sections: PromptSectionStat[] = whole.sections;
 
   const chunks =
     mode === 'map-reduce'
@@ -188,6 +194,7 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   let tokensOut = 0;
   let costUsd: number | null = 0;
   const raws: string[] = [];
+  const calls: ReviewOutcome['calls'] = [];
 
   for (const chunk of chunks) {
     // Cancellation checkpoint — stop before the next (expensive) LLM call.
@@ -200,7 +207,10 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
       { file: chunk.label },
     );
     const a = assemblePrompt({ ...promptParts, diff: chunk.diffText });
-    if (mode === 'single-pass') assembly = a.assembly;
+    if (mode === 'single-pass') {
+      assembly = a.assembly;
+      sections = a.sections;
+    }
     const totalChars = a.messages.reduce((n, m) => n + m.content.length, 0);
     logger?.info(
       {
@@ -251,6 +261,13 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
       },
       'review llm call done',
     );
+    calls.push({
+      label: chunk.label,
+      tokensIn: res.tokensIn,
+      tokensOut: res.tokensOut,
+      costUsd: res.costUsd,
+      ms: Date.now() - started,
+    });
     tokensIn += res.tokensIn;
     tokensOut += res.tokensOut;
     costUsd = costUsd == null || res.costUsd == null ? null : costUsd + res.costUsd;
@@ -303,6 +320,8 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     mode,
     assembly,
     chunks: chunks.map((c) => ({ label: c.label })),
+    calls,
+    sections,
     tokensIn,
     tokensOut,
     costUsd,

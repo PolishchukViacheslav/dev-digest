@@ -106,6 +106,14 @@ export function FindingsTab({
     return map;
   }, [runs]);
 
+  // run id → multi-agent run id (only runs that belong to one): drives the "Multi-agent run" links.
+  const multiRunByRun = React.useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const run of prRuns ?? []) if (run.multi_run_id) map[run.run_id] = run.multi_run_id;
+    return map;
+  }, [prRuns]);
+  const liveMultiRunId = liveRunIds.map((id) => multiRunByRun[id]).find((id) => id != null) ?? null;
+
   return (
     <section>
       {/* Screen readers hear when a review starts and how it ended, not every log line. Always
@@ -137,7 +145,7 @@ export function FindingsTab({
           >
             Live review
           </SectionLabel>
-          <RunStatus runIds={liveRunIds} onDone={onRunDone} />
+          <RunStatus runIds={liveRunIds} onDone={onRunDone} multiRunId={liveMultiRunId} />
         </div>
       )}
 
@@ -206,6 +214,7 @@ export function FindingsTab({
             headSha={headSha}
             targetRunId={target?.runId ?? null}
             targetNonce={target?.n ?? 0}
+            multiRunId={review.run_id ? (multiRunByRun[review.run_id] ?? null) : null}
           />
         ))
       )}

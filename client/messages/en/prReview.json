@@ -1,15 +1,57 @@
 {
   "finding": {
-    "accepted": "accepted",
-    "dismissed": "dismissed",
+    "accepted": "Accepted",
+    "dismissed": "Dismissed",
     "suggestedFix": "Suggested fix",
     "accept": "Accept",
     "dismiss": "Dismiss",
-    "learn": "Learn",
-    "replyToAuthor": "Reply to author",
-    "replyPlaceholder": "Reply to the author about this finding…",
-    "sendReply": "Send reply",
-    "cancel": "Cancel"
+    "learn": {
+      "action": "Learn",
+      "disabledHint": "Accept or dismiss first",
+      "title": "Learn from this finding",
+      "subtitle": "Saves a memory entry that later reviews can use.",
+      "contentLabel": "What to remember",
+      "contentDismissed": "Do not flag “{title}” in {file} — dismissed on PR #{number}",
+      "contentAccepted": "Flag “{title}” in {file} — accepted on PR #{number}",
+      "kindLabel": "Kind",
+      "scopeLabel": "Scope",
+      "confidenceLabel": "Confidence (%)",
+      "kind": {
+        "decision": "decision",
+        "convention": "convention",
+        "preference": "preference",
+        "fact": "fact",
+        "learning": "learning"
+      },
+      "scope": {
+        "repo": "repo — this repository only",
+        "global": "global — every repository",
+        "team": "team — every repository"
+      },
+      "confirmWide": "Apply to every repository in this workspace",
+      "confirmWideHint": "Required: this entry will be used in reviews of every repository of the workspace.",
+      "loadingPr": "Loading the pull request…",
+      "submit": "Save to memory",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "done": "Done",
+      "created": "Saved to memory.",
+      "existing": "This finding was already learned. Showing the existing entry, nothing was added.",
+      "openMemory": "Open Memory",
+      "error": "Could not save the memory entry."
+    },
+    "reply": {
+      "action": "Reply to author",
+      "label": "Reply to the author",
+      "placeholder": "Reply to the author about this finding…",
+      "send": "Send reply",
+      "sending": "Sending…",
+      "cancel": "Cancel",
+      "posted": "Reply posted to GitHub",
+      "error": "Could not post the reply."
+    },
+    "evalCaseTooltipNegative": "Create a “must NOT comment” eval case from this dismissal",
+    "evalCaseTooltipPositive": "Create a “must find” eval case from this finding"
   },
   "trifecta": {
     "lethal": "LETHAL TRIFECTA — ALL 3 PRESENT",
@@ -49,7 +91,21 @@
     "running": "Running…",
     "runReview": "Run Review",
     "mergedWarning": "Already merged — review is informational",
-    "mergedTooltip": "This PR is already merged; running a review won’t affect the merged code."
+    "mergedTooltip": "This PR is already merged; running a review won’t affect the merged code.",
+    "pickTitle": "Pick agents to run",
+    "selectAll": "Select all",
+    "clear": "Clear",
+    "selectAgent": "Select an agent",
+    "runOne": "Run {name}",
+    "runMulti": "Run multi-agent review ({count})",
+    "estimate": "~{seconds}s",
+    "noHistory": "no history",
+    "loadingAgents": "Loading agents…",
+    "agentsError": "Could not load the agents.",
+    "noEnabledAgents": "No enabled agents. Enable one on the Agents page.",
+    "started": "Started {count, plural, one {# agent} other {# agents}} on #{number}",
+    "open": "Open",
+    "multiRunLink": "Multi-agent run"
   },
   "runStatus": {
     "elapsed": "Running · {count} agent(s)",

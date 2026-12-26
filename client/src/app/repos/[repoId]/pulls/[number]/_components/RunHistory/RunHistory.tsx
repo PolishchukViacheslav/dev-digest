@@ -1,6 +1,7 @@
 "use client";
 
 import type React from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Badge, Icon, CircularScore, type IconName } from "@devdigest/ui";
 import type { RunSummary, PrCommit, FindingRecord } from "@devdigest/shared";
@@ -71,6 +72,15 @@ const deleteBtnStyle: React.CSSProperties = {
   color: "var(--text-muted)",
   flexShrink: 0,
   cursor: "pointer",
+};
+
+/** "Multi-agent run" link on a run that belongs to one. */
+const multiRunLinkStyle: React.CSSProperties = {
+  fontSize: 12,
+  fontWeight: 500,
+  color: "var(--accent-text)",
+  textDecoration: "underline",
+  textUnderlineOffset: 3,
 };
 
 // Commits are markers, not actions — lighter (dashed, transparent) so they read
@@ -198,6 +208,14 @@ export function RunHistory({
                 <span className="mono" style={{ fontSize: 12, fontWeight: 400, color: "var(--text-muted)" }}>
                   {r.provider}/{r.model}
                 </span>
+                {r.multi_run_id && (
+                  <>
+                    {" "}
+                    <Link href={`/multi-agent?run=${encodeURIComponent(r.multi_run_id)}`} style={multiRunLinkStyle}>
+                      {t("runReview.multiRunLink")}
+                    </Link>
+                  </>
+                )}
               </div>
               {r.status === "failed" && r.error && (
                 <div

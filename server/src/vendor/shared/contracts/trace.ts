@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { Severity } from './findings.js';
+import { MemoryKind, MemoryScope } from './knowledge.js';
 
 /**
  * Run trace. The ENTIRE trace of one run is persisted as a SINGLE
@@ -70,6 +72,10 @@ export const SpecRead = z.object({
 export type SpecRead = z.infer<typeof SpecRead>;
 
 export const MemoryPulled = z.object({
+  /** Memory entry id, scope and kind: optional so traces stored before memory selection keep parsing. */
+  id: z.string().optional(),
+  scope: MemoryScope.optional(),
+  kind: MemoryKind.optional(),
   pr: z.number().int().nullish(),
   text: z.string(),
 });
@@ -105,6 +111,46 @@ export const RunTrace = z.object({
   // Legacy traces stored plain path strings; keep them parsing.
   specs_read: z.array(z.union([SpecRead, z.string()])),
   log: z.array(RunLogLine),
+  // The fields below are optional: traces stored before they existed keep parsing.
+  /** Estimated tokens per prompt block (system, skills, memory, specs, repo_map, callers, pr_description, user). */
+  prompt_tokens: z.record(z.string(), z.number().int().min(0)).optional(),
+  /** One entry per model call (one per diff chunk). cost_usd is null when the price is unknown. */
+  calls: z
+    .array(
+      z.object({
+        label: z.string(),
+        tokens_in: z.number().int().min(0),
+        tokens_out: z.number().int().min(0),
+        cost_usd: z.number().nullable(),
+        ms: z.number().int().min(0),
+      }),
+    )
+    .optional(),
+  /** Findings the grounding gate dropped, with the reason. */
+  grounding_dropped: z
+    .array(
+      z.object({
+        title: z.string(),
+        file: z.string(),
+        start_line: z.number().int(),
+        end_line: z.number().int(),
+        reason: z.string(),
+      }),
+    )
+    .optional(),
+  /** Findings not stored because they match a learned dismissal (memory entry id). */
+  suppressed: z
+    .array(
+      z.object({
+        title: z.string(),
+        /** Severity of the suppressed finding; absent in traces stored before it was recorded. */
+        severity: Severity.optional(),
+        file: z.string(),
+        start_line: z.number().int(),
+        memory_id: z.string(),
+      }),
+    )
+    .optional(),
 });
 export type RunTrace = z.infer<typeof RunTrace>;
 
@@ -133,5 +179,7 @@ export const RunSummary = z.object({
   // findings that trip the agent's gate. Null on failed/cancelled runs.
   score: z.number().int().nullable(),
   blockers: z.number().int().nullable(),
+  /** Multi-agent run this run belongs to; null for single runs and the legacy `all` form. */
+  multi_run_id: z.string().nullable(),
 });
 export type RunSummary = z.infer<typeof RunSummary>;

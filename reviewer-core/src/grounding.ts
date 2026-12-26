@@ -38,11 +38,63 @@ export function buildLineIndex(diff: UnifiedDiff): Map<string, Set<number>> {
   return idx;
 }
 
-function rangeIntersects(lines: Set<number>, start: number, end: number): boolean {
+/** An inclusive range of new-side line numbers. */
+interface LineRange {
+  lo: number;
+  hi: number;
+}
+
+/** Sort by start and merge overlapping or adjacent ranges. */
+function mergeRanges(ranges: LineRange[]): LineRange[] {
+  const sorted = [...ranges].sort((a, b) => a.lo - b.lo);
+  const merged: LineRange[] = [];
+  for (const r of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && r.lo <= last.hi + 1) last.hi = Math.max(last.hi, r.hi);
+    else merged.push({ ...r });
+  }
+  return merged;
+}
+
+/**
+ * File → sorted, merged new-side line ranges covered by its hunks (the same lines as
+ * `buildLineIndex`, without expanding a declared range line by line).
+ */
+function buildLineRanges(diff: UnifiedDiff): Map<string, LineRange[]> {
+  const idx = new Map<string, LineRange[]>();
+  for (const f of diff.files) {
+    const ranges: LineRange[] = [];
+    for (const h of f.hunks) {
+      if (h.newLineNumbers && h.newLineNumbers.length > 0) {
+        for (const n of h.newLineNumbers) ranges.push({ lo: n, hi: n });
+      } else {
+        // fall back to the hunk's declared new range
+        ranges.push({ lo: h.newStart, hi: h.newStart + Math.max(h.newLines, 1) - 1 });
+      }
+    }
+    idx.set(f.path, mergeRanges(ranges));
+  }
+  return idx;
+}
+
+/**
+ * Whether [start, end] (either order) touches a covered line. Binary search over the merged
+ * ranges: the cost never depends on the size of the cited range, which comes from the model
+ * (an `end_line` of 9e15 must not become a 9e15-step loop).
+ */
+function rangeIntersects(ranges: LineRange[], start: number, end: number): boolean {
   const lo = Math.min(start, end);
   const hi = Math.max(start, end);
-  for (let n = lo; n <= hi; n++) if (lines.has(n)) return true;
-  return false;
+  // first range whose end reaches lo
+  let left = 0;
+  let right = ranges.length;
+  while (left < right) {
+    const mid = (left + right) >>> 1;
+    if ((ranges[mid]?.hi ?? Number.POSITIVE_INFINITY) < lo) left = mid + 1;
+    else right = mid;
+  }
+  const candidate = ranges[left];
+  return candidate !== undefined && candidate.lo <= hi;
 }
 
 /**
@@ -50,7 +102,7 @@ function rangeIntersects(lines: Set<number>, start: number, end: number): boolea
  * Returns the kept findings and the dropped ones with reasons (for the trace).
  */
 export function groundFindings(findings: Finding[], diff: UnifiedDiff): GroundingResult {
-  const lineIndex = buildLineIndex(diff);
+  const lineIndex = buildLineRanges(diff);
   const filesInDiff = new Set(diff.files.map((f) => f.path));
   const kept: Finding[] = [];
   const dropped: { finding: Finding; reason: string }[] = [];
@@ -69,8 +121,8 @@ export function groundFindings(findings: Finding[], diff: UnifiedDiff): Groundin
       continue;
     }
 
-    const lines = lineIndex.get(finding.file) ?? new Set<number>();
-    if (rangeIntersects(lines, finding.start_line, finding.end_line)) {
+    const ranges = lineIndex.get(finding.file) ?? [];
+    if (rangeIntersects(ranges, finding.start_line, finding.end_line)) {
       kept.push(finding);
     } else {
       dropped.push({

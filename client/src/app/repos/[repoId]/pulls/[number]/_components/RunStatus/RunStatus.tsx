@@ -3,6 +3,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { LiveLogStream, type LogLine } from "@devdigest/ui";
 import { useRunEvents } from "../../../../../../../lib/hooks/reviews";
@@ -12,9 +13,12 @@ import { s } from "./styles";
 export function RunStatus({
   runIds,
   onDone,
+  multiRunId = null,
 }: {
   runIds: string[];
   onDone?: () => void;
+  /** Multi-agent run the live runs belong to: its results view is one click away while they run. */
+  multiRunId?: string | null;
 }) {
   const t = useTranslations("prReview");
   const { events, running } = useRunEvents(runIds);
@@ -50,6 +54,11 @@ export function RunStatus({
 
   return (
     <div style={s.wrap}>
+      {multiRunId && (
+        <Link href={`/multi-agent?run=${encodeURIComponent(multiRunId)}`} style={s.multiRunLink}>
+          {t("runReview.multiRunLink")}
+        </Link>
+      )}
       <LiveLogStream
         log={log}
         running={running}

@@ -10,3 +10,9 @@
  * model's context.
  */
 export const REVIEW_STRATEGY = 'single-pass' as const;
+
+/** How many multi-agent runs `GET /multi-agent-runs` returns (newest first). */
+export const RECENT_MULTI_RUNS_LIMIT = 10;
+
+/** Failure text of every agent run of a multi-run whose PR has no changed files (nothing to review). */
+export const EMPTY_DIFF_ERROR = 'Empty diff: the PR has no changed files';

@@ -152,7 +152,7 @@ export interface PromptParts {
   system: string;
   /** Linked skill bodies (trusted-ish; community skills should be sanitized upstream). */
   skills?: string[];
-  /** Relevant memory items (trusted, curated). */
+  /** Relevant memory items (untrusted: wrapped with wrapUntrusted, may hold text learned from reviewed code). */
   memory?: string[];
   /** Project documents attached to the run (untrusted content, one block per path). */
   specs?: SpecDoc[];
@@ -257,7 +257,10 @@ export function assemblePrompt(parts: PromptParts): AssembledPrompt {
   }
   if (intentSection) push('intent', 'intent_classifier', false, intentSection);
   if (skillsBlock) push('skills', 'skills', true, `## Skills / rules\n${skillsBlock}`);
-  if (memoryBlock) push('memory', 'memory', true, `## Relevant memory\n${memoryBlock}`);
+  // Memory text is learned from findings on reviewed code: untrusted, like the diff.
+  // `assembly.memory` keeps the raw block (the run trace stores it, not the wrapper).
+  if (memoryBlock)
+    push('memory', 'memory', false, '## Relevant memory\n' + wrapUntrusted('memory', memoryBlock));
   if (parts.repoMap && parts.repoMap.trim().length > 0) {
     push('repo_map', 'repo_intel', false, `## Repo skeleton\n${wrapUntrusted('repo-map', parts.repoMap)}`);
   }

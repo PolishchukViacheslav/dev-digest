@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import type { RunEvent, RunEventKind } from '@devdigest/shared';
+import { redactSecrets } from './redact.js';
 
 /**
  * SSE / run-log bus.
@@ -48,8 +49,13 @@ export class RunBus {
     return e;
   }
 
-  /** Publish a live event for a run. Returns the constructed RunEvent. */
+  /**
+   * Publish a live event for a run. Returns the constructed RunEvent. The message is redacted
+   * BEFORE it is buffered or emitted, so the stream, the replay buffer and every persisted log
+   * hold no secret (MAR-AC24).
+   */
   publish(runId: string, kind: RunEventKind, msg: string, data?: unknown): RunEvent {
+    msg = redactSecrets(msg);
     const e = this.emitterFor(runId);
     const next = (this.seq.get(runId) ?? 0) + 1;
     this.seq.set(runId, next);
