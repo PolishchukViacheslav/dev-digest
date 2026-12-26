@@ -1,5 +1,5 @@
-/* AgentCard — model chip, skills count, enabled toggle. Stats are an A5 mount;
-   we render the provider/model + skill count here. With `href`, the agent name is
+/* AgentCard — model chip, skills count, enabled toggle and the last 30 days of runs
+   (AgentCardStats, CI-AC35). With `href`, the agent name is
    a link stretched over the card, so the whole card opens the agent; the toggle and
    the delete button sit above it. */
 "use client";
@@ -9,6 +9,7 @@ import { useTranslations } from "next-intl";
 import { Icon, Badge, Toggle } from "@devdigest/ui";
 import type { Agent } from "@devdigest/shared";
 import { useDeleteAgent } from "../../../../lib/hooks/agents";
+import { AgentCardStats } from "./AgentCardStats";
 import { modelColor } from "./helpers";
 import { s } from "./styles";
 
@@ -86,6 +87,7 @@ export function AgentCard({
           </Badge>
         )}
       </div>
+      <AgentCardStats agentId={ag.id} />
     </div>
   );
 }

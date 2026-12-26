@@ -127,6 +127,13 @@
       "when": 1797792876781,
       "tag": "0017_dazzling_white_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797801336253,
+      "tag": "0018_clammy_big_bertha",
+      "breakpoints": true
     }
   ]
 }

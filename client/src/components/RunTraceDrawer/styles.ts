@@ -136,6 +136,14 @@ export const s = {
   specTokens: { fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   specsNone: { color: "var(--text-muted)" } satisfies CSSProperties,
   spec: { fontSize: 12, color: "var(--text-secondary)", overflowWrap: "anywhere" } satisfies CSSProperties,
+  ciDependencies: { fontSize: 12, color: "var(--text-secondary)", overflowWrap: "anywhere" } satisfies CSSProperties,
+  ciLink: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+    color: "var(--accent-text)",
+    textDecoration: "none",
+  } satisfies CSSProperties,
   statsRow: { display: "flex", gap: 10 } satisfies CSSProperties,
   rawPre: {
     margin: 0,
@@ -170,6 +178,7 @@ export const s = {
     gap: 2,
   } satisfies CSSProperties,
   droppedTitle: { fontWeight: 600 } satisfies CSSProperties,
+  suppressedHead: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 } satisfies CSSProperties,
   droppedMeta: { fontSize: 12, color: "var(--text-muted)", overflowWrap: "anywhere" } satisfies CSSProperties,
   droppedReason: { fontSize: 12, color: "var(--text-secondary)" } satisfies CSSProperties,
   groundingLine: { fontSize: 13, fontWeight: 600, marginBottom: 6 } satisfies CSSProperties,

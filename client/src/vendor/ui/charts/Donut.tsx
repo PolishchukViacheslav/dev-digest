@@ -12,12 +12,17 @@ export function Donut({
   size = 130,
   stroke = 22,
   valuePrefix = "$",
+  formatValue,
 }: {
   segments: DonutSegment[];
   size?: number;
   stroke?: number;
   valuePrefix?: string;
+  formatValue?: (value: number) => string;
 }) {
+  const defaultFormatValue = (v: number) => `${valuePrefix}${v.toFixed(2)}`;
+  const format = formatValue ?? defaultFormatValue;
+
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
       <PieChart width={size} height={size}>
@@ -45,8 +50,7 @@ export function Donut({
             <span style={{ width: 9, height: 9, borderRadius: 2, background: s.color }} />
             <span style={{ color: "var(--text-secondary)", flex: 1 }}>{s.label}</span>
             <span className="mono tnum" style={{ color: "var(--text-primary)", fontWeight: 600 }}>
-              {valuePrefix}
-              {s.value.toFixed(2)}
+              {format(s.value)}
             </span>
           </div>
         ))}

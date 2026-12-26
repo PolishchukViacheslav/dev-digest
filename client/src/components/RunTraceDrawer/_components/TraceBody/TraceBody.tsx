@@ -16,9 +16,11 @@ import { FindingsSection } from "@/components/RunTraceDrawer/_components/Finding
 import { ModelCallsSection } from "@/components/RunTraceDrawer/_components/ModelCallsSection/ModelCallsSection";
 import { GroundingSection } from "@/components/RunTraceDrawer/_components/GroundingSection/GroundingSection";
 import { SuppressedSection } from "@/components/RunTraceDrawer/_components/SuppressedSection/SuppressedSection";
+import { CiProvenanceRows } from "@/components/RunTraceDrawer/_components/CiProvenanceRows/CiProvenanceRows";
 import { Row, Stat } from "@/components/RunTraceDrawer/_components/atoms";
 
-export function TraceBody({ trace, findings }: { trace: RunTrace; findings: FindingRecord[] }) {
+/** `findings` omitted: the run was opened by id only, and the Findings section is left out. */
+export function TraceBody({ trace, findings }: { trace: RunTrace; findings?: FindingRecord[] }) {
   const t = useTranslations("runs");
   const stats = trace.stats;
   const tokensOf = (block: string) => trace.prompt_tokens?.[block];
@@ -46,6 +48,8 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
               {trace.config.provider ?? "—"}
             </span>
           </Row>
+          {/* A CI run: where and with what it ran (CI-AC36). */}
+          {trace.config.source === "ci" && <CiProvenanceRows config={trace.config} />}
           <Row label={t("trace.config.memoryPulled")}>
             <span>{t("trace.config.items", { count: trace.memory_pulled.length })}</span>
           </Row>
@@ -102,7 +106,7 @@ export function TraceBody({ trace, findings }: { trace: RunTrace; findings: Find
 
       {trace.suppressed && trace.suppressed.length > 0 && <SuppressedSection suppressed={trace.suppressed} />}
 
-      <FindingsSection findings={findings} />
+      {findings && <FindingsSection findings={findings} />}
 
       <TraceSection icon="FileText" title={t("trace.promptAssembly")} defaultOpen={false}>
         <PromptBlock

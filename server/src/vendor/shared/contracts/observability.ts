@@ -145,7 +145,11 @@ export type StatPoint = z.infer<typeof StatPoint>;
 export const AgentStats = z.object({
   agent_id: z.string(),
   agent_name: z.string(),
-  runs: z.number().int(),
+  window_days: z.number().int(),
+  runs_local: z.number().int(),
+  runs_ci: z.number().int(),
+  runs: z.number().int(), // total runs
+  last_run_at: z.string().nullable(),
   findings_total: z.number().int(),
   /** accept-rate is the headline quality signal. 0..1 over acted findings. */
   accepted: z.number().int(),
@@ -157,15 +161,57 @@ export const AgentStats = z.object({
   total_cost_usd: z.number().nullable(),
   avg_cost_usd: z.number().nullable(),
   avg_latency_ms: z.number().nullable(),
+  avg_cost_prev_usd: z.number().nullable(),
+  accept_rate_prev: z.number().nullable(),
   findings_by_severity: z.object({
     CRITICAL: z.number().int(),
     WARNING: z.number().int(),
     SUGGESTION: z.number().int(),
   }),
+  runs_by_day: z.array(StatPoint),
+  findings_by_week: z.array(
+    z.object({
+      label: z.string(), // w1..w6
+      CRITICAL: z.number().int(),
+      WARNING: z.number().int(),
+      SUGGESTION: z.number().int(),
+    }),
+  ),
+  findings_by_category: z.array(z.object({ category: z.string(), count: z.number().int() })),
+  top_skills: z.array(z.object({ name: z.string(), share: z.number() })),
+  top_memory: z.array(z.object({ text: z.string().max(120), share: z.number() })),
+  task_count: z.number().int(),
+  run_history: z.array(
+    z.object({
+      run_id: z.string(),
+      ran_at: z.string(),
+      source: z.enum(['local', 'ci']),
+      repo: z.string().nullable(),
+      pr_number: z.number().int().nullable(),
+      tokens: z.number().int().nullable(),
+      cost_usd: z.number().nullable(),
+      findings_count: z.number().int().nullable(),
+      status: z.string(),
+    }),
+  ),
   /** recent runs for a small trend chart (oldest→newest). */
   trend: z.array(StatPoint),
 });
 export type AgentStats = z.infer<typeof AgentStats>;
+
+/** One row in the agent run history (used in Stats and Agent Performance). */
+export const AgentRunRow = z.object({
+  run_id: z.string(),
+  ran_at: z.string(),
+  source: z.enum(['local', 'ci']),
+  repo: z.string().nullable(),
+  pr_number: z.number().int().nullable(),
+  tokens: z.number().int().nullable(),
+  cost_usd: z.number().nullable(),
+  findings_count: z.number().int().nullable(),
+  status: z.string(),
+});
+export type AgentRunRow = z.infer<typeof AgentRunRow>;
 
 // ---------------------------------------------------------------------------
 // Cross-session memory curator
@@ -209,6 +255,74 @@ export const CuratorResult = z.object({
 });
 export type CuratorResult = z.infer<typeof CuratorResult>;
 
+// ---------------------------------------------------------------------------
+// Agent Performance page (GET /agent-performance)
+// ---------------------------------------------------------------------------
+
+/** One row in the Agent Performance table. */
+export const AgentStatsRow = z.object({
+  agent_id: z.string(),
+  name: z.string(),
+  enabled: z.boolean(),
+  runs: z.number().int(),
+  runs_local: z.number().int(),
+  runs_ci: z.number().int(),
+  avg_cost_usd: z.number().nullable(),
+  avg_duration_ms: z.number().int().nullable(),
+  accepted: z.number().int(),
+  dismissed: z.number().int(),
+  pending: z.number().int(),
+  accept_rate: z.number().nullable(),
+  accept_rate_prev: z.number().nullable(),
+  cost_usd_prev: z.number().nullable(),
+  /** distinct (repository, PR) tasks reviewed in the period, local and CI (comparability caveat). */
+  task_count: z.number().int(),
+  last_run_at: z.string().nullable(),
+  /** the agent's newest runs in the period (≤ 5, newest first) for the row expansion. */
+  recent: z
+    .array(
+      z.object({
+        ran_at: z.string(),
+        duration_ms: z.number().int().nullable(),
+        cost_usd: z.number().nullable(),
+      }),
+    )
+    .max(5),
+});
+export type AgentStatsRow = z.infer<typeof AgentStatsRow>;
+
+/** Summary and rows for Agent Performance page. */
+export const AgentPerformance = z.object({
+  window_days: z.number().int(),
+  agents: z.array(AgentStatsRow),
+  comparable: z.boolean(),
+  shared_task_count: z.number().int(),
+  runs_total: z.number().int(),
+  cost_total_usd: z.number().nullable(),
+  cost_total_prev_usd: z.number().nullable(),
+  accept_rate_avg: z.number().nullable(),
+  most_active_agent: z.object({
+    agent_id: z.string(),
+    name: z.string(),
+    runs: z.number().int(),
+    accept_rate: z.number().nullable(),
+  }).nullable(),
+  cost_by_agent: z.array(
+    z.object({
+      label: z.string(),
+      usd: z.number(),
+    }),
+  ),
+  cost_by_model: z.array(
+    z.object({
+      label: z.string(),
+      usd: z.number(),
+    }),
+  ),
+  cost_unknown_runs: z.number().int(),
+  runs_by_day: z.array(StatPoint),
+});
+export type AgentPerformance = z.infer<typeof AgentPerformance>;
 /** Body of `POST /memory/curator/apply`; 409 `memory_changed` when an entry changed after the dry run. */
 export const CuratorApplyRequest = z.object({
   proposal_ids: z.array(z.string()),

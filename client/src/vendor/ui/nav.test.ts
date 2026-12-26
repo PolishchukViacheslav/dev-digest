@@ -28,4 +28,46 @@ describe("NAV", () => {
     expect(item?.href).toBe("/eval");
     expect(item?.href).not.toContain(":repoId");
   });
+
+  describe("CI-AC34: Nav shows CI Runs and Agent Performance in GLOBAL section", () => {
+    it("lists Agent Performance in GLOBAL section at /agent-performance", () => {
+      const globalGroup = NAV.find((g) => g.section === "GLOBAL");
+      const item = globalGroup?.items.find((i) => i.key === "agent-performance");
+      expect(item?.label).toBe("Agent Performance");
+      expect(item?.icon).toBe("Activity");
+      expect(item?.href).toBe("/agent-performance");
+    });
+
+    it("lists CI Runs in GLOBAL section at /ci-runs", () => {
+      const globalGroup = NAV.find((g) => g.section === "GLOBAL");
+      const item = globalGroup?.items.find((i) => i.key === "ci-runs");
+      expect(item?.label).toBe("CI Runs");
+      expect(item?.icon).toBe("Workflow");
+      expect(item?.href).toBe("/ci-runs");
+    });
+
+    it("Agent Performance appears before CI Runs in GLOBAL section", () => {
+      const globalGroup = NAV.find((g) => g.section === "GLOBAL");
+      const keys = globalGroup?.items.map((i) => i.key) ?? [];
+      expect(keys.indexOf("agent-performance")).toBeLessThan(keys.indexOf("ci-runs"));
+    });
+
+    it("GLOBAL section exists in NAV", () => {
+      const globalGroup = NAV.find((g) => g.section === "GLOBAL");
+      expect(globalGroup).toBeDefined();
+      expect(globalGroup?.items.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it("resolveHref works for /agent-performance (non-repo-scoped)", () => {
+      const globalGroup = NAV.find((g) => g.section === "GLOBAL");
+      const item = globalGroup?.items.find((i) => i.key === "agent-performance");
+      expect(resolveHref(item?.href ?? "", "r1")).toBe("/agent-performance");
+    });
+
+    it("resolveHref works for /ci-runs (non-repo-scoped)", () => {
+      const globalGroup = NAV.find((g) => g.section === "GLOBAL");
+      const item = globalGroup?.items.find((i) => i.key === "ci-runs");
+      expect(resolveHref(item?.href ?? "", "r1")).toBe("/ci-runs");
+    });
+  });
 });

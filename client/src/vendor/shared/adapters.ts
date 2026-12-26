@@ -138,6 +138,30 @@ export interface CommitFilesPayload {
   base: string;
   message: string;
   files: CommitFile[];
+  /** Force-update the branch to base when it exists. */
+  resetToBase?: boolean;
+}
+
+export interface WorkflowRunMeta {
+  id: number;
+  run_attempt: number | undefined;
+  head_sha: string;
+  event: string;
+  path: string;
+  conclusion: string;
+  repository_id: number;
+  head_repository_id: number | null;
+  pull_requests: { number: number }[];
+  html_url: string;
+  run_started_at: string;
+  display_title: string;
+}
+
+export interface RunArtifactMeta {
+  id: number;
+  name: string;
+  size_in_bytes: number;
+  expired: boolean;
 }
 
 export interface GitHubClient {
@@ -165,6 +189,18 @@ export interface GitHubClient {
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
+  /** List completed pull_request workflow runs of one workflow file, by creation date descending. */
+  listWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    options?: { createdSince?: string },
+  ): Promise<WorkflowRunMeta[]>;
+  /** List artifacts of one workflow run. */
+  listRunArtifacts(repo: RepoRef, runId: number): Promise<RunArtifactMeta[]>;
+  /** Download an artifact as a zip buffer. Throws if the body exceeds maxBytes. */
+  downloadArtifact(repo: RepoRef, artifactId: number, maxBytes: number): Promise<Buffer>;
+  /** Get the state of a pull request: 'open' | 'closed' | 'merged'. */
+  getPullRequestState(repo: RepoRef, n: number): Promise<'open' | 'closed' | 'merged'>;
 }
 
 // ---------- Git (simple-git, heavy) ----------

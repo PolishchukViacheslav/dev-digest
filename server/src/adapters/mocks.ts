@@ -243,6 +243,26 @@ export class MockGitHubClient implements GitHubClient {
   async currentLogin(): Promise<string> {
     return this.opts.login ?? 'mock-user';
   }
+
+  async listWorkflowRuns() {
+    // T2 implementation: list completed pull_request workflow runs
+    return [];
+  }
+
+  async listRunArtifacts() {
+    // T2 implementation: list artifacts of one workflow run
+    return [];
+  }
+
+  async downloadArtifact(): Promise<Buffer> {
+    // T2 implementation: download an artifact as a zip buffer
+    return Buffer.alloc(0);
+  }
+
+  async getPullRequestState(): Promise<'open' | 'closed' | 'merged'> {
+    // T2 implementation: get PR state
+    return 'open';
+  }
 }
 
 // ---------- Mock Git ----------

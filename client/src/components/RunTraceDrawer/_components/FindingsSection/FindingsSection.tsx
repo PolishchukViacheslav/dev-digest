@@ -5,14 +5,9 @@
 import { useTranslations } from "next-intl";
 import { Badge } from "@devdigest/ui";
 import type { FindingRecord } from "@devdigest/shared";
+import { SEVERITY_COLOR } from "@/components/RunTraceDrawer/constants";
 import { s } from "@/components/RunTraceDrawer/styles";
 import { TraceSection } from "@/components/RunTraceDrawer/_components/TraceSection/TraceSection";
-
-const SEV_COLOR: Record<string, string> = {
-  CRITICAL: "var(--crit)",
-  WARNING: "var(--warn)",
-  SUGGESTION: "var(--accent)",
-};
 
 export function FindingsSection({ findings }: { findings: FindingRecord[] }) {
   const t = useTranslations("runs");
@@ -37,7 +32,7 @@ export function FindingsSection({ findings }: { findings: FindingRecord[] }) {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                <Badge color={SEV_COLOR[f.severity] ?? "var(--text-muted)"} bg="transparent">
+                <Badge color={SEVERITY_COLOR[f.severity] ?? "var(--text-muted)"} bg="transparent">
                   {f.severity}
                 </Badge>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>{f.title}</span>

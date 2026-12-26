@@ -1,88 +1,184 @@
 {
+  "common": {
+    "targets": {
+      "gha": "GitHub Actions",
+      "circle": "CircleCI",
+      "jenkins": "Jenkins",
+      "cli": "Generic CLI"
+    },
+    "runStatus": {
+      "succeeded": "Succeeded",
+      "no_findings": "No findings",
+      "failed": "Failed"
+    },
+    "verdict": {
+      "request_changes": "Changes requested",
+      "comment": "Comment",
+      "approve": "Approve"
+    },
+    "severity": {
+      "critical": "Critical",
+      "warning": "Warning",
+      "suggestion": "Suggestion"
+    }
+  },
   "runs": {
-    "emptyTitle": "No CI runs yet",
-    "emptyBody": "Once you export an agent to CI, every automated review shows up here.",
     "title": "CI Runs",
     "subtitle": "Agent reviews executed inside CI · not local runs",
     "autoRefresh": "auto-refresh on",
     "refresh": "Refresh",
-    "refreshing": "Refreshing…",
+    "loading": "Loading CI runs",
+    "loadError": "The CI runs could not be loaded.",
+    "emptyTitle": "No CI runs yet",
+    "emptyBody": "Once you export an agent to CI, every automated review shows up here.",
+    "emptyCta": "Set up CI for an agent",
+    "emptyFilteredTitle": "No CI runs match these filters",
+    "emptyFilteredBody": "Choose a longer period or clear a filter to see more runs.",
     "filters": {
-      "last7Days": "Last 7 days",
+      "label": "Filter CI runs",
+      "period": "Last {days} days",
       "allAgents": "All agents",
       "allRepos": "All repos",
-      "allStatuses": "All statuses"
+      "allStatuses": "All statuses",
+      "allSources": "All sources"
     },
     "table": {
+      "caption": "CI runs, newest first",
       "timestamp": "Timestamp",
       "pullRequest": "Pull request",
+      "agent": "Agent",
       "source": "Source",
+      "duration": "Dur.",
       "findings": "Findings",
       "cost": "Cost",
-      "status": "Status"
-    },
-    "view": "View",
-    "status": {
-      "succeeded": "Succeeded",
-      "noFindings": "No findings",
-      "failed": "Failed",
-      "running": "Running"
+      "verdict": "Verdict",
+      "status": "Status",
+      "links": "Links",
+      "trace": "Trace",
+      "traceLabel": "Trace of #{number}",
+      "actions": "Actions",
+      "actionsLabel": "Actions run of #{number} (opens GitHub)"
     }
+  },
+  "refreshNotice": {
+    "accepted": "{count, plural, =0 {No new CI runs} one {# new CI run ingested} other {# new CI runs ingested}}",
+    "skipped": "skipped: {list}",
+    "reasons": {
+      "rejected": "{count} rejected",
+      "artifact_missing": "{count} without a result artifact",
+      "artifact_expired": "{count} with an expired artifact",
+      "github_error": "{count, plural, one {# GitHub error} other {# GitHub errors}}"
+    },
+    "degraded": "GitHub could not be fully read: {message}",
+    "noDetail": "no detail",
+    "failed": "Refresh failed: {message}"
   },
   "exportWizard": {
     "title": "Export to CI",
     "subtitle": "Run {agentName} automatically on pull requests",
-    "thisAgent": "this agent",
     "back": "Back",
     "continue": "Continue",
     "install": "Install",
-    "installing": "Installing…",
+    "installStep": {
+      "legend": "How to install",
+      "openPrTitle": "Open a PR with these files",
+      "openPrBody": "DevDigest opens a PR in <mono>{repo}</mono> titled “Add DevDigest CI review” with the {count, plural, one {# generated file} other {# generated files}}.",
+      "zipTitle": "Copy files as a zip",
+      "zipHint": "add them manually",
+      "help": "Need help? See the <link>GitHub Action setup docs →</link>",
+      "repoTaken": "{repo} already runs the agent “{agent}” via {target}. A repository has one DevDigest CI installation: one agent and one target.",
+      "failed": "Install failed: {message}"
+    },
+    "done": "Done",
     "steps": {
       "target": "Target",
       "preview": "Preview",
       "configure": "Configure",
       "install": "Install"
     },
-    "targets": {
-      "gha": "GitHub Actions",
-      "circle": "CircleCI",
-      "jenkins": "Jenkins",
-      "cli": "Generic CLI",
-      "ghaDesc": "Runs on pull_request events",
-      "circleDesc": "config.yml job",
-      "jenkinsDesc": "Pipeline stage",
-      "cliDesc": "devdigest review --pr"
+    "target": {
+      "legend": "CI system",
+      "recommended": "recommended",
+      "desc": {
+        "gha": "Runs on pull_request events",
+        "circle": "config.yml job",
+        "jenkins": "Pipeline stage",
+        "cli": "devdigest review --pr"
+      },
+      "repoLabel": "Target repository",
+      "repoHint": "One of your imported repositories. A repository runs one DevDigest agent in CI.",
+      "noRepos": "Import a repository first: the export opens a pull request in one of your imported repositories.",
+      "importRepo": "Import a repository"
     },
-    "recommended": "recommended",
-    "repoLabel": "Target repository",
-    "repoHint": "owner/name — the repo to add the workflow to",
-    "repoPlaceholder": "acme/payments-api",
-    "filesToCreate": "FILES TO CREATE",
-    "generating": "Generating…",
-    "editable": "editable",
-    "triggerLabel": "Trigger",
-    "postResultsLabel": "Post results as",
-    "postAs": {
-      "githubReview": "GitHub review",
-      "prComment": "PR comment",
-      "none": "None (exit code only)"
+    "preview": {
+      "filesToCreate": "FILES TO CREATE",
+      "generating": "Generating…",
+      "editable": "editable",
+      "readOnly": "read-only",
+      "editorLabel": "Contents of {path}",
+      "runnerNote": "Bundled agent-runner file, {size}. It ships as built; its content is not shown here.",
+      "memoryPublished": "memory.jsonl is committed to the repository: anyone who can read the repository can read it.",
+      "error": "The files could not be generated: {message}"
     },
-    "blockMergeTitle": "Block merge on findings",
-    "blockMergeDesc": "Requires a GitHub App — not available with PAT in local mode",
-    "installCardTitle": "Open a PR with these files",
-    "installCardBody": "DevDigest opens a PR in {repo} titled “Add DevDigest CI review” with the {count} generated files.",
-    "ownerRepo": "owner/repo",
-    "secretNote": "Add {key} to the repo's Actions secrets before the workflow runs."
+    "configure": {
+      "trigger": "Trigger",
+      "triggerHint": "At least one trigger is required.",
+      "triggerNote": "{system} decides which builds run: enable pull-request builds there. Builds without a pull request skip the review.",
+      "postAs": "Post results as",
+      "postAsOptions": {
+        "github_review": "GitHub review",
+        "pr_comment": "PR comment",
+        "none": "None (exit code only)"
+      },
+      "callout": "To block merges: set <b>Fail CI on</b> (CI tab) so the run exits non-zero, then add a <b>required status check</b> in the repo’s GitHub branch protection. No GitHub App needed."
+    },
+    "editsReplaced": "Your manual edits to the CI file were replaced: it was regenerated from the new settings.",
+    "result": {
+      "prTitle": "Pull request opened",
+      "prBody": "Review and merge it to start DevDigest reviews on {repo}.",
+      "openPr": "Open the pull request",
+      "zipTitle": "Zip downloaded",
+      "zipBody": "Add the files to {repo} at the same paths and commit them. The installation is recorded as Manual.",
+      "secret": "Before the first review, add {key} to {target, select, gha {the repository’s GitHub Actions secrets} circle {the CircleCI project’s environment variables} jenkins {the Jenkins credentials of the job} other {the environment that runs the script}}."
+    }
   },
   "ciTab": {
-    "heading": "Continuous Integration",
-    "subtitle": "Run this agent automatically on pull requests in a target repo.",
-    "exportToCi": "Export to CI",
-    "publish": "Publish to CI",
-    "update": "Update CI",
-    "noRepo": "Connect a repository first",
-    "empty": "Not deployed to CI yet. Use “Publish to CI” to open a PR that adds the workflow + agent config.",
-    "installed": "installed {date}"
+    "heading": "CI deployment",
+    "activeIn": "Active in {count, plural, one {# repo} other {# repos}}",
+    "updateConfig": "Update CI config",
+    "addToCi": "Add to CI",
+    "addRepository": "Add repository",
+    "emptyTitle": "Not in CI yet",
+    "emptyBody": "Deploy this agent to run automatically on every pull request in a repo's CI pipeline.",
+    "loading": "Loading CI installations",
+    "loadError": "The CI installations could not be loaded.",
+    "failOn": {
+      "title": "Fail CI on",
+      "help": "Exit non-zero when a finding at or above this severity lands. Pair with a required status check to block merges.",
+      "options": {
+        "critical": "Critical",
+        "warning": "Warning +",
+        "never": "Never"
+      },
+      "anyNote": "Currently: any severity (set in Config)"
+    },
+    "installStatus": {
+      "pr_open": "PR open",
+      "active": "Active",
+      "pr_closed": "PR closed",
+      "manual": "Manual"
+    },
+    "installationsLabel": "Repositories running this agent in CI",
+    "ciFileVersion": "CI file {version}",
+    "ciFileVersionTitle": "Version of the CI file shipped to this repository",
+    "setupPr": "Setup PR #{number}",
+    "updateAvailable": "Update available",
+    "updateAvailableTitle": "The agent changed since this repository's export. Use Update CI config to ship the new version.",
+    "runsNotIngested": "runs not ingested",
+    "noRunsYet": "no CI runs yet",
+    "ago": "{unit, select, m {{n}m ago} h {{n}h ago} d {{n}d ago} other {just now}}",
+    "history": "CI run history",
+    "historyEmpty": "No CI runs of this agent yet."
   },
   "publishDialog": {
     "title": "Publish to CI",
@@ -101,6 +197,7 @@
     "close": "Close"
   },
   "page": {
-    "crumb": "CI Runs"
+    "crumb": "CI Runs",
+    "metaTitle": "CI Runs — DevDigest"
   }
 }

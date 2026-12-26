@@ -11,6 +11,7 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  WorkflowRunMeta,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { NotFoundError } from '../../platform/errors.js';
@@ -285,14 +286,18 @@ export class OctokitGitHubClient implements GitHubClient {
           const name = repo.name;
           const g = this.octokit.rest.git;
 
-          // Parent commit: the target branch if it already exists, else the base.
-          let parentSha: string;
+          // Parent commit: the target branch if it already exists, else the base. With `resetToBase`
+          // an existing branch is moved onto the base head (its earlier commits are dropped).
+          let parentSha: string | null = null;
           let branchExists = false;
           try {
             const ref = await g.getRef({ owner, repo: name, ref: `heads/${payload.branch}` });
             parentSha = ref.data.object.sha;
             branchExists = true;
-          } catch {
+          } catch (err) {
+            if ((err as { status?: number }).status !== 404) throw err;
+          }
+          if (!parentSha || payload.resetToBase) {
             const baseRef = await g.getRef({ owner, repo: name, ref: `heads/${payload.base}` });
             parentSha = baseRef.data.object.sha;
           }
@@ -381,5 +386,122 @@ export class OctokitGitHubClient implements GitHubClient {
       withTimeout(this.octokit.rest.users.getAuthenticated(), TIMEOUT),
     );
     return res.data.login;
+  }
+
+  async listWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    options?: { createdSince?: string },
+  ): Promise<WorkflowRunMeta[]> {
+    return withRetry(() =>
+      withTimeout(
+        (async () => {
+          try {
+            const res = await this.octokit.rest.actions.listWorkflowRuns({
+              owner: repo.owner,
+              repo: repo.name,
+              workflow_id: workflowFile,
+              event: 'pull_request',
+              status: 'completed',
+              // GitHub's date filter takes `YYYY-MM-DDTHH:MM:SSZ`, without milliseconds
+              created: options?.createdSince
+                ? `>=${new Date(options.createdSince).toISOString().replace(/\.\d{3}Z$/, 'Z')}`
+                : undefined,
+              per_page: 50,
+            });
+
+            return res.data.workflow_runs.map((run) => ({
+              id: run.id,
+              run_attempt: run.run_attempt,
+              head_sha: run.head_sha,
+              event: run.event,
+              path: run.path,
+              conclusion: run.conclusion ?? 'unknown',
+              repository_id: run.repository.id,
+              head_repository_id: run.head_repository?.id ?? null,
+              pull_requests: (run.pull_requests ?? []).map((pr) => ({ number: pr.number })),
+              html_url: run.html_url,
+              run_started_at: run.run_started_at ?? new Date().toISOString(),
+              display_title: run.display_title ?? '',
+            }));
+          } catch (err: any) {
+            // 404 means the workflow file doesn't exist yet (hasn't been run)
+            if (err.status === 404) {
+              return [];
+            }
+            throw err;
+          }
+        })(),
+        TIMEOUT,
+      ),
+    );
+  }
+
+  async listRunArtifacts(repo: RepoRef, runId: number) {
+    return withRetry(() =>
+      withTimeout(
+        (async () => {
+          const res = await this.octokit.rest.actions.listWorkflowRunArtifacts({
+            owner: repo.owner,
+            repo: repo.name,
+            run_id: runId,
+            per_page: 50,
+          });
+
+          return res.data.artifacts.map((artifact) => ({
+            id: artifact.id,
+            name: artifact.name,
+            size_in_bytes: artifact.size_in_bytes,
+            expired: artifact.expired,
+          }));
+        })(),
+        TIMEOUT,
+      ),
+    );
+  }
+
+  async downloadArtifact(repo: RepoRef, artifactId: number, maxBytes: number): Promise<Buffer> {
+    return withRetry(() =>
+      withTimeout(
+        (async () => {
+          const res = await this.octokit.rest.actions.downloadArtifact({
+            owner: repo.owner,
+            repo: repo.name,
+            artifact_id: artifactId,
+            archive_format: 'zip',
+          });
+
+          const buffer = Buffer.from(res.data as unknown as ArrayBuffer);
+          if (buffer.length > maxBytes) {
+            throw new Error(`Artifact exceeds ${maxBytes} bytes: ${buffer.length}`);
+          }
+          return buffer;
+        })(),
+        TIMEOUT,
+      ),
+    );
+  }
+
+  async getPullRequestState(repo: RepoRef, n: number): Promise<'open' | 'closed' | 'merged'> {
+    return withRetry(() =>
+      withTimeout(
+        (async () => {
+          const res = await this.octokit.rest.pulls.get({
+            owner: repo.owner,
+            repo: repo.name,
+            pull_number: n,
+          });
+
+          if (res.data.merged_at) {
+            return 'merged';
+          }
+          if (res.data.state === 'closed') {
+            return 'closed';
+          }
+          return 'open';
+        })(),
+        TIMEOUT,
+      ),
+    );
   }
 }

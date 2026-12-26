@@ -41,6 +41,8 @@ export const NAV: NavGroup[] = [
     items: [
       { key: "memory", label: "Memory", icon: "Database", href: "/memory" },
       { key: "multi-agent", label: "Multi-Agent Review", icon: "Users", href: "/multi-agent" },
+      { key: "agent-performance", label: "Agent Performance", icon: "Activity", href: "/agent-performance" },
+      { key: "ci-runs", label: "CI Runs", icon: "Workflow", href: "/ci-runs" },
     ],
   },
 ];

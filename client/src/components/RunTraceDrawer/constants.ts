@@ -1,5 +1,7 @@
 /** Constants for the Run Trace + Live Log drawer (A5). */
 
+import type { Severity } from "@devdigest/shared";
+
 /** Drawer width (px). */
 export const DRAWER_WIDTH = 720;
 
@@ -24,3 +26,10 @@ export const PROMPT_COLORS = {
   callers: "var(--warn)",
   user: "var(--ok)",
 } as const;
+
+/** Severity badge colours in the trace (Findings and Suppressed sections). */
+export const SEVERITY_COLOR = {
+  CRITICAL: "var(--crit)",
+  WARNING: "var(--warn)",
+  SUGGESTION: "var(--accent)",
+} as const satisfies Record<Severity, string>;
