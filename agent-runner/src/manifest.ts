@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { AgentManifest } from '@devdigest/shared';
-import { RunnerError } from './errors.js';
+import { ManifestInvalidError } from './errors.js';
 
 /**
  * Loads and VALIDATES the checked-in `.devdigest/agents/<slug>.yaml` manifest
@@ -11,7 +11,7 @@ import { RunnerError } from './errors.js';
  * content by the time it reaches CI — it is schema-validated with the same
  * `AgentManifest` Zod contract before any of its fields (system prompt, model,
  * ci_fail_on) are used to build a review. Fail clearly (a descriptive
- * `RunnerError`) rather than silently defaulting or partially trusting it.
+ * `ManifestInvalidError`, reported as `manifest_invalid`) rather than silently defaulting or partially trusting it.
  */
 
 export type { AgentManifest } from '@devdigest/shared';
@@ -29,16 +29,16 @@ export function findManifestPath(devdigestDir: string, deps: FsDeps = {}): strin
   try {
     entries = readDir(agentsDir) as unknown as string[];
   } catch (err) {
-    throw new RunnerError(
+    throw new ManifestInvalidError(
       `Agent manifest directory not found: ${agentsDir} (${(err as Error).message})`,
     );
   }
   const yamlFiles = entries.filter((f) => f.endsWith('.yaml') || f.endsWith('.yml'));
   if (yamlFiles.length === 0) {
-    throw new RunnerError(`No agent manifest (*.yaml) found in ${agentsDir}`);
+    throw new ManifestInvalidError(`No agent manifest (*.yaml) found in ${agentsDir}`);
   }
   if (yamlFiles.length > 1) {
-    throw new RunnerError(
+    throw new ManifestInvalidError(
       `Expected exactly one agent manifest in ${agentsDir}, found ${yamlFiles.length}: ${yamlFiles.join(', ')}`,
     );
   }
@@ -52,7 +52,7 @@ export function loadAgentManifest(manifestPath: string, deps: FsDeps = {}): Agen
   try {
     raw = readFile(manifestPath, 'utf8') as unknown as string;
   } catch (err) {
-    throw new RunnerError(
+    throw new ManifestInvalidError(
       `Cannot read agent manifest at ${manifestPath}: ${(err as Error).message}`,
     );
   }
@@ -61,7 +61,7 @@ export function loadAgentManifest(manifestPath: string, deps: FsDeps = {}): Agen
   try {
     parsed = parseYaml(raw);
   } catch (err) {
-    throw new RunnerError(
+    throw new ManifestInvalidError(
       `Agent manifest at ${manifestPath} is not valid YAML: ${(err as Error).message}`,
     );
   }
@@ -71,7 +71,7 @@ export function loadAgentManifest(manifestPath: string, deps: FsDeps = {}): Agen
     const issues = result.error.issues
       .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
       .join('; ');
-    throw new RunnerError(`Agent manifest at ${manifestPath} failed validation: ${issues}`);
+    throw new ManifestInvalidError(`Agent manifest at ${manifestPath} failed validation: ${issues}`);
   }
   return result.data;
 }

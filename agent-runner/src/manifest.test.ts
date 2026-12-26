@@ -74,4 +74,84 @@ ci_fail_on: "sometimes"
     const manifestPath = path.join(dir, 'agents', 'broken.yaml');
     expect(() => loadAgentManifest(manifestPath)).toThrow(RunnerError);
   });
+
+  it('rejects invalid skill slugs (must match ^[a-z0-9][a-z0-9-]{0,63}$)', () => {
+    // Valid slugs: lowercase alphanumeric + hyphens, starts with alphanumeric, max 64 chars
+    writeFileSync(
+      path.join(dir, 'agents', 'bad-skills.yaml'),
+      `
+name: "Agent with bad skills"
+provider: "openrouter"
+model: "gpt-4"
+system_prompt: "Review"
+skills:
+  - "InvalidCapital"
+  - "skill_with_underscore"
+  - "123-starts-with-number"
+strategy: "auto"
+ci_fail_on: "critical"
+`,
+    );
+
+    expect(() => loadManifest(dir)).toThrow(RunnerError);
+    expect(() => loadManifest(dir)).toThrow(/failed validation/i);
+  });
+
+  it('accepts valid skill slugs', () => {
+    writeFileSync(
+      path.join(dir, 'agents', 'good-skills.yaml'),
+      `
+name: "Agent with valid skills"
+provider: "openrouter"
+model: "gpt-4"
+system_prompt: "Review"
+skills:
+  - "security-basics"
+  - "performance-audit"
+  - "best-practices"
+  - "a"
+  - "1test2"
+strategy: "auto"
+ci_fail_on: "critical"
+`,
+    );
+
+    const manifest = loadManifest(dir);
+    expect(manifest.skills).toEqual(['security-basics', 'performance-audit', 'best-practices', 'a', '1test2']);
+  });
+
+  it('allows empty skills array', () => {
+    writeFileSync(
+      path.join(dir, 'agents', 'no-skills.yaml'),
+      `
+name: "Agent with no skills"
+provider: "openrouter"
+model: "gpt-4"
+system_prompt: "Review"
+skills: []
+strategy: "auto"
+ci_fail_on: "critical"
+`,
+    );
+
+    const manifest = loadManifest(dir);
+    expect(manifest.skills).toEqual([]);
+  });
+
+  it('allows null/missing skills field (transforms to empty array)', () => {
+    writeFileSync(
+      path.join(dir, 'agents', 'null-skills.yaml'),
+      `
+name: "Agent without skills field"
+provider: "openrouter"
+model: "gpt-4"
+system_prompt: "Review"
+strategy: "auto"
+ci_fail_on: "critical"
+`,
+    );
+
+    const manifest = loadManifest(dir);
+    expect(manifest.skills).toEqual([]);
+  });
 });

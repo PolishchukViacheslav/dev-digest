@@ -18,7 +18,8 @@
  * real world and maps the result onto `process.exitCode`.
  */
 import path from 'node:path';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { OpenRouterProvider } from '@devdigest/reviewer-core';
 import { runCi, type PostAs } from './run.js';
 
@@ -53,21 +54,38 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     console.error(`[agent-runner] FAILED: ${result.error}`);
   } else {
     console.log(
-      `[agent-runner] findings=${result.artifact.findings_count} blockers=${result.blockers} ` +
+      `[agent-runner] findings=${result.artifact.outcome.findings_count} blockers=${result.blockers} ` +
         `gateTriggered=${result.gateTriggered} posted=${result.posted.kind}`,
     );
   }
   return result.exitCode;
 }
 
+/**
+ * True when the module at `moduleUrl` is the script Node was started with (`argv1`). Node resolves the
+ * entry script through symlinks and gives `import.meta.url` as a percent-encoded file URL, so both
+ * sides are compared in that form: a checkout path with spaces or a symlinked `.devdigest/` must
+ * still run the review. A check that silently fails here would end the CI job green with no review
+ * (fail open), so the comparison never relies on string-building a URL by hand.
+ */
+export function isEntryModule(moduleUrl: string, argv1: string | undefined): boolean {
+  if (!argv1) return false;
+  // `node .devdigest/runner/index` also starts index.js: try the extensions Node adds to the entry.
+  for (const candidate of [argv1, `${argv1}.js`, `${argv1}.mjs`]) {
+    let real: string;
+    try {
+      real = realpathSync(candidate);
+    } catch {
+      continue;
+    }
+    if (pathToFileURL(real).href === moduleUrl) return true;
+  }
+  return pathToFileURL(path.resolve(argv1)).href === moduleUrl;
+}
+
 // Only run when executed directly (CI), never on import (tests import `main`
 // / `runCi` directly and drive them with injected fixtures).
-const isDirectRun =
-  typeof process !== 'undefined' &&
-  process.argv[1] != null &&
-  import.meta.url === `file://${process.argv[1]}`;
-
-if (isDirectRun) {
+if (isEntryModule(import.meta.url, process.argv[1])) {
   main().then(
     (code) => {
       process.exitCode = code;
