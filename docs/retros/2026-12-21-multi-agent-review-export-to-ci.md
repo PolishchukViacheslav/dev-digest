@@ -147,7 +147,7 @@ The two diffs below do not overlap: PR #17 is measured from main, and PR #18 fro
 Roughly a third of each PR is tests, and another ~4k lines per PR are drizzle's generated schema snapshots.
 
 After the review (2026-12-26) agent-runner moved to its own PR, #19 (33 files, +5,464 −38 with the runner's CI job and
-the runner-facing contracts), merged before #18. #18 then shows 182 files, +21,816 −211 against `main`, with no
+the runner-facing contracts), merged before #18. #18 then shows 182 files, +21,882 −211 against `main`, with no
 `agent-runner/` file.
 
 ## What went wrong, measured
