@@ -15,6 +15,8 @@ See also: `insights/gotchas.md` for known quirks at project start.
 
 2026-12-20 — The CLI entry check ``import.meta.url === `file://${process.argv[1]}` `` FAILS OPEN: Node gives `import.meta.url` percent-encoded and resolved through symlinks, so from a checkout path with a space (or a symlinked `.devdigest/`) the check was false, `main()` never ran and the job exited 0 with no review (verified on the old bundle). `isEntryModule` compares `pathToFileURL(realpathSync(argv1)).href` (also tries `.js`); `src/index.test.ts` runs the built `dist/index.js` from a spaced and a symlinked path and is skipped only when dist is missing. ref: agent-runner/src/index.ts `isEntryModule`
 
+2026-12-26 — The shared contracts compiled from `server/src/vendor/shared/` import `zod`, which tsc resolves by walking up from the importing file to `server/node_modules`, so `pnpm typecheck` here passed only where the server was installed. In a checkout with only agent-runner and reviewer-core deps (the `agent-runner.yml` CI job) it failed with dozens of `Cannot find module 'zod'` errors in `vendor/shared/contracts/*.ts`; vitest and ncc resolved it without help. Fix: `zod` / `zod/*` → `./node_modules/zod` in the tsconfig `paths`, as reviewer-core has — the one deliberate difference from server/tsconfig.json's alias block (supersedes "mirrors … verbatim" in the 2026-07-08 Codebase Patterns entry). Check any resolution change with `server/node_modules` absent. ref: agent-runner/tsconfig.json:25
+
 ## Codebase Patterns
 
 2026-07-08 — `agent-runner/tsconfig.json` intentionally mirrors `server/tsconfig.json`'s compiler options and path-alias block verbatim (aliasing `@devdigest/reviewer-core` → `../reviewer-core/src/index.ts` and `@devdigest/shared` → `../server/src/vendor/shared/index.ts`), so both consumers resolve the exact same source files. `agent-runner/vitest.config.ts` re-declares the same two aliases (vitest/vite doesn't read `tsconfig.json` paths automatically) — matches the pattern already used in `reviewer-core/vitest.config.ts`. ref: agent-runner/tsconfig.json:21
@@ -46,6 +48,8 @@ See also: `insights/gotchas.md` for known quirks at project start.
 2026-12-20 — CI acceptance fixes: memory fenced as untrusted data (CI-AC14), typed error classes for `error_kind` and secret redaction in the artifact (CI-AC16), `ci_fail_on: never` test (CI-AC12) — 2 entries
 
 2026-12-20 — security fixes: fail-closed entry check, exact generated-path diff filter, single reviewer-core memory fence; bundle rebuilt. Files: agent-runner/src/index.ts, diff.ts, memory.ts (+ tests).
+
+2026-12-26 — runner moved into its own PR with a CI job (typecheck, tests, bundle build) — 1 entry
 
 ## Open Questions
 
