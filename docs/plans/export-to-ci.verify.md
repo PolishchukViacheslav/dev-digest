@@ -139,3 +139,13 @@ Both features on one branch (multi-agent review merged in), stack on API :3201 /
 - The same PR's CI run ingested by Refresh shows in CI Runs with Trace and Actions links in view at 1440 px (`9b14ed5`), and its trace opens in the shared drawer with CI provenance.
 - Sidebar GLOBAL shows Memory, Multi-Agent Review, Agent Performance and CI Runs; the export wizard's four steps are captured in `specs/assets/export-to-ci/screens/export-wizard-*.png`.
 - Merging into `main` and the post-merge product check stay with the owner (DC-9, DC-10).
+
+## Addendum — review follow-ups (2026-12-26)
+
+| Item | Evidence | Commit |
+|---|---|---|
+| CI-AC39 (P1, new) | An export always writes `provider: openrouter` and the agent's model as an OpenRouter id (`claude-sonnet-4-5-20250929` → `anthropic/claude-sonnet-4.5`, `gpt-4o` → `openai/gpt-4o`, OpenRouter and vendor-prefixed ids kept). `server/test/ci-domain.test.ts` manifest cases; `server/test/ci-export-service.test.ts` previews an Anthropic agent and reads `provider: openrouter` from the manifest file. Decision Q26 | eea418a |
+| Runner in its own PR (Q27) | `agent-runner/` ships before this PR, with its CI job `.github/workflows/agent-runner.yml` (typecheck, ncc build, tests on a checkout with only the runner's and reviewer-core's dependencies). Its first commit is the reference package unchanged, the next one holds our changes. This branch merged it at a88eed2; afterwards no `agent-runner/` file is left in this PR's diff | a88eed2 |
+| Runner typecheck in a clean checkout | Without `server/node_modules`, tsc failed with `Cannot find module 'zod'` in `vendor/shared`. Fixed by a `zod` path in `agent-runner/tsconfig.json`; 102 tests pass after the build | runner PR |
+
+Counts after this addendum: P1 21/21, P2 17/17, P3 1/1 — **39/39 closed**.
