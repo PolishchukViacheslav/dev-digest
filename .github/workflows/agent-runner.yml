@@ -6,7 +6,8 @@
 # through tsconfig path aliases, so changes there are in the path filter too.
 # reviewer-core's source imports `openai`, which resolves from
 # reviewer-core/node_modules: install its deps as well (npm). The build step
-# proves the ncc bundle (dist/index.js, the file the export ships) still builds.
+# proves the ncc bundle (dist/index.js, the file the export ships) still builds,
+# and the tests then run that bundle.
 name: agent-runner
 
 on:
@@ -61,6 +62,8 @@ jobs:
 
       - run: pnpm typecheck
 
-      - run: pnpm test
-
+      # Build before the tests: src/index.test.ts runs the built dist/index.js from a path with a
+      # space and through a symlink, and skips itself when dist/ is missing.
       - run: pnpm build
+
+      - run: pnpm test
