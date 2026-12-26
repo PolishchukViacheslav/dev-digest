@@ -7,8 +7,8 @@
 |---|---|
 | Status | Approved (2026-12-20, by the product owner) |
 | Owner | Product owner (decisions relayed by the main session) |
-| Date | 2026-12-20 · updated 2026-12-20 |
-| Packages | server · client · agent-runner (new package) · shared contracts (`@devdigest/shared`: server source + client manual copy). reviewer-core is consumed unchanged by B (its memory prompt section is worktree A's). e2e and mcp-server are not touched. |
+| Date | 2026-12-20 · updated 2026-12-26 (review follow-ups: CI-AC39, decisions Q26 and Q27) |
+| Packages | server · client · agent-runner (new package, shipped in its own pull request before this one, Q27) · shared contracts (`@devdigest/shared`: server source + client manual copy). reviewer-core is consumed unchanged by B (its memory prompt section is worktree A's). e2e and mcp-server are not touched. |
 | Related | Sibling spec `specs/multi-agent-review.md` (worktree A, merges first; same shared table). Reference commits on the upstream remote, ideas only: `0574487` (export to CI), `b37f060` (review config taken from the base branch). Plan to come: `docs/plans/export-to-ci.md`. Retro row: `docs/retros/ledger.md`. |
 | AC prefix | CI |
 
@@ -252,7 +252,8 @@ commit, then server, client, reviewer-core and agent-runner are typechecked. Own
 
 **Changed: `AgentManifest`** (eval-ci.ts, owner B). It is the one schema both the studio and agent-runner validate with;
 agent-runner imports it through its path alias and keeps no copy.
-`AgentManifest { name: string ≥1, provider (default openrouter), model: string ≥1, system_prompt: string,
+`AgentManifest { name: string ≥1, provider (default openrouter; an export always writes openrouter, CI-AC39),
+model: string ≥1 (an OpenRouter model id in an export), system_prompt: string,
 skills: slug[] (slug = ^[a-z0-9][a-z0-9-]{0,63}$; null/missing → []), strategy: auto|single-pass|map-reduce,
 ci_fail_on: never|critical|warning|any (default critical), manifest_version: int ≥ 1 (NEW: the agent config version at
 export; optional for older files) }`.
@@ -406,8 +407,9 @@ for the other targets, and test suites that already exist (agent-runner's upstre
 | CI-AC36 | P2 | WHEN the user opens "Trace" on CI Runs or "View trace" for a CI run, the system SHALL show the run's trace with Source "CI", manifest version, model, provider, short head commit SHA, runner and dependency versions and a link to the GitHub Actions run, followed by the run's stats, memory pulled and runner log. | UI check after DC-12 (after B is updated from A, which provides the shared drawer) |
 | CI-AC37 | P2 | WHEN the user selects CircleCI, Jenkins or Generic CLI as the target, the system SHALL use `.circleci/config.yml`, `Jenkinsfile` or `.devdigest/run-review.sh` (documented command `.devdigest/run-review.sh --pr <number>`) as the editable CI file in Preview, and on Configure SHALL replace the trigger chips with a note that pull-request builds are chosen in that CI system, keeping "Post results as" and the required-check callout. | UI check for each target · command: preview response per target lists the CI file |
 | CI-AC38 | P2 | The generated CircleCI, Jenkins and Generic CLI files SHALL run the same bundled runner under `.devdigest/runner/` and nothing else. They SHALL take `OPENROUTER_API_KEY` and the GitHub token only from that system's secret store or the caller's environment, never writing them in the file. They SHALL pass the repository and the PR number to the runner only through environment variables, validated as `owner/name` and a positive integer, and skip the review on non-PR builds. They SHALL keep the runner's exit code as the job result and keep `devdigest-result.json` as a build artifact of that system. | command on the generated files: runner path present; no secret literal (`sk-or-`, `ghp_`); no PR title, body or branch text interpolated; `bash -n .devdigest/run-review.sh`; `.devdigest/run-review.sh --pr abc` exits non-zero with a usage message; `circleci config validate` when the CircleCI CLI is installed. Not live-checked (decision Q1) |
+| CI-AC39 | P1 | WHEN the system builds the manifest for an export, it SHALL write provider `openrouter` and the agent's model as an OpenRouter model id, whatever provider the agent uses in the studio, so the Preview, the committed manifest and the CI run name the same provider and model. | test: `server/test/ci-domain.test.ts` manifest cases for OpenRouter, Anthropic and OpenAI agents · test: `server/test/ci-export-service.test.ts` Preview of an Anthropic agent shows `provider: openrouter` and an `anthropic/…` model |
 
-Count: 38 criteria (20 P1, 17 P2, 1 P3).
+Count: 39 criteria (21 P1, 17 P2, 1 P3). CI-AC39 was added after the review of 2026-12-26.
 
 ## Non-functional
 
@@ -644,12 +646,23 @@ their numbers are kept for the references above.
 - **Q24** Run history and CI-tab history show the 20 newest runs, without pagination.
 - **Q25** A lower cost is green and a higher cost red on both screens.
 
+Follow-ups from the review of 2026-12-26:
+
+- **Q26** An export always writes `provider: openrouter`, because the runner calls OpenRouter only and the target
+  repository holds only `OPENROUTER_API_KEY`. The model becomes an OpenRouter id: OpenRouter ids and ids that already
+  have a vendor prefix are kept, OpenAI ids get `openai/`, and Anthropic ids get `anthropic/` without the date or
+  `-latest` suffix and with dots between version digits (`claude-sonnet-4-5-20250929` → `anthropic/claude-sonnet-4.5`).
+  A model OpenRouter does not serve fails the CI run with `llm_error`, like any other model error (CI-AC39).
+- **Q27** agent-runner ships in its own pull request, merged before this one, so this feature's diff holds only the
+  studio side. That pull request also adds the runner's CI job (`.github/workflows/agent-runner.yml`: typecheck,
+  tests, bundle build).
+
 ## Traceability
 
 Filled after implementation from the plan-verifier's final matrix. Until then the live copy is the AC coverage table in
 `docs/plans/export-to-ci.md`.
 
-From the final plan-verifier matrix (`docs/plans/export-to-ci.verify.md`, 2026-12-21). Short paths: `S/` = `server/src/`, `T/` = `server/test/`, `C/` = `client/src/`, `R/` = `agent-runner/src/`, `Tab/` = `client/src/app/agents/[id]/_components/AgentEditor/_components/`. All 38 ACs closed; the live rows were confirmed on the demo repository.
+From the final plan-verifier matrix (`docs/plans/export-to-ci.verify.md`, 2026-12-21). Short paths: `S/` = `server/src/`, `T/` = `server/test/`, `C/` = `client/src/`, `R/` = `agent-runner/src/`, `Tab/` = `client/src/app/agents/[id]/_components/AgentEditor/_components/`. All 39 ACs closed; the live rows were confirmed on the demo repository. CI-AC39 was added and closed after the review of 2026-12-26.
 
 | AC-ID | Plan task | Test / check | Commit | Status |
 |---|---|---|---|---|
@@ -691,6 +704,7 @@ From the final plan-verifier matrix (`docs/plans/export-to-ci.verify.md`, 2026-1
 | CI-AC36 | T1, T2, M4 | `TraceBody.test.tsx:151,170`; `CiRunsView.test.tsx:138`; `StatsTab.test.tsx:242`; `CiTab.test.tsx:280`; `T/ci-domain.test.ts:795` | 772bcad | closed · real-run check after DC-12 |
 | CI-AC37 | T2, T3 | `T/ci-domain.test.ts:535`; `ExportWizard.test.tsx:348` (CircleCI only in the UI test) | 9c6ecf8, 0430515 | closed |
 | CI-AC38 | T2 | `T/ci-domain.test.ts:285-531` (runs the generated shell for real) | 0776071, 772bcad | closed (`circleci config validate` not run; it is optional) |
+| CI-AC39 | review follow-up (Q26) | `T/ci-domain.test.ts` manifest: "always names OpenRouter and an OpenRouter model id…", "maps model ids to OpenRouter ids…"; `T/ci-export-service.test.ts` "previews an Anthropic agent with provider openrouter…" | this change (see `docs/plans/export-to-ci.verify.md`, review addendum) | closed |
 
 ## Self-check
 
@@ -706,4 +720,4 @@ From the final plan-verifier matrix (`docs/plans/export-to-ci.verify.md`, 2026-1
 - [x] No implementation detail. Paths appear only as evidence, in the target-file contract and in the Ownership and
   Merge sections, which the brief requires. No function names or task steps.
 - [x] Status is Approved: no clarification marker remains, and the owner's approval was relayed on 2026-12-20
-- [x] Traceability table lists every AC-ID (CI-AC1 … CI-AC38)
+- [x] Traceability table lists every AC-ID (CI-AC1 … CI-AC39)

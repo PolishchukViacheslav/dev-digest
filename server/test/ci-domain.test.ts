@@ -9,7 +9,8 @@
 //   under bash with a stub runner: PR_NUMBER exported, head SHA read from the shell, bad PR numbers refused (CI-AC38)
 // - each CI target writes to its own CI file path (CI-AC37)
 // - AgentManifest has exactly one definition, in the shared contract (CI-AC8)
-// - manifest: built from the agent, validated, YAML round-trips, skill slugs deduplicated and never paths
+// - manifest: built from the agent, validated, YAML round-trips, skill slugs deduplicated and never paths;
+//   provider always openrouter and the model an OpenRouter id, whatever the agent's studio provider (CI-AC39)
 // - agent slug and manifest path rules
 // - memory.jsonl: one CiMemoryEntry per line, newest first, <= 200 lines, <= 256 KB, empty file for no entries (CI-AC15)
 // - a repository that is not private never receives global entries learned in other repositories (or of unknown origin)
@@ -46,7 +47,7 @@ import {
   generateCiFile,
 } from '../src/modules/ci/domain/ci-files.js';
 import { verifyArtifact } from '../src/modules/ci/domain/artifact-check.js';
-import { buildManifest, manifestToYaml, manifestPath } from '../src/modules/ci/domain/manifest.js';
+import { buildManifest, manifestToYaml, manifestPath, openRouterModelId } from '../src/modules/ci/domain/manifest.js';
 import { agentSlug, assignSkillSlugs, deduplicateSlugs } from '../src/modules/ci/domain/slug.js';
 import { memoryToJsonl, estimateMemoryBytes } from '../src/modules/ci/domain/memory-export.js';
 import { buildIngestRecord } from '../src/modules/ci/domain/ingest-record.js';
@@ -635,6 +636,37 @@ describe('manifest', () => {
   it('refuses an agent without a model instead of writing an invalid manifest', () => {
     // the shared schema requires a non-empty model
     expect(() => buildManifest({ ...agent, model: '' })).toThrow();
+  });
+
+  it('always names OpenRouter and an OpenRouter model id, whatever provider the agent uses in the studio', () => {
+    // the runner calls OpenRouter only, so an Anthropic or OpenAI agent is exported with the matching OpenRouter id
+    expect(buildManifest({ ...agent, provider: 'anthropic', model: 'claude-sonnet-4-5-20250929' })).toMatchObject({
+      provider: 'openrouter',
+      model: 'anthropic/claude-sonnet-4.5',
+    });
+    expect(buildManifest({ ...agent, provider: 'openai', model: 'gpt-4o' })).toMatchObject({
+      provider: 'openrouter',
+      model: 'openai/gpt-4o',
+    });
+    // the YAML the preview shows and the PR commits carries the same provider and model
+    const yaml = yamlParse(manifestToYaml(buildManifest({ ...agent, provider: 'anthropic', model: 'claude-3-5-haiku-latest' })));
+    expect(yaml).toMatchObject({ provider: 'openrouter', model: 'anthropic/claude-3.5-haiku' });
+  });
+
+  it('maps model ids to OpenRouter ids and keeps ids that are already OpenRouter ids', () => {
+    // OpenRouter agents and vendor-prefixed ids pass through unchanged
+    expect(openRouterModelId('openrouter', 'deepseek/deepseek-v4-flash')).toBe('deepseek/deepseek-v4-flash');
+    expect(openRouterModelId('openrouter', 'm-1')).toBe('m-1');
+    expect(openRouterModelId('anthropic', 'anthropic/claude-opus-4.1')).toBe('anthropic/claude-opus-4.1');
+    // Anthropic ids lose the date suffix and use dots between version digits, as OpenRouter names them
+    expect(openRouterModelId('anthropic', 'claude-sonnet-4-20250514')).toBe('anthropic/claude-sonnet-4');
+    expect(openRouterModelId('anthropic', 'claude-opus-4-1-20250805')).toBe('anthropic/claude-opus-4.1');
+    expect(openRouterModelId('anthropic', 'claude-3-7-sonnet-20250219')).toBe('anthropic/claude-3.7-sonnet');
+    // OpenAI ids only get the vendor prefix, dated ids included
+    expect(openRouterModelId('openai', 'gpt-4o-2024-08-06')).toBe('openai/gpt-4o-2024-08-06');
+    expect(openRouterModelId('openai', 'o3-mini')).toBe('openai/o3-mini');
+    // an empty model stays empty, so the schema still refuses it
+    expect(openRouterModelId('anthropic', '  ')).toBe('');
   });
 });
 

@@ -2,6 +2,7 @@
 // - preview lists manifest, skills, memory, runner (size only) and the CI file, in that order (CI-AC3)
 // - only the CI file is editable; runner files carry no contents; an empty memory.jsonl is still listed (CI-AC15)
 // - the manifest carries the agent's ci_fail_on, version and strategy (CI-AC23); skill slugs come from skill names
+// - the previewed manifest of an Anthropic agent names provider openrouter and the OpenRouter model id (CI-AC39)
 // - preview refuses an unknown agent, an unimported repo and a missing runner bundle
 // - open_pr writes one commit on devdigest/ci and opens a PR, or adds a commit to the open one (CI-AC5, CI-AC24)
 // - with no open PR the branch is reset to the default branch and a new PR is opened (CI-AC24, Q21)
@@ -233,6 +234,14 @@ describe('CiExportService', () => {
         strategy: 'map-reduce',
         skills: ['sql-injection', 'xss'],
       });
+    });
+
+    it('previews an Anthropic agent with provider openrouter and its OpenRouter model id, the manifest CI runs (CI-AC39)', async () => {
+      agents.agent = { ...AGENT, provider: 'anthropic', model: 'claude-sonnet-4-5-20250929' };
+      const { files } = await service.preview(WS, AGENT.id, input({ action: 'preview' }));
+      const manifest = yamlParse(files[0]!.contents!);
+      // the runner calls OpenRouter only, so the file the owner reviews already names OpenRouter and its model id
+      expect(manifest).toMatchObject({ provider: 'openrouter', model: 'anthropic/claude-sonnet-4.5' });
     });
 
     it('refuses an unknown agent, an unimported repo and a missing runner bundle with a coded error', async () => {
