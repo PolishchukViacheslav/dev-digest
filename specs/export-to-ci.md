@@ -653,7 +653,7 @@ Follow-ups from the review of 2026-12-26:
   have a vendor prefix are kept, OpenAI ids get `openai/`, and Anthropic ids get `anthropic/` without the date or
   `-latest` suffix and with dots between version digits (`claude-sonnet-4-5-20250929` → `anthropic/claude-sonnet-4.5`).
   A model OpenRouter does not serve fails the CI run with `llm_error`, like any other model error (CI-AC39).
-- **Q27** agent-runner ships in its own pull request, merged before this one, so this feature's diff holds only the
+- **Q27** agent-runner ships in its own pull request (#19), merged before this one, so this feature's diff holds only the
   studio side. That pull request also adds the runner's CI job (`.github/workflows/agent-runner.yml`: typecheck,
   tests, bundle build).
 

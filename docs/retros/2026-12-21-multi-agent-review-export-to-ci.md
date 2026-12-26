@@ -79,6 +79,54 @@ differs per agent. Wall-clock is ×0.41, but that is provider latency variance, 
   - Refresh ingested the run: PR, head SHA, cost $0.0006, 31 s, Actions link.
 - **OpenRouter spend on these checks:** ≈ $0.0094 in total.
 
+## Parallel vs sequential (added 2026-12-26)
+
+The 1-vs-3 comparison above is about the product. This one is about the build: what building the two features in
+parallel worktrees gave compared with building them one after the other. Only the parallel build happened, so its
+numbers are measured and the sequential ones are estimated from the same journals.
+
+| | Parallel (measured) | Sequential (estimate) | Difference |
+|---|---|---|---|
+| Active time | 281.7 min (4 h 42 m) in a 321.6 min window (18:48 → 00:10) | 376–446 min (6 h 16 m – 7 h 26 m) | parallel saved 1.6–2.7 h (25–37 %) |
+| A and B work at the same time | 88–133 active min | 0 | |
+| Tokens, total | 688.1 M | 596.9–663.5 M | parallel +4–15 % |
+| Output tokens | 3.58 M | 3.31–3.49 M | parallel +2.5–8 % |
+
+**Method.** Every journal record of the run is labelled:
+- **A** or **B:** work on one feature (the A and B headless sessions with their subagents, and the main session and
+  its subagents up to 00:10);
+- **both:** the merge, joint reviews, and the spec and plan work for both features;
+- **shared:** reading the lesson and the owner's Q&A.
+
+Active time and tokens are then counted per label:
+- **Active time.** A gap of ≤ 300 s between two records of one agent counts as active time. Intervals are unioned per
+  label, so agents running at the same time are counted once.
+- **Tokens.** They are counted once per message id. The eval repeat runs (1.7 M tokens) are left out.
+
+Two labelling rules give the ranges:
+- **Literal:** markers in each subagent's prompt.
+- **Refined:** where each subagent's own tool calls went. 8 subagents named both worktrees in their prompt but
+  worked on one.
+
+The sequential estimate is built as follows:
+- **Time.** Start from the measured active union. Add back the time A and B ran at the same time, plus the 35 min in
+  which the spec and plan agents of A and B ran side by side, because one after the other they would not overlap.
+  Subtract the 4–29 merge minutes that no other work covered.
+- **Tokens.** Subtract from the parallel total the main session's merge and post-merge re-check messages
+  (24.5–91.2 M), which a sequential build does not need.
+- **Simpler bound.** shared + A + B active minutes gives 306–374 min. It drops the joint spec and plan time, so it
+  understates the sequential build.
+
+**What limited the gain:**
+- **The fan-out overlapped well.** The two headless sessions ran 62 and 72 min side by side.
+- **After the fan-out, the main session was the bottleneck.** It is one serial stream: 116 active min of its own. It
+  drove most of the fixes through its Opus subagents (180 active min, 374 M tokens, 54 % of all tokens), so A and B
+  fixes queued behind each other there.
+- **What only the parallel build paid:** merging A into B and re-checking after the merge. That came to 24.5–91.2 M
+  tokens and 8 conflicts, all in declared shared files.
+- **Token totals are not cost.** 98 % are cache reads. Opus wrote 2.31 M of the 3.58 M output tokens, while the
+  headless runs used Haiku 4.5 and Sonnet 5.5.
+
 ## Code change statistics (`git diff --numstat` against the right base)
 
 The two diffs below do not overlap: PR #17 is measured from main, and PR #18 from PR #17's branch.
@@ -97,6 +145,10 @@ The two diffs below do not overlap: PR #17 is measured from main, and PR #18 fro
 | **total** | **220 · +17,844 −502** | **205 · +26,919 −241** |
 
 Roughly a third of each PR is tests, and another ~4k lines per PR are drizzle's generated schema snapshots.
+
+After the review (2026-12-26) agent-runner moved to its own PR, #19 (33 files, +5,464 −38 with the runner's CI job and
+the runner-facing contracts), merged before #18. #18 then shows 182 files, +21,816 −211 against `main`, with no
+`agent-runner/` file.
 
 ## What went wrong, measured
 
@@ -122,6 +174,9 @@ Roughly a third of each PR is tests, and another ~4k lines per PR are drizzle's 
 2. **Cap test parallelism for every agent:** vitest `--maxWorkers=2`, and kill orphaned workers after each session (`ps` for vitest with ppid 1).
 3. **Put the design inventory (exact labels) into the plan briefs.** Most of the follow-up work was making the UI match the design.
 4. **Run the security reviewer before the first commit of a feature that parses untrusted diffs or generates CI files**, not after the merge.
+5. **Give each worktree its own verifying session after the fan-out** (audit → fix → check), so the post-fan-out
+   work also runs in parallel instead of queueing in one orchestrating session. Measure the next parallel run with
+   the same labelling to see whether the saved time grows.
 
 ## Eval note
 
