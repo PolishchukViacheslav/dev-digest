@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { Verdict, Finding } from './findings.js';
-import { Conformance, Provider, CiFailOn } from './knowledge.js';
+import { Verdict, Finding, Severity } from './findings.js';
+import { Conformance, Provider, CiFailOn, MemoryKind, MemorySource } from './knowledge.js';
 
 /**
  * A4 — CI / Compose / Conformance API contracts.
@@ -57,6 +57,25 @@ export type ComposeReviewPreview = z.infer<typeof ComposeReviewPreview>;
 export const CiTarget = z.enum(['gha', 'circle', 'jenkins', 'cli']);
 export type CiTarget = z.infer<typeof CiTarget>;
 
+export const CiSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
+export type CiSlug = z.infer<typeof CiSlug>;
+
+export const CiPostAs = z.enum(['github_review', 'pr_comment', 'none']);
+export type CiPostAs = z.infer<typeof CiPostAs>;
+
+export const CiVerdict = z.enum(['request_changes', 'comment', 'approve']);
+export type CiVerdict = z.infer<typeof CiVerdict>;
+
+export const CiErrorKind = z.enum([
+  'missing_api_key',
+  'llm_error',
+  'github_error',
+  'manifest_invalid',
+  'diff_unavailable',
+  'internal',
+]);
+export type CiErrorKind = z.infer<typeof CiErrorKind>;
+
 /** One generated file in the CI bundle (path + editable contents). */
 export const CiFile = z.object({
   path: z.string(),
@@ -78,17 +97,17 @@ export const AgentManifest = z.object({
   provider: Provider.default('openrouter'),
   model: z.string().min(1),
   system_prompt: z.string(),
-  // Tolerate both a missing key and an explicit `null` (YAML `skills:` with no
-  // value parses to null, which `.default([])` does NOT catch) — normalize both
-  // to an empty array so manifests without skills validate cleanly.
+  // Skills must be valid slugs; tolerate both missing/null → empty array.
   skills: z
-    .array(z.string())
+    .array(CiSlug)
     .nullish()
     .transform((v) => v ?? []),
   strategy: z.enum(['auto', 'single-pass', 'map-reduce']).default('auto'),
   // CI gate policy (see CiFailOn) — when the posted review should BLOCK
   // (REQUEST_CHANGES + fail the check) vs just comment. Default: block on critical.
   ci_fail_on: CiFailOn.default('critical'),
+  // Manifest version tracks the agent config version at export.
+  manifest_version: z.number().int().min(1).optional(),
 });
 export type AgentManifest = z.infer<typeof AgentManifest>;
 /** Caller-facing input type — `.default()` fields stay optional. */
@@ -107,6 +126,18 @@ export const CiExportInput = z.object({
 export type CiExportInput = z.infer<typeof CiExportInput>;
 /** Caller-facing input type — `.default()` fields stay optional (web hooks). */
 export type CiExportInputBody = z.input<typeof CiExportInput>;
+
+/** One entry of `.devdigest/memory.jsonl`. */
+export const CiMemoryEntry = z.object({
+  id: z.string(),
+  scope: z.enum(['repo', 'global']),
+  kind: MemoryKind,
+  content: z.string().max(2000),
+  confidence: z.number().min(0).max(1).nullable(),
+  sources: z.array(MemorySource),
+  updated_at: z.string(), // ISO-8601
+});
+export type CiMemoryEntry = z.infer<typeof CiMemoryEntry>;
 
 /** A persisted CI installation (mirrors `ci_installations`). */
 export const CiInstallation = z.object({
@@ -145,21 +176,127 @@ export const CiRun = z.object({
 });
 export type CiRun = z.infer<typeof CiRun>;
 
-/**
- * The artifact shape uploaded by the CI action (`devdigest-result.json`).
- * Ingested back on refresh to populate `ci_runs`.
+/*
+ * Bounds of the numbers in a result artifact. The artifact is untrusted input (anyone who can change
+ * the workflow can upload one) and JSON admits values no run produces: `1e400` parses to Infinity,
+ * and counts can be negative. Integer columns that store them are Postgres int4.
  */
-export const CiResultArtifact = z.object({
-  findings_count: z.number().int(),
-  critical: z.number().int().nullish(),
-  warning: z.number().int().nullish(),
-  suggestion: z.number().int().nullish(),
-  cost_usd: z.number().nullable(),
-  duration_ms: z.number().int().nullish(),
-  agent: z.string(),
-  version: z.string().nullish(),
-  pr_number: z.number().int().nullish(),
+const ARTIFACT_COUNT_MAX = 10_000;
+const ARTIFACT_LINE_MAX = 10_000_000;
+const ARTIFACT_TOKENS_MAX = 100_000_000;
+const ARTIFACT_COST_USD_MAX = 10_000;
+/** One day; the GitHub Actions job is capped at 15 minutes. */
+const ARTIFACT_DURATION_MS_MAX = 86_400_000;
+const ARTIFACT_RUN_ATTEMPT_MAX = 1_000;
+const PG_INT_MAX = 2_147_483_647;
+
+const artifactCount = () => z.number().int().nonnegative().max(ARTIFACT_COUNT_MAX);
+const artifactLine = () => z.number().int().nonnegative().max(ARTIFACT_LINE_MAX);
+const artifactTokens = () => z.number().int().nonnegative().max(ARTIFACT_TOKENS_MAX);
+/** A GitHub id (repository, workflow run): a positive integer that fits a JS number exactly. */
+const githubId = () => z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+
+/** Artifact finding. */
+export const CiArtifactFinding = z.object({
+  severity: Severity,
+  category: z.string(),
+  title: z.string().max(200),
+  file: z.string(),
+  start_line: artifactLine().nullable(),
+  end_line: artifactLine().nullable(),
 });
+export type CiArtifactFinding = z.infer<typeof CiArtifactFinding>;
+
+/** Memory pulled in the artifact (reuses RunTrace shape). */
+export const CiArtifactMemory = z.object({
+  id: z.string(),
+  scope: z.enum(['repo', 'global']),
+  kind: MemoryKind,
+  text: z.string().max(500),
+});
+export type CiArtifactMemory = z.infer<typeof CiArtifactMemory>;
+
+/** Log line in the artifact. */
+export const CiArtifactLogLine = z.object({
+  t: z.string(),
+  kind: z.enum(['info', 'tool', 'result', 'error']),
+  msg: z.string().max(500),
+});
+export type CiArtifactLogLine = z.infer<typeof CiArtifactLogLine>;
+
+/**
+ * The artifact shape uploaded by the CI runner (`devdigest-result.json`).
+ * Version 2 — the full provenance and outcome, ≤ 256 KB.
+ */
+export const CiResultArtifact = z
+  .object({
+    schema_version: z.literal(2),
+    provenance: z.object({
+      ci_system: z.enum(['gha', 'circle', 'jenkins', 'cli']),
+      repository_id: githubId().nullable(),
+      repository: z.string(),
+      pr_number: z.number().int().positive().max(PG_INT_MAX),
+      head_sha: z.string().regex(/^[a-f0-9]{40}$/),
+      config_sha: z.string().regex(/^[a-f0-9]{40}$/).nullable(),
+      run_id: githubId().nullable(),
+      run_attempt: z.number().int().positive().max(ARTIFACT_RUN_ATTEMPT_MAX).nullable(),
+      agent: z.string(),
+      manifest_version: z.number().int().nonnegative().max(PG_INT_MAX).nullable(),
+      skills: z.array(CiSlug),
+      model: z.string(),
+      provider: z.string(),
+      runner_version: z.string(),
+      dependencies: z.object({ reviewer_core: z.string(), node: z.string() }),
+    }),
+    outcome: z.object({
+      status: z.enum(['succeeded', 'no_findings', 'failed']),
+      error_kind: CiErrorKind.nullable(),
+      posted_as: CiPostAs,
+      verdict: CiVerdict.nullable(),
+      fail_on: CiFailOn.nullable(),
+      gate_triggered: z.boolean().nullable(),
+      blockers: artifactCount().nullable(),
+      // The counts are informational: ingest derives them from `findings` (the runner writes them that way).
+      findings_count: artifactCount(),
+      critical: artifactCount(),
+      warning: artifactCount(),
+      suggestion: artifactCount(),
+      findings: z.array(CiArtifactFinding).max(50),
+      grounding: z.object({ kept: artifactCount(), dropped: artifactCount() }).nullable(),
+      tokens_in: artifactTokens().nullable(),
+      tokens_out: artifactTokens().nullable(),
+      cost_usd: z.number().finite().nonnegative().max(ARTIFACT_COST_USD_MAX).nullable(),
+      duration_ms: z.number().int().nonnegative().max(ARTIFACT_DURATION_MS_MAX),
+      memory_pulled: z.array(CiArtifactMemory).max(10),
+      log: z.array(CiArtifactLogLine).max(200),
+    }),
+  })
+  .superRefine((artifact, ctx) => {
+    // For gha, repository_id, run_id and run_attempt are required.
+    if (artifact.provenance.ci_system === 'gha') {
+      if (artifact.provenance.repository_id === null || artifact.provenance.repository_id === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['provenance', 'repository_id'],
+          message: 'required for gha',
+        });
+      }
+      if (artifact.provenance.run_id === null || artifact.provenance.run_id === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['provenance', 'run_id'],
+          message: 'required for gha',
+        });
+      }
+      if (artifact.provenance.run_attempt === null || artifact.provenance.run_attempt === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['provenance', 'run_attempt'],
+          message: 'required for gha',
+        });
+      }
+    }
+  });
 export type CiResultArtifact = z.infer<typeof CiResultArtifact>;
 
 // ===========================================================================
