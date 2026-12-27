@@ -67,6 +67,8 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-20 — jsdom keeps CSS variables in inline styles (`el.style.color === "var(--ok)"`), so `expect(el).toHaveStyle({ color: "var(--ok)" })` asserts a token colour (green/amber accept rate, red/green cost delta) without a `data-*` hook (client/src/components/AcceptRate/AcceptRate.test.tsx:11)
 - 2026-12-20 — `vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })` keeps RTL's timeout real, but `waitFor`/`findBy` poll with `setInterval` too, so with intervals faked they re-check only on DOM mutations: `await waitFor(() => expect(requestCount).toBe(2))` after `advanceTimersByTime` times out though the request was made → make each tick change visible text (a different mocked result) and `findByText` it (client/src/app/ci-runs/_components/CiRunsView/CiRunsView.test.tsx, auto-refresh test)
 - 2026-12-20 — Biome 2.6.7: `export` in a test file is an ERROR (`noExportsInTest`, fails `pnpm lint`), while an unexported helper component in a test (a `useAgent` harness) is only a `useComponentExportOnlyModules` warning → keep test harness components unexported (client/src/app/agents/[id]/_components/AgentEditor/_components/CiTab/CiTab.test.tsx:158)
+- 2026-12-27 — the Stats tab test fakes only `Date` (`vi.useFakeTimers({ toFake: ["Date"] })` + `setSystemTime`) so captions ("Nov 28 – now", year shown only outside the current UTC year) stay fixed while `findBy`/`waitFor` keep real timers; the toolbar caption renders only after the stats load, and the picker button repeats the custom range text, so `findByText(/No data before …/)` first and expect two matches for the range → wait on the caption's own text, not the range (client/src/app/agents/[id]/_components/AgentEditor/_components/StatsTab/StatsTab.test.tsx:20). A trace drawer open over the tab hides it from role queries: use `{ hidden: true }`
+- 2026-12-27 — a view test that needs the URL to change (sort and window live in `?sort=&dir=&days=`) can mock `next/navigation` with a store: `router.replace` sets the query and `useSearchParams` reads it through `React.useSyncExternalStore`, so header clicks and the picker re-render the real hooks without a Next router; the factory must be `async` to import React. A sortable `<table>` makes `getByRole("columnheader", { name })` unreliable when the title is a button with its own `aria-label` → find the button and `.closest("th")` to assert `aria-sort` (client/src/app/agent-performance/_components/AgentPerformanceView/AgentPerformanceView.test.tsx:21)
 
 ## Recurring Errors & Fixes
 <!-- Exact error → root cause → fix -->
@@ -110,6 +112,8 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-20 — Multi-Agent design-fidelity pass (Configure run, results, picker, FindingCard badges, Memory) — 2 entries
 - 2026-12-20 — multi-agent gap closing (agent colour order, cost, picker, restore tests) — 1 entry
 - 2026-12-20 — in-place run traces (CI Runs, CI tab, Stats tab), CI provenance rows, suppressed severity — 1 entry
+- 2026-12-27 — agent Stats tab on the shared stats window — 1 entry
+- 2026-12-27 — Agent Performance view on the shared stats window — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
