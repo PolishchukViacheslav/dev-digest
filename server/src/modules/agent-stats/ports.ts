@@ -12,6 +12,14 @@ export interface StatsRunQuery {
   agentId?: string;
   /** Inclusive lower bound on the run / finding time. */
   since: Date;
+  /** Exclusive upper bound. */
+  until: Date;
+}
+
+/** `[since, until)` for the trace-based counts. */
+export interface StatsRange {
+  since: Date;
+  until: Date;
 }
 
 export interface StatsStore {
@@ -21,24 +29,21 @@ export interface StatsStore {
   /** Every agent of the workspace, enabled or not. */
   listAgents(workspaceId: string): Promise<StatsAgent[]>;
 
-  /** Local and CI runs that are not running, ran at or after `since`, newest first. */
+  /** Local and CI runs that are not running, ran in `[since, until)`, newest first. */
   listRuns(workspaceId: string, query: StatsRunQuery): Promise<StatsRun[]>;
 
   /**
-   * Findings produced at or after `since`: studio findings (with their triage)
+   * Findings produced in `[since, until)`: studio findings (with their triage)
    * and CI findings (never triaged), attributed to the run's / review's agent.
    */
   listFindings(workspaceId: string, query: StatsRunQuery): Promise<StatsFinding[]>;
 
-  /** The agent's newest runs of any age that are not running, newest first. */
-  recentRuns(workspaceId: string, agentId: string, limit: number): Promise<StatsRun[]>;
+  /** Time of the earliest non-running run of the agent (workspace when omitted); null when there is none. */
+  earliestRunAt(workspaceId: string, agentId?: string): Promise<Date | null>;
 
-  /** Latest run time per existing agent (any age). */
-  lastRunByAgent(workspaceId: string): Promise<Array<{ agentId: string; ranAt: Date }>>;
+  /** Per skill: how many of the agent's runs in the range recorded it in their trace. */
+  skillUsage(workspaceId: string, agentId: string, range: StatsRange): Promise<UsageCount[]>;
 
-  /** Per skill: how many of the agent's runs since `since` recorded it in their trace. */
-  skillUsage(workspaceId: string, agentId: string, since: Date): Promise<UsageCount[]>;
-
-  /** Per memory text (≤ 120 chars): how many of the agent's runs since `since` pulled it. */
-  memoryUsage(workspaceId: string, agentId: string, since: Date): Promise<UsageCount[]>;
+  /** Per memory text (≤ 120 chars): how many of the agent's runs in the range pulled it. */
+  memoryUsage(workspaceId: string, agentId: string, range: StatsRange): Promise<UsageCount[]>;
 }

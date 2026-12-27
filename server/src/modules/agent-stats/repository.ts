@@ -9,10 +9,10 @@
  * CI run live in `ci_runs` (one row per agent run).
  */
 
-import { and, desc, eq, gte, isNotNull, max, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, lt, min, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
-import type { StatsAgent, StatsFinding, StatsRun, StatsRunQuery, StatsStore, UsageCount } from './ports.js';
+import type { StatsAgent, StatsFinding, StatsRange, StatsRun, StatsRunQuery, StatsStore, UsageCount } from './ports.js';
 import { toCiFindings, toStatsRun, toStudioFinding, toUsageCounts } from './mapper.js';
 
 /** `### Skill: <name> (<type>)` headings in `prompt_assembly.skills` (local and CI traces). */
@@ -30,6 +30,7 @@ const runColumns = {
   prNumber: sql<number | null>`coalesce(${t.pullRequests.number}, ${t.ciRuns.prNumber})`,
   model: t.agentRuns.model,
   costUsd: t.agentRuns.costUsd,
+  costSource: t.agentRuns.costSource,
   durationMs: t.agentRuns.durationMs,
   tokensIn: t.agentRuns.tokensIn,
   tokensOut: t.agentRuns.tokensOut,
@@ -74,16 +75,10 @@ export class AgentStatsRepository implements StatsStore {
         eq(t.agentRuns.workspaceId, workspaceId),
         query.agentId !== undefined ? eq(t.agentRuns.agentId, query.agentId) : undefined,
         gte(t.agentRuns.ranAt, query.since),
+        lt(t.agentRuns.ranAt, query.until),
         notRunning,
       ),
     );
-    return rows.map(toStatsRun);
-  }
-
-  async recentRuns(workspaceId: string, agentId: string, limit: number): Promise<StatsRun[]> {
-    const rows = await this.runsQuery(
-      and(eq(t.agentRuns.workspaceId, workspaceId), eq(t.agentRuns.agentId, agentId), notRunning),
-    ).limit(limit);
     return rows.map(toStatsRun);
   }
 
@@ -104,6 +99,7 @@ export class AgentStatsRepository implements StatsStore {
           eq(t.reviews.workspaceId, workspaceId),
           query.agentId !== undefined ? eq(t.reviews.agentId, query.agentId) : undefined,
           gte(t.reviews.createdAt, query.since),
+          lt(t.reviews.createdAt, query.until),
         ),
       );
 
@@ -117,28 +113,30 @@ export class AgentStatsRepository implements StatsStore {
           eq(t.agentRuns.workspaceId, workspaceId),
           query.agentId !== undefined ? eq(t.agentRuns.agentId, query.agentId) : undefined,
           gte(t.agentRuns.ranAt, query.since),
+          lt(t.agentRuns.ranAt, query.until),
         ),
       );
 
     return [...studio.map(toStudioFinding), ...ci.flatMap(toCiFindings)];
   }
 
-  async lastRunByAgent(workspaceId: string): Promise<Array<{ agentId: string; ranAt: Date }>> {
-    const rows = await this.db
-      .select({ agentId: t.agentRuns.agentId, ranAt: max(t.agentRuns.ranAt) })
+  async earliestRunAt(workspaceId: string, agentId?: string): Promise<Date | null> {
+    const [row] = await this.db
+      .select({ at: min(t.agentRuns.ranAt) })
       .from(t.agentRuns)
-      .where(and(eq(t.agentRuns.workspaceId, workspaceId), isNotNull(t.agentRuns.agentId), notRunning))
-      .groupBy(t.agentRuns.agentId);
-    const out: Array<{ agentId: string; ranAt: Date }> = [];
-    for (const r of rows) {
-      if (r.agentId !== null && r.ranAt !== null) out.push({ agentId: r.agentId, ranAt: new Date(r.ranAt) });
-    }
-    return out;
+      .where(
+        and(
+          eq(t.agentRuns.workspaceId, workspaceId),
+          agentId !== undefined ? eq(t.agentRuns.agentId, agentId) : undefined,
+          notRunning,
+        ),
+      );
+    return row?.at ? new Date(row.at) : null;
   }
 
   // Raw `db.execute` does not serialise Date parameters (postgres-js throws ERR_INVALID_ARG_TYPE),
   // so the bound is passed as ISO text and cast in SQL.
-  async skillUsage(workspaceId: string, agentId: string, since: Date): Promise<UsageCount[]> {
+  async skillUsage(workspaceId: string, agentId: string, range: StatsRange): Promise<UsageCount[]> {
     const rows = await this.db.execute(sql`
       SELECT btrim((rm.g)[1]) AS label, count(DISTINCT rt.run_id)::int AS runs
       FROM run_traces rt
@@ -146,7 +144,8 @@ export class AgentStatsRepository implements StatsStore {
       CROSS JOIN LATERAL regexp_matches(coalesce(rt.trace #>> '{prompt_assembly,skills}', ''), ${SKILL_HEADING_RE}, 'g') AS rm(g)
       WHERE ar.workspace_id = ${workspaceId}
         AND ar.agent_id = ${agentId}
-        AND ar.ran_at >= ${since.toISOString()}::timestamptz
+        AND ar.ran_at >= ${range.since.toISOString()}::timestamptz
+        AND ar.ran_at < ${range.until.toISOString()}::timestamptz
         AND ar.status IS DISTINCT FROM 'running'
       GROUP BY 1
       ORDER BY runs DESC, label
@@ -157,7 +156,7 @@ export class AgentStatsRepository implements StatsStore {
   // One item per memory ENTRY: `memory_pulled` items carry the entry id (local and CI traces alike), so an
   // entry edited between runs counts once, under its newest text. Traces stored before ids existed
   // ({ pr, text }) fall back to their text.
-  async memoryUsage(workspaceId: string, agentId: string, since: Date): Promise<UsageCount[]> {
+  async memoryUsage(workspaceId: string, agentId: string, range: StatsRange): Promise<UsageCount[]> {
     const rows = await this.db.execute(sql`
       SELECT (array_agg(left(e.value ->> 'text', 120) ORDER BY ar.ran_at DESC, ar.id))[1] AS label,
              count(DISTINCT rt.run_id)::int AS runs
@@ -168,7 +167,8 @@ export class AgentStatsRepository implements StatsStore {
       ) AS e(value)
       WHERE ar.workspace_id = ${workspaceId}
         AND ar.agent_id = ${agentId}
-        AND ar.ran_at >= ${since.toISOString()}::timestamptz
+        AND ar.ran_at >= ${range.since.toISOString()}::timestamptz
+        AND ar.ran_at < ${range.until.toISOString()}::timestamptz
         AND ar.status IS DISTINCT FROM 'running'
         AND jsonb_typeof(e.value) = 'object'
         AND coalesce(e.value ->> 'text', '') <> ''

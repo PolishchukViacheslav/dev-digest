@@ -1,33 +1,27 @@
 // Covers:
 // - accept rate = accepted / (accepted + dismissed); null when nothing is triaged (CI-AC26)
 // - comparable is false with per-agent task counts and the shared count; one agent has no caveat (CI-AC33)
-// - weekly bars: six weeks w1..w6, zero-filled, oldest first (CI-AC28)
-// - day series is zero-filled over the window, oldest to newest
-// - week index: current week is 5, older weeks count down, clamped to 0..5
 // - cost / latency averages ignore unknown values and never count them as 0 (CI-AC32)
 // - top-by-share: shares sum to the total, sorted descending, limited to n
-// - weeks are UTC Monday-start calendar weeks (CI-AC28); periods are whole UTC days with a previous period (Q14)
-// - triage counts only studio findings (Q5); tasks include CI runs (CI-AC33); deleted-agent cost slice (CI-AC32)
+// - small sample under 5 decided findings (APD-AC12); most-active agent (APD-AC8); pooled totals (E8)
+// - triage counts only studio findings (Q5); tasks include CI runs (CI-AC33)
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   acceptRate,
   previousAcceptRate,
   checkComparability,
-  daySeriesFilled,
-  weekSeriesFilled,
-  getWeekNumber,
   costDelta,
   averageCost,
   averageLatency,
   topByShare,
-  statsWindow,
   triageCounts,
   taskSet,
-  costByAgent,
   sumKnown,
   topByRunShare,
-  findingsByWeek,
+  utcWeekStart,
 } from '../src/modules/agent-stats/domain.js';
+import { agentFigures, isSmallSample, mostActiveAgent, pooledTotals } from '../src/modules/agent-stats/domain/figures.js';
+import type { StatsFinding, StatsRun } from '../src/modules/agent-stats/domain.js';
 
 // Fixed clock: Sunday 2026-12-20 12:00 UTC
 const NOW = new Date('2026-12-20T12:00:00.000Z');
@@ -95,65 +89,6 @@ describe('agent-stats domain', () => {
     });
   });
 
-  describe('weekSeriesFilled (CI-AC28)', () => {
-    it('always returns six weeks w1..w6 with zeros for weeks without findings', () => {
-      const bars = weekSeriesFilled([{ weekNumber: 5, CRITICAL: 2, WARNING: 1, SUGGESTION: 0 }]);
-      expect(bars.map((b) => b.label)).toEqual(['w1', 'w2', 'w3', 'w4', 'w5', 'w6']);
-      // only the current week (w6) has data; counts are integers
-      expect(bars[5]).toEqual({ label: 'w6', CRITICAL: 2, WARNING: 1, SUGGESTION: 0 });
-      for (const b of bars.slice(0, 5)) expect(b).toMatchObject({ CRITICAL: 0, WARNING: 0, SUGGESTION: 0 });
-      for (const b of bars) for (const n of [b.CRITICAL, b.WARNING, b.SUGGESTION]) expect(Number.isInteger(n)).toBe(true);
-    });
-
-    it('returns six empty bars for no data', () => {
-      expect(weekSeriesFilled([])).toHaveLength(6);
-    });
-  });
-
-  describe('getWeekNumber', () => {
-    it('maps now to week 5 and each earlier 7 days one week down, clamped to 0..5', () => {
-      const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000);
-      expect(getWeekNumber(daysAgo(0))).toBe(5);
-      expect(getWeekNumber(daysAgo(6))).toBe(5);
-      expect(getWeekNumber(daysAgo(7))).toBe(4);
-      expect(getWeekNumber(daysAgo(35))).toBe(0);
-      // older than the window clamps to the oldest bar; the future clamps to the newest
-      expect(getWeekNumber(daysAgo(400))).toBe(0);
-      expect(getWeekNumber(daysAgo(-3))).toBe(5);
-    });
-
-    it('buckets by UTC Monday-start calendar weeks, not rolling 7-day blocks (CI-AC28)', () => {
-      // NOW is Sunday 2026-12-20: the current week began Monday 2026-12-14 00:00 UTC
-      expect(getWeekNumber(new Date('2026-12-14T00:00:00Z'), NOW)).toBe(5);
-      // one second earlier is the previous week, although it is under 7 days ago
-      expect(getWeekNumber(new Date('2026-12-13T23:59:59Z'), NOW)).toBe(4);
-      // the oldest bar starts on Monday 2026-11-09
-      expect(getWeekNumber(new Date('2026-11-09T00:00:00Z'), NOW)).toBe(0);
-    });
-  });
-
-  describe('statsWindow (Q14)', () => {
-    it('spans whole UTC days ending today, with a previous period of the same length', () => {
-      const w = statsWindow(NOW, 30);
-      // 30 days ending 2026-12-20 start at 2026-11-21 00:00 UTC; the previous 30 start 2026-10-22
-      expect(w.start.toISOString()).toBe('2026-11-21T00:00:00.000Z');
-      expect(w.prevStart.toISOString()).toBe('2026-10-22T00:00:00.000Z');
-      // six weekly bars start on Monday 2026-11-09; everything needed is loaded from the earlier bound
-      expect(w.weeksStart.toISOString()).toBe('2026-11-09T00:00:00.000Z');
-      expect(w.since).toEqual(w.prevStart);
-    });
-
-    it('loads from the weekly bars when the period is shorter than six weeks', () => {
-      const w = statsWindow(NOW, 7);
-      // 7 days: 2026-12-14 .. 12-20, previous 12-07 .. 12-13; the bars reach further back
-      expect([w.start.toISOString(), w.prevStart.toISOString()]).toEqual([
-        '2026-12-14T00:00:00.000Z',
-        '2026-12-07T00:00:00.000Z',
-      ]);
-      expect(w.since).toEqual(w.weeksStart);
-    });
-  });
-
   describe('triageCounts (CI-AC26, Q5)', () => {
     const f = (source: 'studio' | 'ci', accepted: boolean, dismissed: boolean) => ({
       source,
@@ -185,26 +120,7 @@ describe('agent-stats domain', () => {
     });
   });
 
-  describe('cost breakdowns (CI-AC32)', () => {
-    it('merges runs without a live agent into one "Deleted agent" slice and skips unknown costs', () => {
-      const names = new Map([['a', 'A']]);
-      const slices = costByAgent(
-        [
-          { agentId: 'a', costUsd: 1 },
-          { agentId: null, costUsd: 0.5 },
-          { agentId: 'removed', costUsd: 0.25 },
-          { agentId: 'a', costUsd: null },
-        ],
-        names,
-        'Deleted agent',
-      );
-      // live agents by name, the rest in one slice, largest first
-      expect(slices).toEqual([
-        { label: 'A', usd: 1 },
-        { label: 'Deleted agent', usd: 0.75 },
-      ]);
-    });
-
+  describe('sums (CI-AC32)', () => {
     it('sumKnown is null when no cost is known, never 0', () => {
       // unknown is not $0
       expect(sumKnown([null, null])).toBeNull();
@@ -233,35 +149,6 @@ describe('agent-stats domain', () => {
       ]);
       // no runs, no shares
       expect(topByRunShare([{ label: 'a', runs: 1 }], 0, 5)).toEqual([]);
-    });
-  });
-
-  describe('findingsByWeek (CI-AC28)', () => {
-    it('leaves out findings before the first bar and in the future', () => {
-      const bars = findingsByWeek(
-        [
-          { severity: 'CRITICAL', at: new Date('2026-11-08T23:59:59Z') },
-          { severity: 'critical', at: new Date('2026-11-09T00:00:00Z') },
-          { severity: 'WARNING', at: new Date('2026-12-21T00:00:00Z') },
-        ],
-        NOW,
-      );
-      // only the finding on the first instant of w1 is drawn; severity case does not matter
-      expect(bars[0]).toEqual({ label: 'w1', CRITICAL: 1, WARNING: 0, SUGGESTION: 0 });
-      expect(bars.slice(1).every((b) => b.CRITICAL + b.WARNING + b.SUGGESTION === 0)).toBe(true);
-    });
-  });
-
-  describe('daySeriesFilled', () => {
-    it('returns one point per day of the window, oldest to newest, ending today, zero-filled', () => {
-      const series = daySeriesFilled([{ label: '2026-12-19', value: 3 }, { label: '2026-12-20', value: 1 }], 5);
-      expect(series.map((p) => p.label)).toEqual(['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20']);
-      expect(series.map((p) => p.value)).toEqual([0, 0, 0, 3, 1]);
-    });
-
-    it('ignores points outside the window', () => {
-      const series = daySeriesFilled([{ label: '2020-01-01', value: 9 }], 3);
-      expect(series.map((p) => p.value)).toEqual([0, 0, 0]);
     });
   });
 
@@ -304,6 +191,114 @@ describe('agent-stats domain', () => {
     it('returns nothing when there is nothing to share', () => {
       expect(topByShare([], 5)).toEqual([]);
       expect(topByShare([{ name: 'a', count: 0 }], 5)).toEqual([]);
+    });
+  });
+
+  describe('small sample (APD-AC12)', () => {
+    it('small_sample is false at 5 decided and true at 4', () => {
+      const studio = (n: number): StatsFinding[] =>
+        Array.from({ length: n }, () => ({
+          agentId: 'a',
+          source: 'studio' as const,
+          severity: 'WARNING',
+          category: 'bug',
+          at: NOW,
+          acceptedAt: NOW,
+          dismissedAt: null,
+        }));
+      // exactly 5 decided findings is not a small sample, 4 is
+      expect(isSmallSample(5)).toBe(false);
+      expect(isSmallSample(4)).toBe(true);
+      expect(agentFigures({ runs: [], prevRuns: [], findings: studio(5), prevFindings: [] }).smallSample).toBe(false);
+      expect(agentFigures({ runs: [], prevRuns: [], findings: studio(4), prevFindings: [] }).smallSample).toBe(true);
+      // nothing decided is also a small sample, and its rate stays null
+      expect(agentFigures({ runs: [], prevRuns: [], findings: [], prevFindings: [] })).toMatchObject({
+        smallSample: true,
+        acceptRate: null,
+        decided: 0,
+      });
+    });
+  });
+
+  describe('mostActiveAgent (APD-AC8)', () => {
+    const row = (agentId: string, name: string, runs: number) => ({ agentId, name, runs });
+
+    it('most-active agent: most runs, ties A–Z, a deleted agent with more runs is never named, none without runs', () => {
+      // rows only hold existing agents, so a deleted agent's runs can never win however many it has
+      expect(mostActiveAgent([row('a', 'Beta', 3), row('b', 'Alpha', 5), row('c', 'Zed', 4)])?.agentId).toBe('b');
+      // a tie on runs goes to the name that sorts first
+      expect(mostActiveAgent([row('a', 'Beta', 5), row('b', 'Alpha', 5)])?.agentId).toBe('b');
+      // agents without runs are never named; no agent with runs means none
+      expect(mostActiveAgent([row('a', 'Beta', 0), row('b', 'Alpha', 0)])).toBeNull();
+      expect(mostActiveAgent([])).toBeNull();
+    });
+  });
+
+  describe('agentFigures and pooledTotals (APD-AC18, E8)', () => {
+    const at = new Date('2026-12-19T10:00:00Z');
+    const mk = (over: Partial<StatsRun>): StatsRun => ({
+      runId: 'r',
+      agentId: 'a',
+      source: 'local',
+      status: 'done',
+      repo: 'o/r',
+      prNumber: 1,
+      model: 'm',
+      costUsd: null,
+      costSource: null,
+      durationMs: null,
+      tokensIn: null,
+      tokensOut: null,
+      findingsCount: null,
+      ranAt: at,
+      ...over,
+    });
+
+    it('builds the split, averages, last run and tasks from one pass over the runs', () => {
+      const f = agentFigures({
+        runs: [
+          mk({ costUsd: 0.2, costSource: 'provider', durationMs: 1000, ranAt: new Date('2026-12-18T00:00:00Z') }),
+          mk({ source: 'ci', costUsd: 0.4, durationMs: 2000, prNumber: 2 }),
+          mk({ costUsd: null, prNumber: null }),
+        ],
+        prevRuns: [mk({ costUsd: 1 })],
+        findings: [],
+        prevFindings: [],
+      });
+      // 2 local + 1 CI; unknown cost and no duration are skipped, never counted as 0
+      expect(f).toMatchObject({ runs: 3, runsLocal: 2, runsCi: 1, avgDurationMs: 1500, avgCostPrevUsd: 1 });
+      expect(f.avgCostUsd).toBeCloseTo(0.3, 10);
+      expect(f.cost.runs_without_cost).toBe(1);
+      expect(f.lastRunAt).toEqual(at);
+      expect([...f.tasks].sort()).toEqual(['o/r#1', 'o/r#2']);
+    });
+
+    it('pools totals over studio findings only, deleted agents included', () => {
+      const f = (over: Partial<StatsFinding>): StatsFinding => ({
+        agentId: 'a',
+        source: 'studio',
+        severity: 'WARNING',
+        category: 'bug',
+        at,
+        acceptedAt: null,
+        dismissedAt: null,
+        ...over,
+      });
+      const totals = pooledTotals([
+        f({ acceptedAt: at }),
+        f({ agentId: null, dismissedAt: at }), // deleted agent's finding still counts
+        f({}),
+        f({ source: 'ci', acceptedAt: null }),
+      ]);
+      // CI finding is not a studio finding: accepted 1, dismissed 1, undecided 1, rate 1/2, small sample
+      expect(totals).toEqual({ accepted: 1, dismissed: 1, undecided: 1, decided: 2, accept_rate: 0.5, small_sample: true });
+    });
+  });
+
+  describe('utcWeekStart', () => {
+    it('is the UTC Monday 00:00 of the week', () => {
+      // Sunday 2026-12-20 belongs to the week of Monday 2026-12-14
+      expect(utcWeekStart(NOW).toISOString()).toBe('2026-12-14T00:00:00.000Z');
     });
   });
 });

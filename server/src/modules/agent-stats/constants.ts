@@ -2,16 +2,20 @@
  * Agent stats constants (domain ring). Limits come from specs/export-to-ci.md.
  */
 
-/** Selectable periods in days (decision Q14): Agent Performance 7 / 30 / 90, Stats tab fixed at 30. */
-export const STATS_PERIODS = [7, 30, 90] as const;
-export type StatsPeriod = (typeof STATS_PERIODS)[number];
-export const DEFAULT_STATS_PERIOD: StatsPeriod = 30;
+/** Window limits come from the shared contract so the client and the server cannot drift. */
+export {
+  STATS_WINDOW_PRESETS,
+  STATS_WINDOW_DEFAULT_DAYS,
+  STATS_WINDOW_MAX_DAYS,
+  STATS_WINDOW_EARLIEST_DATE,
+  SMALL_SAMPLE_MIN_DECIDED,
+} from '@devdigest/shared';
 
 /** Run history and CI-tab history show the newest 20 runs, no pagination (decision Q24, CI-AC29). */
 export const RUN_HISTORY_LIMIT = 20;
 
-/** "Findings by severity" shows six UTC Monday-start weeks w1 (oldest) … w6 (current) (CI-AC28). */
-export const WEEKLY_BARS = 6;
+/** "Findings by severity" splits the nominal window into six equal consecutive parts (E5). */
+export const SEVERITY_BUCKETS = 6;
 
 /** "Most-used skills" / "Most-pulled memory" list the top 5 (CI-AC28). */
 export const TOP_USAGE_LIMIT = 5;
@@ -29,5 +33,6 @@ export const DELETED_AGENT_LABEL = 'Deleted agent';
 /** Cost slice for runs without a recorded model. */
 export const UNKNOWN_MODEL_LABEL = 'Unknown model';
 
+export const HOUR_MS = 3_600_000;
 export const DAY_MS = 86_400_000;
 export const WEEK_MS = 7 * DAY_MS;
