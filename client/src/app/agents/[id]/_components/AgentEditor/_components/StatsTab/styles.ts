@@ -9,7 +9,8 @@ const td: CSSProperties = {
 /** Styles of the agent editor Stats tab (design §9, screen_agents.jsx StatsTab). */
 export const s = {
   wrap: { display: "flex", flexDirection: "column", maxWidth: 1000 } satisfies CSSProperties,
-  cards: { display: "flex", gap: 12, marginBottom: 20 } satisfies CSSProperties,
+  /* grid columns come from .dd-kpi-row (globals.css): four in a row, two by two in a narrow panel */
+  cards: { gap: 12, marginBottom: 20 } satisfies CSSProperties,
   grid: {
     display: "grid",
     gridTemplateColumns: "1fr 1fr",

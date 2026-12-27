@@ -7,7 +7,8 @@ export const s = {
   h1: { fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em", margin: 0 } satisfies CSSProperties,
   subtitle: { fontSize: 13, color: "var(--text-secondary)", margin: "3px 0 0" } satisfies CSSProperties,
   headerRight: { marginLeft: "auto" } satisfies CSSProperties,
-  cards: { display: "flex", gap: 14, marginBottom: 22 } satisfies CSSProperties,
+  /* grid columns come from .dd-kpi-row (globals.css): four in a row, two by two in a narrow panel */
+  cards: { gap: 14, marginBottom: 22 } satisfies CSSProperties,
   skeletons: { display: "flex", flexDirection: "column", gap: 16 } satisfies CSSProperties,
   skeletonCards: { display: "flex", gap: 14 } satisfies CSSProperties,
   skeletonRows: { display: "flex", flexDirection: "column", gap: 8 } satisfies CSSProperties,

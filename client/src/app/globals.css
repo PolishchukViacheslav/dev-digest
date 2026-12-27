@@ -41,3 +41,20 @@
   width: 100%;
   text-overflow: ellipsis;
 }
+
+/* KPI rows (StatCard on the Stats tab and Agent Performance): four cards in a row while each card gets
+   about 150 px of its container, otherwise two by two. A container query, because the Stats tab sits
+   next to the agent list, so its width is not the viewport's. Narrower cards overflowed their badge,
+   delta or score ring. */
+.dd-kpi-frame {
+  container-type: inline-size;
+}
+.dd-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@container (max-width: 640px) {
+  .dd-kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
