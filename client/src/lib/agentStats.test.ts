@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   acceptColor,
   acceptRateOf,
+  decidedOf,
+  isSmallSample,
   agentColor,
   costDelta,
   costDeltaColor,
@@ -9,7 +11,6 @@ import {
   formatUsd,
   formatUsdDelta,
   meanOfKnown,
-  parseStatsPeriod,
 } from "./agentStats";
 
 describe("agentStats helpers", () => {
@@ -43,13 +44,17 @@ describe("agentStats helpers", () => {
     expect(costDeltaColor(0)).toBe("var(--text-muted)");
   });
 
-  it("parses the period, averages known values only, formats seconds and keeps an agent's colour stable", () => {
-    expect(parseStatsPeriod("7")).toBe(7);
-    expect(parseStatsPeriod("90")).toBe(90);
-    // unknown or missing → the 30-day default (Q14)
-    expect(parseStatsPeriod("14")).toBe(30);
-    expect(parseStatsPeriod(null)).toBe(30);
+  it("counts decided findings and flags a small sample at 1-4 decided, not at 0 and not at 5 (APD-AC12)", () => {
+    expect(decidedOf(3, 2)).toBe(5);
+    // nothing decided: no rate, so nothing to mark
+    expect(isSmallSample(0)).toBe(false);
+    expect(isSmallSample(1)).toBe(true);
+    expect(isSmallSample(4)).toBe(true);
+    // exactly 5 decided is enough
+    expect(isSmallSample(5)).toBe(false);
+  });
 
+  it("averages known values only, formats seconds and keeps an agent's colour stable", () => {
     expect(meanOfKnown([0.05, null, 0.03])).toBeCloseTo(0.04);
     expect(meanOfKnown([null])).toBeNull();
     expect(formatSeconds(6200)).toBe("6.2");

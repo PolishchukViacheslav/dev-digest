@@ -5,6 +5,7 @@ import { mutationOptions } from "@tanstack/react-query";
 import type { Agent, CiExport, CiExportInputBody, CiFailOn, CiRefreshResult } from "@devdigest/shared";
 import { ApiError, api } from "../api";
 import { API_BASE } from "../env";
+import { agentStatsQueries } from "./agentStatsQueries";
 import { ciQueries } from "./ciQueries";
 
 /** Install input: the wizard's choices plus the edited CI file. `action` is set by the mutation. */
@@ -83,6 +84,8 @@ export const ciMutations = {
       onSuccess: (_data, _vars, _result, context) => {
         context.client.invalidateQueries({ queryKey: ciQueries.installationsAll() });
         context.client.invalidateQueries({ queryKey: ciQueries.runsAll() });
+        // New CI runs change the stats: refetch the ones on screen for their current window.
+        context.client.invalidateQueries({ queryKey: agentStatsQueries.all() });
       },
       meta: { inlineError: true },
     }),

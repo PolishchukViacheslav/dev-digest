@@ -1,6 +1,7 @@
 import type React from "react";
 import { useId } from "react";
 import { CircularScore, Sparkline } from "@devdigest/ui";
+import { NO_VALUE } from "@/lib/format";
 import { s } from "./styles";
 
 const SPARK_WIDTH = 180;
@@ -15,6 +16,11 @@ type StatCardProps = {
   suffix?: string;
   /** A change against the previous period: visible `text` in `color`, read out as `description`. */
   delta?: { text: string; color: string; description: string } | null;
+  /** Why there is no change to show (e.g. "Not enough history to compare"): a muted "—" with this text on
+   *  hover and for screen readers. Used only when `delta` is empty. */
+  deltaUnavailable?: string;
+  /** A mark beside the figure, e.g. the cost provenance badge. */
+  badge?: React.ReactNode;
   /** A trend line; `description` is its text equivalent for screen readers. */
   spark?: { data: number[]; description: string; color?: string } | null;
   /** A score ring (0..100) next to the label. */
@@ -24,7 +30,17 @@ type StatCardProps = {
 };
 
 /** A KPI tile shared by the agent Stats tab and Agent Performance (design StatBig / PerfSummaryCard). */
-export function StatCard({ label, value, suffix, delta, spark, ring, children }: StatCardProps) {
+export function StatCard({
+  label,
+  value,
+  suffix,
+  delta,
+  deltaUnavailable,
+  badge,
+  spark,
+  ring,
+  children,
+}: StatCardProps) {
   const labelId = useId();
   return (
     <article aria-labelledby={labelId} style={s.card}>
@@ -40,13 +56,23 @@ export function StatCard({ label, value, suffix, delta, spark, ring, children }:
             {value}
             {suffix && <span style={s.suffix}>{suffix}</span>}
           </span>
-          {delta && (
+          {badge}
+          {delta ? (
             <>
               <span aria-hidden="true" className="tnum" style={s.delta(delta.color)}>
                 {delta.text}
               </span>
               <span className="dd-sr-only">{delta.description}</span>
             </>
+          ) : (
+            deltaUnavailable && (
+              <>
+                <span aria-hidden="true" title={deltaUnavailable} style={s.deltaNone}>
+                  {NO_VALUE}
+                </span>
+                <span className="dd-sr-only">{deltaUnavailable}</span>
+              </>
+            )
           )}
         </div>
       )}

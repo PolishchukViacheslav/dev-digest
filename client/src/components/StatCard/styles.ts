@@ -22,10 +22,17 @@ export const s = {
     color: "var(--text-muted)",
     letterSpacing: "0.03em",
   } satisfies CSSProperties,
-  valueRow: { display: "flex", alignItems: "baseline", gap: 6, marginTop: 6 } satisfies CSSProperties,
+  valueRow: {
+    display: "flex",
+    alignItems: "baseline",
+    flexWrap: "wrap",
+    gap: 6,
+    marginTop: 6,
+  } satisfies CSSProperties,
   value: { fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em" } satisfies CSSProperties,
   suffix: { fontSize: 15, color: "var(--text-muted)" } satisfies CSSProperties,
   delta: (color: string): CSSProperties => ({ fontSize: 12, fontWeight: 600, color }),
+  deltaNone: { fontSize: 12, fontWeight: 600, color: "var(--text-muted)" } satisfies CSSProperties,
   spark: { margin: "8px 0 0" } satisfies CSSProperties,
   footer: {
     display: "flex",

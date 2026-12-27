@@ -1,17 +1,8 @@
 /* agentStats — pure helpers shared by the agent Stats tab, Agent Performance and the agent
-   cards: periods, accept rate, cost and duration formatting, and the stable agent colour.
-   No React, no I/O. Definitions follow specs/export-to-ci.md (decisions Q5, Q14, Q18, Q25). */
+   cards: accept rate, cost and duration formatting, and the stable agent colour. The time window
+   lives in statsWindow.ts. No React, no I/O. */
+import { SMALL_SAMPLE_MIN_DECIDED } from "@devdigest/shared";
 import { NO_VALUE, formatCost } from "./format";
-
-/** Selectable periods in days (decision Q14). */
-export const STATS_PERIODS = [7, 30, 90] as const;
-export type StatsPeriod = (typeof STATS_PERIODS)[number];
-
-/** Agent Performance opens on 30 days (Q14). */
-export const DEFAULT_PERFORMANCE_PERIOD: StatsPeriod = 30;
-
-/** The Stats tab and the agent cards always cover the last 30 days (Q14, CI-AC27, CI-AC35). */
-export const RECENT_PERIOD: StatsPeriod = 30;
 
 /** An accept rate at or above this share is shown green, below it amber (CI-AC35, design §12). */
 export const ACCEPT_GOOD_THRESHOLD = 0.6;
@@ -47,16 +38,21 @@ export const CATEGORY_COLOR: Readonly<Record<string, string>> = {
   test: "var(--ok)",
 };
 
-/** `?days=` → a known period, anything else → the default (30). */
-export function parseStatsPeriod(raw: string | null | undefined): StatsPeriod {
-  const n = Number(raw);
-  return (STATS_PERIODS as readonly number[]).includes(n) ? (n as StatsPeriod) : DEFAULT_PERFORMANCE_PERIOD;
+/** Findings someone accepted or dismissed in the studio: the accept rate's denominator. */
+export function decidedOf(accepted: number, dismissed: number): number {
+  return accepted + dismissed;
 }
 
-/** accepted ÷ (accepted + dismissed); null when nothing was triaged in the studio (CI-AC26, Q5). */
+/** One to four decided findings: a rate exists but is too thin to trust. No decided finding is not a
+ *  small sample, it has no rate at all (shown as "—"). */
+export function isSmallSample(decided: number): boolean {
+  return decided >= 1 && decided < SMALL_SAMPLE_MIN_DECIDED;
+}
+
+/** accepted ÷ (accepted + dismissed); null when nothing was decided in the studio. */
 export function acceptRateOf(accepted: number, dismissed: number): number | null {
-  const triaged = accepted + dismissed;
-  return triaged === 0 ? null : accepted / triaged;
+  const decided = decidedOf(accepted, dismissed);
+  return decided === 0 ? null : accepted / decided;
 }
 
 /** 0..1 → whole percent. */
