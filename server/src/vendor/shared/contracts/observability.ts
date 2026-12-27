@@ -142,10 +142,96 @@ export type AgentEstimate = z.infer<typeof AgentEstimate>;
 export const StatPoint = z.object({ label: z.string(), value: z.number() });
 export type StatPoint = z.infer<typeof StatPoint>;
 
+/** Window presets, default and cap (shared so client and server cannot drift). */
+export const STATS_WINDOW_PRESETS = [1, 7, 30, 90] as const;
+export const STATS_WINDOW_DEFAULT_DAYS = 30;
+export const STATS_WINDOW_MAX_DAYS = 366;
+/** No window may start before this date: earlier years cannot be stored as timestamps. */
+export const STATS_WINDOW_EARLIEST_DATE = '1970-01-01';
+/** A finding set with fewer decided findings than this is a small sample. */
+export const SMALL_SAMPLE_MIN_DECIDED = 5;
+
+/**
+ * Query of GET /agent-performance and GET /agents/:id/stats. Format level only:
+ * the range rules (from <= to <= today, <= 366 days, one of days XOR from+to)
+ * are applied by the server's window parser, which answers 400 `invalid_window`.
+ */
+export const StatsWindowQuery = z.object({
+  days: z.enum(['1', '7', '30', '90']).optional(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+export type StatsWindowQuery = z.infer<typeof StatsWindowQuery>;
+
+/** The resolved window, echoed by both endpoints. */
+export const StatsWindow = z.object({
+  kind: z.enum(['preset', 'custom']),
+  preset_days: z.union([z.literal(1), z.literal(7), z.literal(30), z.literal(90)]).nullable(),
+  days: z.number().int().min(1).max(STATS_WINDOW_MAX_DAYS),
+  from: z.string(),
+  to: z.string(),
+  start: z.string(),
+  /** Exclusive; the request time when `ends_now`, else `to` + 1 day 00:00 UTC. */
+  end: z.string(),
+  ends_now: z.boolean(),
+  previous_start: z.string(),
+  series_unit: z.enum(['hour', 'day', 'week']),
+});
+export type StatsWindow = z.infer<typeof StatsWindow>;
+
+/** Where a model call's cost figure came from (stored on a run). */
+export const CostSource = z.enum(['provider', 'estimate']);
+export type CostSource = z.infer<typeof CostSource>;
+
+/** As served: `unrecorded` = a known cost with no stored source; null = the cost is unknown. */
+export const RunCostSource = z.enum(['provider', 'estimate', 'unrecorded']);
+export type RunCostSource = z.infer<typeof RunCostSource>;
+
+export const CostSummary = z.object({
+  /** Sum of known costs; null when none is known. */
+  total_usd: z.number().min(0).nullable(),
+  /** total / runs_with_cost. */
+  avg_usd: z.number().min(0).nullable(),
+  billed_usd: z.number().min(0),
+  /** Price book + source not recorded. */
+  estimated_usd: z.number().min(0),
+  runs_with_cost: z.number().int(),
+  runs_billed: z.number().int(),
+  runs_estimated: z.number().int(),
+  /** Subset of runs_estimated. */
+  runs_source_unrecorded: z.number().int(),
+  runs_without_cost: z.number().int(),
+  basis: z.enum(['billed', 'estimated', 'mixed', 'none']),
+});
+export type CostSummary = z.infer<typeof CostSummary>;
+
+export const SeverityBucket = z.object({
+  start: z.string(),
+  end: z.string(),
+  /** The bucket contains now. */
+  in_progress: z.boolean(),
+  /** The bucket starts after now. */
+  upcoming: z.boolean(),
+  CRITICAL: z.number().int(),
+  WARNING: z.number().int(),
+  SUGGESTION: z.number().int(),
+});
+export type SeverityBucket = z.infer<typeof SeverityBucket>;
+
+/** One bucket of a runs series (`series_unit`). */
+export const SeriesPoint = z.object({ start: z.string(), value: z.number().int() });
+export type SeriesPoint = z.infer<typeof SeriesPoint>;
+
 export const AgentStats = z.object({
   agent_id: z.string(),
   agent_name: z.string(),
+  /** Equals `window.days`. */
   window_days: z.number().int(),
+  window: StatsWindow,
+  /** The agent's earliest stored run; null when it has none. */
+  data_since: z.string().nullable(),
+  /** True when fewer than SMALL_SAMPLE_MIN_DECIDED findings are decided. */
+  small_sample: z.boolean(),
   runs_local: z.number().int(),
   runs_ci: z.number().int(),
   runs: z.number().int(), // total runs
@@ -154,33 +240,32 @@ export const AgentStats = z.object({
   /** accept-rate is the headline quality signal. 0..1 over acted findings. */
   accepted: z.number().int(),
   dismissed: z.number().int(),
+  /** Undecided findings. */
   pending: z.number().int(),
   accept_rate: z.number().nullable(),
   dismiss_rate: z.number().nullable(),
   avg_findings_per_run: z.number().nullable(),
+  /** Equals `cost.total_usd`. */
   total_cost_usd: z.number().nullable(),
+  /** Equals `cost.avg_usd`. */
   avg_cost_usd: z.number().nullable(),
   avg_latency_ms: z.number().nullable(),
   avg_cost_prev_usd: z.number().nullable(),
   accept_rate_prev: z.number().nullable(),
+  cost: CostSummary,
   findings_by_severity: z.object({
     CRITICAL: z.number().int(),
     WARNING: z.number().int(),
     SUGGESTION: z.number().int(),
   }),
-  runs_by_day: z.array(StatPoint),
-  findings_by_week: z.array(
-    z.object({
-      label: z.string(), // w1..w6
-      CRITICAL: z.number().int(),
-      WARNING: z.number().int(),
-      SUGGESTION: z.number().int(),
-    }),
-  ),
+  runs_series: z.array(SeriesPoint),
+  /** Six buckets splitting the window. */
+  findings_by_bucket: z.array(SeverityBucket).length(6),
   findings_by_category: z.array(z.object({ category: z.string(), count: z.number().int() })),
   top_skills: z.array(z.object({ name: z.string(), share: z.number() })),
   top_memory: z.array(z.object({ text: z.string().max(120), share: z.number() })),
   task_count: z.number().int(),
+  /** The newest <= 20 runs in the window. */
   run_history: z.array(
     z.object({
       run_id: z.string(),
@@ -190,6 +275,7 @@ export const AgentStats = z.object({
       pr_number: z.number().int().nullable(),
       tokens: z.number().int().nullable(),
       cost_usd: z.number().nullable(),
+      cost_source: RunCostSource.nullable(),
       findings_count: z.number().int().nullable(),
       status: z.string(),
     }),
@@ -208,6 +294,7 @@ export const AgentRunRow = z.object({
   pr_number: z.number().int().nullable(),
   tokens: z.number().int().nullable(),
   cost_usd: z.number().nullable(),
+  cost_source: RunCostSource.nullable(),
   findings_count: z.number().int().nullable(),
   status: z.string(),
 });
@@ -269,11 +356,15 @@ export const AgentStatsRow = z.object({
   runs_ci: z.number().int(),
   avg_cost_usd: z.number().nullable(),
   avg_duration_ms: z.number().int().nullable(),
+  cost: CostSummary,
   accepted: z.number().int(),
   dismissed: z.number().int(),
   pending: z.number().int(),
   accept_rate: z.number().nullable(),
   accept_rate_prev: z.number().nullable(),
+  /** Decided findings of the previous span (hides the trend arrow on a small sample). */
+  decided_prev: z.number().int(),
+  small_sample: z.boolean(),
   cost_usd_prev: z.number().nullable(),
   /** distinct (repository, PR) tasks reviewed in the period, local and CI (comparability caveat). */
   task_count: z.number().int(),
@@ -285,6 +376,7 @@ export const AgentStatsRow = z.object({
         ran_at: z.string(),
         duration_ms: z.number().int().nullable(),
         cost_usd: z.number().nullable(),
+        cost_source: RunCostSource.nullable(),
       }),
     )
     .max(5),
@@ -293,34 +385,65 @@ export type AgentStatsRow = z.infer<typeof AgentStatsRow>;
 
 /** Summary and rows for Agent Performance page. */
 export const AgentPerformance = z.object({
+  /** Equals `window.days`. */
   window_days: z.number().int(),
+  window: StatsWindow,
+  /** Workspace's earliest stored run; null when there is none. */
+  data_since: z.string().nullable(),
+  agent_count: z.number().int(),
+  /** Runs whose agent was deleted (included in `runs_total`). */
+  deleted_agent_runs: z.number().int(),
   agents: z.array(AgentStatsRow),
   comparable: z.boolean(),
   shared_task_count: z.number().int(),
   runs_total: z.number().int(),
+  runs_series: z.array(SeriesPoint),
+  /** Equals `cost.total_usd`. */
   cost_total_usd: z.number().nullable(),
   cost_total_prev_usd: z.number().nullable(),
+  cost: CostSummary,
+  /** Pooled over all studio findings in the window, deleted agents included. */
+  totals: z.object({
+    accepted: z.number().int(),
+    dismissed: z.number().int(),
+    undecided: z.number().int(),
+    decided: z.number().int(),
+    accept_rate: z.number().min(0).max(1).nullable(),
+    small_sample: z.boolean(),
+  }),
+  /** Equals `totals.accept_rate`. */
   accept_rate_avg: z.number().nullable(),
-  most_active_agent: z.object({
-    agent_id: z.string(),
-    name: z.string(),
-    runs: z.number().int(),
-    accept_rate: z.number().nullable(),
-  }).nullable(),
+  most_active_agent: z
+    .object({
+      agent_id: z.string(),
+      name: z.string(),
+      runs: z.number().int(),
+      accepted: z.number().int(),
+      dismissed: z.number().int(),
+      accept_rate: z.number().nullable(),
+      small_sample: z.boolean(),
+    })
+    .nullable(),
   cost_by_agent: z.array(
     z.object({
+      /** null = deleted agents. */
+      agent_id: z.string().nullable(),
       label: z.string(),
       usd: z.number(),
+      billed_usd: z.number(),
+      estimated_usd: z.number(),
     }),
   ),
   cost_by_model: z.array(
     z.object({
       label: z.string(),
       usd: z.number(),
+      billed_usd: z.number(),
+      estimated_usd: z.number(),
     }),
   ),
+  /** Equals `cost.runs_without_cost`. */
   cost_unknown_runs: z.number().int(),
-  runs_by_day: z.array(StatPoint),
 });
 export type AgentPerformance = z.infer<typeof AgentPerformance>;
 /** Body of `POST /memory/curator/apply`; 409 `memory_changed` when an entry changed after the dry run. */

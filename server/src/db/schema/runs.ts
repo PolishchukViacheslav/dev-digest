@@ -22,6 +22,12 @@ export const agentRuns = pgTable(
     tokensOut: integer('tokens_out'),
     /** USD cost of this run (OpenRouter usage.cost or price-book estimate); null when unknown. */
     costUsd: doublePrecision('cost_usd'),
+    /**
+     * Where `cost_usd` came from: 'provider' (every model call reported the charge) or 'estimate'
+     * (any part from the price book). Null when the cost is unknown or the source was not recorded
+     * (rows before this column, CI artifacts of older runners). Enforced at the edges, no CHECK.
+     */
+    costSource: text('cost_source', { enum: ['provider', 'estimate'] }),
     status: text('status'),
     /** Failure reason when status='failed' (LLM/API error, timeout, quota, …). */
     error: text('error'),

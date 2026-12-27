@@ -28,6 +28,8 @@ export interface BuildResultArtifactInput {
   tokensIn: number | null;
   tokensOut: number | null;
   costUsd: number | null;
+  /** Where `costUsd` came from (provider charge or price book); null when unknown. */
+  costSource: 'provider' | 'estimate' | null;
   durationMs: number;
   memoryPulled: CiArtifactMemory[];
   logLines: CiArtifactLogLine[];
@@ -103,6 +105,7 @@ export function buildResultArtifact(input: BuildResultArtifactInput): CiResultAr
       tokens_in: input.tokensIn,
       tokens_out: input.tokensOut,
       cost_usd: input.costUsd,
+      cost_source: input.costUsd === null ? null : input.costSource,
       duration_ms: input.durationMs,
       memory_pulled: input.memoryPulled,
       log: input.logLines,

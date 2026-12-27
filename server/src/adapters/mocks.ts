@@ -55,6 +55,8 @@ export interface MockLLMOptions {
    */
   structuredBySchema?: Record<string, unknown>;
   completionText?: string;
+  /** Cost source reported with the fixed cost of every call (default 'estimate'). */
+  costSource?: 'provider' | 'estimate' | null;
   embedding?: number[];
 }
 
@@ -86,6 +88,7 @@ export class MockLLMProvider implements LLMProvider {
       tokensIn: 100,
       tokensOut: 50,
       costUsd: 0.001,
+      costSource: this.opts.costSource === undefined ? 'estimate' : this.opts.costSource,
     };
   }
 
@@ -102,6 +105,7 @@ export class MockLLMProvider implements LLMProvider {
       tokensIn: 100,
       tokensOut: 50,
       costUsd: 0.001,
+      costSource: this.opts.costSource === undefined ? 'estimate' : this.opts.costSource,
       raw: JSON.stringify(fixture),
       attempts: 1,
     };

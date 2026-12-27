@@ -9,7 +9,9 @@ import {
 } from '../src/adapters/mocks.js';
 import { assemblePrompt } from '../src/platform/prompt.js';
 import { groundFindings } from '../src/platform/grounding.js';
-import { estimateCost } from '../src/adapters/llm/pricing.js';
+import { estimateCost, priceBookCost } from '../src/adapters/llm/pricing.js';
+import { AnthropicProvider } from '../src/adapters/llm/anthropic.js';
+import { OpenAIProvider } from '../src/adapters/llm/openai.js';
 
 describe('mock adapters (no network)', () => {
   it('MockGitClient.diff parses into hunks with new line numbers', async () => {
@@ -103,5 +105,59 @@ describe('pricing / cost discipline', () => {
   it('estimates cost for known models and returns null for unknown', () => {
     expect(estimateCost('gpt-4o-mini', 1_000_000, 0)).toBeCloseTo(0.15, 5);
     expect(estimateCost('some-future-model', 1000, 1000)).toBeNull();
+  });
+
+  it('Anthropic and OpenAI adapters mark price-book cost as estimate, null without a price', async () => {
+    expect(priceBookCost('gpt-4o-mini', 1_000_000, 0)).toEqual({ costUsd: expect.closeTo(0.15, 5), costSource: 'estimate' });
+    expect(priceBookCost('some-future-model', 10, 10)).toEqual({ costUsd: null, costSource: null });
+
+    const schema = Review;
+    const review = { verdict: 'comment', summary: 's', score: 50, findings: [] };
+    // swap the private SDK client for a fake (the adapters keep it private on purpose)
+    const withClient = <T extends object>(p: T, client: unknown): T =>
+      Object.assign(p as unknown as { client: unknown }, { client }) as unknown as T;
+
+    const openai = withClient(new OpenAIProvider('k'), {
+      chat: {
+        completions: {
+          create: async () => ({
+            choices: [{ message: { content: JSON.stringify(review) } }],
+            usage: { prompt_tokens: 1000, completion_tokens: 1000 },
+          }),
+        },
+      },
+    });
+    const anthropic = withClient(new AnthropicProvider('k'), {
+      messages: {
+        create: async () => ({
+          content: [{ type: 'tool_use', id: 't', name: 'Review', input: review }, { type: 'text', text: 'hi' }],
+          usage: { input_tokens: 1000, output_tokens: 1000 },
+        }),
+      },
+    });
+    const messages = [{ role: 'user' as const, content: 'hi' }];
+
+    for (const [provider, known] of [
+      [openai, 'gpt-4o-mini'],
+      [anthropic, 'claude-3-5-haiku-latest'],
+    ] as const) {
+      const structured = await provider.completeStructured({ model: known, schema, schemaName: 'Review', messages });
+      expect(structured.costSource).toBe('estimate');
+      expect(structured.costUsd).not.toBeNull();
+      expect((await provider.complete({ model: known, messages })).costSource).toBe('estimate');
+
+      // an unpriced model: cost unknown and no source, never an invented zero
+      const unknown = await provider.completeStructured({ model: 'unpriced-model', schema, schemaName: 'Review', messages });
+      expect(unknown.costUsd).toBeNull();
+      expect(unknown.costSource).toBeNull();
+      expect((await provider.complete({ model: 'unpriced-model', messages })).costSource).toBeNull();
+    }
+  });
+
+  it('MockLLMProvider returns the configured cost source (estimate by default)', async () => {
+    const req = { model: 'm', messages: [{ role: 'user' as const, content: 'x' }] };
+    expect((await new MockLLMProvider('openai').complete(req)).costSource).toBe('estimate');
+    expect((await new MockLLMProvider('openai', { costSource: 'provider' }).complete(req)).costSource).toBe('provider');
+    expect((await new MockLLMProvider('openai', { costSource: null }).complete(req)).costSource).toBeNull();
   });
 });

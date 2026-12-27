@@ -272,6 +272,8 @@ export const CiResultArtifact = z
       tokens_in: artifactTokens().nullable(),
       tokens_out: artifactTokens().nullable(),
       cost_usd: z.number().finite().nonnegative().max(ARTIFACT_COST_USD_MAX).nullable(),
+      /** Where `cost_usd` came from; optional so artifacts of older runners still validate. */
+      cost_source: z.enum(['provider', 'estimate']).nullable().optional(),
       duration_ms: z.number().int().nonnegative().max(ARTIFACT_DURATION_MS_MAX),
       memory_pulled: z.array(CiArtifactMemory).max(10),
       log: z.array(CiArtifactLogLine).max(200),

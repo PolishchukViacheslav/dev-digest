@@ -39,3 +39,16 @@ export function estimateCost(model: string, tokensIn: number, tokensOut: number)
   if (!p) return null;
   return (tokensIn * p.in + tokensOut * p.out) / 1_000_000;
 }
+
+/**
+ * Price-book cost with its source: 'estimate' when the model is priced, null cost and null
+ * source otherwise. Providers that report the actual charge never go through here.
+ */
+export function priceBookCost(
+  model: string,
+  tokensIn: number,
+  tokensOut: number,
+): { costUsd: number | null; costSource: 'estimate' | null } {
+  const costUsd = estimateCost(model, tokensIn, tokensOut);
+  return { costUsd, costSource: costUsd === null ? null : 'estimate' };
+}

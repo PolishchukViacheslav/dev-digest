@@ -39,6 +39,7 @@ const baseInput = (): BuildResultArtifactInput => ({
   tokensIn: 100,
   tokensOut: 50,
   costUsd: 0.001,
+  costSource: 'provider',
   durationMs: 1234,
   memoryPulled: [],
   logLines: [],
@@ -115,6 +116,7 @@ describe('buildResultArtifact (v2 schema)', () => {
       expect(outcome.tokens_in).toBe(100);
       expect(outcome.tokens_out).toBe(50);
       expect(outcome.cost_usd).toBe(0.001);
+      expect(outcome.cost_source).toBe('provider');
       expect(outcome.duration_ms).toBe(1234);
     });
   });
@@ -330,6 +332,20 @@ describe('buildResultArtifact (v2 schema)', () => {
       const badInput = baseInput();
       badInput.headSha = 'invalid-sha'; // Must be 40 hex chars
       expect(() => buildResultArtifact(badInput)).toThrow();
+    });
+
+    it('writes cost_source from the review outcome; null on a failed run', () => {
+      input.costSource = 'estimate';
+      expect(buildResultArtifact(input).outcome.cost_source).toBe('estimate');
+
+      // a failed run has no cost, so no source either
+      input.costUsd = null;
+      input.costSource = null;
+      expect(buildResultArtifact(input).outcome.cost_source).toBeNull();
+
+      // a source never survives without a cost
+      input.costSource = 'provider';
+      expect(buildResultArtifact(input).outcome.cost_source).toBeNull();
     });
 
     it('handles null values for optional fields (non-gha CI)', () => {

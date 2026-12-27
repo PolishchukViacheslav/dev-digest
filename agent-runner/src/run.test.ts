@@ -124,6 +124,7 @@ function makeStubLlm(review: Review | 'throw'): StubLlmHandle {
         tokensIn: 100,
         tokensOut: 50,
         costUsd: 0.001,
+        costSource: 'provider',
         raw: JSON.stringify(review),
         attempts: 1,
       };
@@ -336,6 +337,9 @@ describe('runCi (T8 agent-runner orchestrator)', () => {
     expect(artifact.provenance.ci_system).toBe('gha');
     expect(artifact.provenance.repository).toBe('acme/widgets');
     expect(artifact.outcome.grounding).toEqual({ kept: 1, dropped: 1 });
+    // the review outcome's cost and its source reach the artifact
+    expect(artifact.outcome.cost_usd).toBe(0.001);
+    expect(artifact.outcome.cost_source).toBe('provider');
   });
 
   it('Q5: an LLM/model-call error hard-fails — non-zero exit, error status, nothing posted, artifact null', async () => {
@@ -648,7 +652,7 @@ describe('runCi acceptance (CI-AC12, CI-AC14, CI-AC16)', () => {
 
     const { raw, artifact } = writtenArtifact();
     // the failure is reported as an LLM error
-    expect(artifact.outcome).toMatchObject({ status: 'failed', error_kind: 'llm_error' });
+    expect(artifact.outcome).toMatchObject({ status: 'failed', error_kind: 'llm_error', cost_usd: null, cost_source: null });
     // the echoed secrets are scrubbed from the file (log lines included) and from the returned error
     expect(raw).not.toContain(OPENROUTER_KEY);
     expect(raw).not.toContain(GITHUB_TOKEN);

@@ -8,6 +8,7 @@ import type {
   StructuredResult,
 } from '@devdigest/shared';
 import { toJsonSchema, parseWithRepair } from './structured.js';
+import { callCost, type CostAttempt } from './cost.js';
 
 /**
  * The single OpenAI-compatible structured provider, owned by the engine because
@@ -34,6 +35,8 @@ export interface OpenRouterProviderOptions {
   maxRetries?: number;
   /** Injected cost estimator; returns USD or null when the model is unknown. */
   estimateCost?: (model: string, tokensIn: number, tokensOut: number) => number | null;
+  /** Fetch used by the SDK client; tests inject a fake so no network is touched. */
+  fetch?: typeof fetch;
 }
 
 export class OpenRouterProvider implements LLMProvider {
@@ -53,6 +56,7 @@ export class OpenRouterProvider implements LLMProvider {
       baseURL: this.baseURL,
       timeout: opts.timeoutMs ?? 90_000,
       maxRetries: opts.maxRetries ?? 2,
+      ...(opts.fetch ? { fetch: opts.fetch } : {}),
     });
   }
 
@@ -62,7 +66,7 @@ export class OpenRouterProvider implements LLMProvider {
     const messages = [...req.messages];
     let tokensIn = 0;
     let tokensOut = 0;
-    let costFromApi: number | null = null;
+    const attemptsLog: CostAttempt[] = [];
     let lastRaw = '';
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
@@ -91,20 +95,28 @@ export class OpenRouterProvider implements LLMProvider {
         throw new Error(`OpenRouter returned no choices for ${req.schemaName}${errMsg ? `: ${errMsg}` : ''}`);
       }
       lastRaw = choice.message?.content ?? '';
-      tokensIn += res.usage?.prompt_tokens ?? 0;
-      tokensOut += res.usage?.completion_tokens ?? 0;
+      const attemptIn = res.usage?.prompt_tokens ?? 0;
+      const attemptOut = res.usage?.completion_tokens ?? 0;
+      tokensIn += attemptIn;
+      tokensOut += attemptOut;
       // `usage.cost` is an OpenRouter extension (USD), absent from the OpenAI SDK type.
       const apiCost = (res.usage as { cost?: number } | null | undefined)?.cost;
-      if (typeof apiCost === 'number') costFromApi = (costFromApi ?? 0) + apiCost;
+      attemptsLog.push({
+        reportedUsd: typeof apiCost === 'number' ? apiCost : null,
+        tokensIn: attemptIn,
+        tokensOut: attemptOut,
+      });
 
       const parsed = parseWithRepair(req.schema, lastRaw);
       if (parsed.ok) {
+        const { costUsd, costSource } = callCost(attemptsLog, req.model, this.estimateCost);
         return {
           data: parsed.data,
           model: req.model,
           tokensIn,
           tokensOut,
-          costUsd: costFromApi ?? this.estimateCost?.(req.model, tokensIn, tokensOut) ?? null,
+          costUsd,
+          costSource,
           raw: lastRaw,
           attempts: attempt,
         };
