@@ -43,6 +43,8 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-20 — the `Agent` DTO has no `created_at`, so the Multi-Agent agent colours (design palette by creation order, DEC9) are keyed by agent id order on the client (`agentOrderIds`), which is stable but not true creation order → switch to `created_at` once the DTO carries it (client/src/app/multi-agent/helpers.ts `agentOrderIds`)
 - 2026-12-20 — supersedes the 2026-12-20 `agentOrderIds` entry ("keyed by agent id order … switch to created_at"): `GET /agents` now returns agents oldest first (`created_at ASC, id ASC`), so `agentOrderIds` keeps the list order as returned and no longer sorts by id (random UUIDs, unrelated to age); the DTO still has no `created_at` → never re-sort the agents list on the client for colours (client/src/app/multi-agent/helpers.ts `agentOrderIds`, server/src/modules/agents/repository.ts:54)
 - 2026-12-20 — supersedes the 2026-12-20 "run trace drawer is route-private … Stats links to `/repos/<id>/pulls/<n>?trace=`" entry: the drawer is `src/components/RunTraceDrawer`, and every page that lists runs (CI Runs, agent CI and Stats tabs) renders `<RunTraceSlot />`, which opens it in place for `?trace=<runId>` and closes with `router.replace` minus that param; the drawer reads agent and PR from the trace and hides Findings when no `findings` prop is passed → link with `traceHref(pathname, search, runId)` + `scroll={false}`. `useRouter` from next/navigation throws without the app router in vitest (useSearchParams/usePathname just return null), so the slot calls it only in its open child and tests that never open a trace need no navigation mock (client/src/components/RunTraceSlot/RunTraceSlot.tsx)
+- 2026-12-27 — `var(--info)` is a grey (#6b7280, `src/vendor/ui/styles.css:31`) next to `--text-muted` (#6a6a6a), and it is the 8th agent tile colour: as a donut slice it reads as the grey "Deleted agent" / "Unknown model" slice → chart slices take `sliceColor(i)` (agent palette without `--info`, `src/lib/agentStats.ts`) and grey stays for unnamed slices only
+- 2026-12-27 — the KPI rows (StatCard) sit in panels whose width is not the viewport's (the Stats tab is beside the agent list: ~660 px wide in a 1280 px window), so `flex` + `minWidth: 220` wrapped 3+1 at 1440 px and `minWidth: 0` let badges and the score ring overflow below ~150 px per card → `.dd-kpi-frame` + `.dd-kpi-row` container query in `src/app/globals.css` (four columns, two by two under 640 px of container); inline styles cannot express it
 
 ## Tool & Library Notes
 <!-- Dependency/tool/env quirks and measured facts (timings, limits, sizes) -->
@@ -114,6 +116,7 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 - 2026-12-20 — in-place run traces (CI Runs, CI tab, Stats tab), CI provenance rows, suppressed severity — 1 entry
 - 2026-12-27 — agent Stats tab on the shared stats window — 1 entry
 - 2026-12-27 — Agent Performance view on the shared stats window — 1 entry
+- 2026-12-27 — Agent Performance review fixes (slice colours, KPI layout) — 2 entries
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->
