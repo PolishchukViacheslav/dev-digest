@@ -2,7 +2,7 @@ import type { AgentPerformance, AgentStatsRow } from "@devdigest/shared";
 import { SMALL_SAMPLE_MIN_DECIDED } from "@devdigest/shared";
 import type { DonutSegment } from "@devdigest/ui";
 import { provenanceOfAmounts } from "@/components/CostProvenance/helpers";
-import { decidedOf, meanOfKnown, paletteColor } from "@/lib/agentStats";
+import { decidedOf, meanOfKnown, sliceColor } from "@/lib/agentStats";
 import {
   DEFAULT_SORT,
   DIR_PARAM,
@@ -146,8 +146,8 @@ type AgentCost = AgentPerformance["cost_by_agent"][number];
  * "By agent" slices. At most MAX_AGENT_SLICES agents are shown one by one; with more, the
  * MAX_AGENT_SLICES - 1 largest stay and the rest are summed into one "Other (N agents)" slice (billed
  * and estimated parts summed too), so the slices still add up to TOTAL COST. Every agent slice has its
- * own colour from the palette (in order); the deleted-agent slice (`agent_id` null) is never grouped
- * and keeps the neutral grey no agent uses. Slices without a known cost are absent (APD-AC10, E16).
+ * own non-grey colour (in order); the deleted-agent slice (`agent_id` null) is never grouped and
+ * keeps the grey that no other slice uses. Slices without a known cost are absent (APD-AC10, E16).
  */
 export function agentCostSegments(rows: AgentPerformance["cost_by_agent"], labels: SliceLabels): DonutSegment[] {
   const costed = rows.filter((c) => c.usd > 0);
@@ -174,7 +174,7 @@ export function agentCostSegments(rows: AgentPerformance["cost_by_agent"], label
     value: c.usd,
     color,
   });
-  const coloured = (other ? [...shown, other] : shown).map((c, i) => slice(c, c.label, paletteColor(i)));
+  const coloured = (other ? [...shown, other] : shown).map((c, i) => slice(c, c.label, sliceColor(i)));
   return [...coloured, ...deleted.map((c) => slice(c, labels.deleted, UNNAMED_SLICE_COLOR))];
 }
 
@@ -195,7 +195,7 @@ export function modelCostSegments(
       return {
         label: provenanceOfAmounts(c) === "estimated" ? labels.estimated(name) : name,
         value: c.usd,
-        color: unknown ? UNNAMED_SLICE_COLOR : paletteColor(i),
+        color: unknown ? UNNAMED_SLICE_COLOR : sliceColor(i),
       };
     });
 }

@@ -26,6 +26,19 @@ const AGENT_PALETTE = [
 /** Number of distinct agent colours. */
 export const PALETTE_SIZE = AGENT_PALETTE.length;
 
+/** Colours for the slices of a breakdown donut: the agent palette without `--info`, which is a
+ *  grey (#6b7280) next to the `--text-muted` of unnamed slices (deleted agent, unknown model), so
+ *  grey always means "unnamed" in a donut. */
+const SLICE_PALETTE = AGENT_PALETTE.filter((c) => c !== "var(--info)");
+
+/** Number of distinct, non-grey slice colours. */
+export const SLICE_PALETTE_SIZE = SLICE_PALETTE.length;
+
+/** Colour of the n-th named slice of a breakdown donut (never grey). */
+export function sliceColor(index: number): string {
+  return SLICE_PALETTE[index % SLICE_PALETTE.length] ?? "var(--accent)";
+}
+
 /** Bar colour of "Most-pulled memory" (design §9). */
 export const MEMORY_BAR_COLOR = PURPLE;
 

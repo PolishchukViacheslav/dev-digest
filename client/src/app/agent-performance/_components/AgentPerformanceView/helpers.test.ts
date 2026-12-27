@@ -179,41 +179,68 @@ describe("By agent slices with many agents", () => {
   });
   const labels = { deleted: "Deleted agent", other: (n: number) => `Other (${n})`, estimated: (l: string) => `${l} · est.` };
   const GREY = "var(--text-muted)";
+  const GREYS = [GREY, "var(--info)"];
   const deleted = { agent_id: null, label: "x", usd: 0.5, billed_usd: 0.5, estimated_usd: 0 };
 
-  it("gives 8 agents 8 distinct colours, none of them the deleted grey", () => {
-    const rows = [...Array.from({ length: 8 }, (_, i) => agent(i, 10 - i)), deleted];
+  it("gives 7 agents 7 distinct colours, none of them grey; the deleted slice is the only grey one", () => {
+    const rows = [...Array.from({ length: 7 }, (_, i) => agent(i, 10 - i)), deleted];
     const slices = agentCostSegments(rows, labels);
-    expect(slices).toHaveLength(9);
-    const agentColors = slices.slice(0, 8).map((s) => s.color);
-    expect(new Set(agentColors).size).toBe(8);
-    expect(agentColors).not.toContain(GREY);
-    expect(slices[8]).toMatchObject({ label: "Deleted agent", color: GREY });
+    // 7 agents fit without grouping, then the deleted-agent slice
+    expect(slices).toHaveLength(8);
+    const agentColors = slices.slice(0, 7).map((s) => s.color);
+    expect(new Set(agentColors).size).toBe(7);
+    // neither the muted grey of unnamed slices nor the grey --info tile colour is used by an agent
+    for (const grey of GREYS) expect(agentColors).not.toContain(grey);
+    expect(slices[7]).toMatchObject({ label: "Deleted agent", color: GREY });
   });
 
-  it("with 20 agents shows the 7 largest and Other (13) with the exact sums; the deleted slice stays apart; the total is kept", () => {
+  it("with 8 agents groups the 2 smallest into Other, so every slice keeps its own colour", () => {
+    const rows = Array.from({ length: 8 }, (_, i) => agent(i, 8 - i));
+    const slices = agentCostSegments(rows, labels);
+    // 6 largest + Other (agents 6 and 7: 2 + 1 USD)
+    expect(slices).toHaveLength(7);
+    expect(slices[6]).toMatchObject({ label: "Other (2)", value: 3 });
+    expect(new Set(slices.map((s) => s.color)).size).toBe(7);
+  });
+
+  it("with 20 agents shows the 6 largest and Other (14) with the exact sums; the deleted slice stays apart; the total is kept", () => {
     // Agent 0..19 cost 20..1 USD; agent 15 (cost 5) is partly estimated and falls into Other
     const rows = [...Array.from({ length: 20 }, (_, i) => agent(i, 20 - i, i === 15 ? 2 : 0)), deleted];
     const slices = agentCostSegments(rows, labels);
 
     expect(slices.map((s) => s.label)).toEqual([
-      "Agent 0", "Agent 1", "Agent 2", "Agent 3", "Agent 4", "Agent 5", "Agent 6",
-      "Other (13) · est.",
+      "Agent 0", "Agent 1", "Agent 2", "Agent 3", "Agent 4", "Agent 5",
+      "Other (14) · est.",
       "Deleted agent",
     ]);
-    // Agents 7..19 cost 13+12+...+1 = 91
-    expect(slices[7]?.value).toBe(91);
-    expect(slices[8]?.value).toBe(0.5);
+    // Agents 6..19 cost 14+13+...+1 = 105
+    expect(slices[6]?.value).toBe(105);
+    expect(slices[7]?.value).toBe(0.5);
     expect(slices.reduce((a, s) => a + s.value, 0)).toBeCloseTo(rows.reduce((a, r) => a + r.usd, 0), 10);
-    expect(new Set(slices.map((s) => s.color)).size).toBe(9);
-    expect(slices[7]?.color).not.toBe(GREY);
+    // every slice has its own colour, and only the deleted-agent slice is grey
+    expect(new Set(slices.map((s) => s.color)).size).toBe(8);
+    for (const grey of GREYS) expect(slices.slice(0, 7).map((s) => s.color)).not.toContain(grey);
   });
 
-  it("splits Other into billed and estimated like its members and shows no est. marker without estimated cost", () => {
+  it("shows no est. marker on Other when none of its agents has estimated cost", () => {
     const rows = Array.from({ length: 9 }, (_, i) => agent(i, 9 - i));
     const slices = agentCostSegments(rows, labels);
-    expect(slices).toHaveLength(8);
-    expect(slices[7]).toMatchObject({ label: "Other (2)", value: 3 });
+    // 6 largest + Other (agents 6..8: 3 + 2 + 1 USD), all billed
+    expect(slices).toHaveLength(7);
+    expect(slices[6]).toMatchObject({ label: "Other (3)", value: 6 });
+  });
+
+  it("never gives a named model the grey of the Unknown model slice", () => {
+    const models = modelCostSegments(
+      [
+        ...Array.from({ length: 8 }, (_, i) => ({ label: `model-${i}`, usd: 8 - i, billed_usd: 8 - i, estimated_usd: 0 })),
+        { label: "Unknown model", usd: 0.2, billed_usd: 0.2, estimated_usd: 0 },
+      ],
+      { unknown: "Unknown model", estimated: (l) => `${l} · est.` },
+    );
+    // 8 named models use non-grey colours; only the unknown-model slice is grey
+    for (const grey of GREYS) expect(models.slice(0, 8).map((s) => s.color)).not.toContain(grey);
+    expect(models[8]?.color).toBe(GREY);
   });
 });
 

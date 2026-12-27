@@ -1,3 +1,5 @@
+import { SLICE_PALETTE_SIZE } from "@/lib/agentStats";
+
 /* Labels the server puts on breakdown slices it cannot name (server/src/modules/agent-stats/constants.ts).
    The client shows its own translated text for them. Keep in sync with the server constants. */
 export const SERVER_UNKNOWN_MODEL_LABEL = "Unknown model";
@@ -5,9 +7,10 @@ export const SERVER_UNKNOWN_MODEL_LABEL = "Unknown model";
 /** Size of the cost-breakdown donuts (design §12). */
 export const DONUT_SIZE = 120;
 
-/** The "By agent" donut shows at most this many agent slices: the largest ones, the rest as "Other".
- *  Equals the number of distinct palette colours, so no two slices share one. */
-export const MAX_AGENT_SLICES = 8;
+/** The "By agent" donut shows at most this many coloured slices: with more agents, the largest
+ *  MAX_AGENT_SLICES - 1 and one "Other". Equals the number of non-grey slice colours, so no two
+ *  slices share a colour and none looks like the grey deleted-agent slice. */
+export const MAX_AGENT_SLICES = SLICE_PALETTE_SIZE;
 
 /** Expanded-row sparkline size (design §12). */
 export const ROW_SPARK = { w: 160, h: 34 } as const;
