@@ -11,6 +11,7 @@ import { assemblePrompt, type PromptIntent, type PromptSectionStat, type SpecDoc
 import { groundFindings, groundingSummary } from '../grounding.js';
 import { reduceReviews, scoreFromFindings, sliceDiff } from './reduce.js';
 import { ScopedReviewSchema, applyScopeGate } from './scope.js';
+import { runCost } from '../llm/cost.js';
 
 /**
  * reviewPullRequest — the review engine entry point.
@@ -129,12 +130,21 @@ export interface ReviewOutcome {
   /** Per-chunk labels (for the run trace's tool_calls). */
   chunks: { label: string }[];
   /** One entry per model call (one per chunk): usage and wall-clock, for the run trace. costUsd null = unknown price. */
-  calls: { label: string; tokensIn: number; tokensOut: number; costUsd: number | null; ms: number }[];
+  calls: {
+    label: string;
+    tokensIn: number;
+    tokensOut: number;
+    costUsd: number | null;
+    costSource: 'provider' | 'estimate' | null;
+    ms: number;
+  }[];
   /** Prompt section stats (estimated tokens per section) of the same assembly `assembly` reports. */
   sections: PromptSectionStat[];
   tokensIn: number;
   tokensOut: number;
   costUsd: number | null;
+  /** Run-level cost source: `provider` only when every call is, null when the cost is unknown. */
+  costSource: 'provider' | 'estimate' | null;
   /** Joined raw model outputs (for the run trace). */
   raw: string;
   /** Scope-gate counts — present only when the review ran with an intent. */
@@ -192,7 +202,6 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
   const partials: Review[] = [];
   let tokensIn = 0;
   let tokensOut = 0;
-  let costUsd: number | null = 0;
   const raws: string[] = [];
   const calls: ReviewOutcome['calls'] = [];
 
@@ -266,15 +275,17 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
       tokensIn: res.tokensIn,
       tokensOut: res.tokensOut,
       costUsd: res.costUsd,
+      costSource: res.costSource,
       ms: Date.now() - started,
     });
     tokensIn += res.tokensIn;
     tokensOut += res.tokensOut;
-    costUsd = costUsd == null || res.costUsd == null ? null : costUsd + res.costUsd;
     raws.push(res.raw);
     partials.push(res.data);
     emit('result', `${chunk.label}: ${res.data.findings.length} candidate finding(s)`);
   }
+
+  const run = runCost(calls);
 
   const merged = reduceReviews(partials);
   emit(
@@ -324,7 +335,8 @@ export async function reviewPullRequest(input: ReviewInput): Promise<ReviewOutco
     sections,
     tokensIn,
     tokensOut,
-    costUsd,
+    costUsd: run.costUsd,
+    costSource: run.costSource,
     raw: raws.join('\n---\n'),
     ...(scope ? { scope } : {}),
   };

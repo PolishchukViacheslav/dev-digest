@@ -7,7 +7,16 @@ import React from "react";
 import { AppFrame, CommandPalette, ShortcutsHelp, type Crumb } from "@devdigest/ui";
 import { useGlobalShortcuts, useShellCommands, useShellContext } from "./hooks";
 
-export function AppShell({ children, crumb }: { children: React.ReactNode; crumb?: Crumb[] }) {
+export function AppShell({
+  children,
+  crumb,
+  onRefresh,
+}: {
+  children: React.ReactNode;
+  crumb?: Crumb[];
+  /** Shows the top-bar Refresh; a screen passes a GET-only refetch of its data. */
+  onRefresh?: () => void;
+}) {
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [helpOpen, setHelpOpen] = React.useState(false);
   const openPalette = React.useCallback(() => setPaletteOpen(true), []);
@@ -17,7 +26,7 @@ export function AppShell({ children, crumb }: { children: React.ReactNode; crumb
 
   useGlobalShortcuts({ onOpenPalette: openPalette, onOpenHelp: openHelp });
   const commands = useShellCommands();
-  const ctx = useShellContext({ onOpenCommandPalette: openPalette });
+  const ctx = useShellContext({ onOpenCommandPalette: openPalette, onRefresh });
 
   return (
     <>

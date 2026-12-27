@@ -3,6 +3,7 @@
  */
 
 import { z } from 'zod';
+import type { CostSource } from '@devdigest/shared';
 import type { StatsFinding, StatsRun, UsageCount } from './domain.js';
 
 /** Numeric SQL values may arrive as strings (bigint, numeric); null stays null. */
@@ -25,11 +26,17 @@ export interface RunRow {
   prNumber: unknown;
   model: string | null;
   costUsd: unknown;
+  costSource: string | null;
   durationMs: unknown;
   tokensIn: unknown;
   tokensOut: unknown;
   findingsCount: unknown;
   ranAt: Date;
+}
+
+/** The stored source, or null for anything else (rows from before sources were recorded). */
+export function toCostSource(v: unknown): CostSource | null {
+  return v === 'provider' || v === 'estimate' ? v : null;
 }
 
 export function toStatsRun(row: RunRow): StatsRun {
@@ -42,6 +49,7 @@ export function toStatsRun(row: RunRow): StatsRun {
     prNumber: toNumberOrNull(row.prNumber),
     model: row.model,
     costUsd: toNumberOrNull(row.costUsd),
+    costSource: toCostSource(row.costSource),
     durationMs: toNumberOrNull(row.durationMs),
     tokensIn: toNumberOrNull(row.tokensIn),
     tokensOut: toNumberOrNull(row.tokensOut),

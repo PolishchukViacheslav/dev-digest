@@ -18,9 +18,11 @@ Humans prune monthly: drop stale entries, promote repeated ones into CLAUDE.md G
 
 ## Recurring Errors & Fixes
 <!-- Exact error → root cause → fix -->
+- 2026-12-27 — `./scripts/e2e.sh` only warns when `agent-browser` is not on PATH, boots the whole stack, then every flow fails with `spawn agent-browser ENOENT` (0/7); and with a real `GITHUB_TOKEN` in `server/.env` the seeded repository's sync calls GitHub and flows time out → `npm i -g agent-browser` (or prepend a local `node_modules/.bin` to PATH) and run `GITHUB_TOKEN= ./scripts/e2e.sh` (dotenv does not override a variable that is already set) (scripts/e2e.sh:51)
 
 ## Session Notes
 <!-- One line per session that added entries: date — task — entries -->
+- 2026-12-27 — e2e runs for the Agent Performance branch — 1 entry
 
 ## Open Questions
 <!-- Unresolved findings; answer later with a new dated entry that references the question -->

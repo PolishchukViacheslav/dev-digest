@@ -1,55 +1,44 @@
 import type React from "react";
-import { AcceptRateDenominator } from "./AcceptRateDenominator";
-import { AcceptRateValue } from "./AcceptRateValue";
+import { useTranslations } from "next-intl";
+import { NO_VALUE } from "@/lib/format";
+import { acceptColor, acceptRateOf, decidedOf, isSmallSample, toPercent } from "@/lib/agentStats";
 import { s } from "./styles";
 
 type AcceptRateProps = {
   accepted: number;
   dismissed: number;
-  untriaged: number;
-  /** `inline`: "78% · 39/50 triaged in studio · 12 untriaged" on one line; `stacked`: the
-   *  denominator on a second line (table cells). */
-  layout?: "inline" | "stacked";
-  /** Word after the percent ("accept"). */
-  suffix?: string;
   /** Shown right after the rate, e.g. a trend arrow. */
   trailing?: React.ReactNode;
+  /** `large` is for a figure shown in a big font (a summary card): the percentage keeps the big size and
+   *  the fraction follows it as smaller muted text. Both parts never break inside. */
+  large?: boolean;
 };
 
-/** An agent's accept rate, accepted ÷ (accepted + dismissed) over findings triaged in the studio,
- *  always with its denominator and the untriaged count (CI-AC26). Every screen shows it through this. */
-export function AcceptRate({
-  accepted,
-  dismissed,
-  untriaged,
-  layout = "inline",
-  suffix,
-  trailing,
-}: AcceptRateProps) {
-  const value = (
-    <span style={s.valueRow}>
-      <AcceptRateValue accepted={accepted} dismissed={dismissed} suffix={suffix} />
-      {trailing}
-    </span>
-  );
-  const denominator = (
-    <AcceptRateDenominator accepted={accepted} dismissed={dismissed} untriaged={untriaged} />
-  );
-  if (layout === "stacked") {
-    return (
-      <span style={s.stacked}>
-        {value}
-        {denominator}
-      </span>
-    );
-  }
+/** An accept rate as "<x>% (<accepted>/<decided>)", green from 60 % and amber below, "—" when nothing
+ *  is decided, with a "small sample" note (text, not colour only) at 1-4 decided findings (APD-AC12).
+ *  Every screen and the agent cards show the rate through this. */
+export function AcceptRate({ accepted, dismissed, trailing, large = false }: AcceptRateProps) {
+  const t = useTranslations("agentPerformance.acceptRate");
+  const decided = decidedOf(accepted, dismissed);
+  const rate = acceptRateOf(accepted, dismissed);
   return (
-    <span style={s.inline}>
-      {value}
-      <span aria-hidden="true" style={s.separator}>
-        ·
-      </span>
-      {denominator}
+    <span style={s.row}>
+      {rate === null ? (
+        <span style={s.none}>{NO_VALUE}</span>
+      ) : (
+        <span className="tnum" style={s.value(acceptColor(rate))}>
+          {large
+            ? t("percent", { percent: toPercent(rate) })
+            : t("value", { percent: toPercent(rate), accepted, decided })}
+        </span>
+      )}
+      {large && rate !== null && (
+        <span className="tnum" style={s.fraction}>
+          {t("fraction", { accepted, decided })}
+        </span>
+      )}
+      {isSmallSample(decided) && <span style={s.badge}>{t("smallSample")}</span>}
+      {trailing}
     </span>
   );
 }

@@ -1,48 +1,69 @@
 import { useTranslations } from "next-intl";
 import type { AgentPerformance } from "@devdigest/shared";
 import { Card, Donut, type DonutSegment, SectionLabel } from "@devdigest/ui";
+import { CostProvenance } from "@/components/CostProvenance/CostProvenance";
+import { RunsWithoutCost } from "@/components/CostProvenance/RunsWithoutCost";
 import { formatUsd } from "@/lib/agentStats";
 import { DONUT_SIZE } from "./constants";
 import { agentCostSegments, modelCostSegments } from "./helpers";
 import { s } from "./styles";
 
-/** "Cost breakdown" by agent and by model over the period's known costs; unknown costs are counted
- *  in a note, never as $0 (CI-AC32). */
+/** "Cost breakdown" by agent and by model over the window's known costs. Each donut shows the TOTAL
+ *  COST figure in its centre; runs without a known cost are counted beside the title, never as $0
+ *  (APD-AC9, APD-AC10, APD-AC22). */
 export function CostBreakdown({ data }: { data: AgentPerformance }) {
   const t = useTranslations("agentPerformance.cost");
-  const byAgent = agentCostSegments(data, t("deletedAgent"));
-  const byModel = modelCostSegments(data.cost_by_model, t("unknownModel"));
+  const estimated = (label: string) => t("sliceEstimated", { label });
+  const byAgent = agentCostSegments(data.cost_by_agent, {
+    deleted: t("deletedAgent"),
+    other: (agents) => t("otherAgents", { count: agents }),
+    estimated,
+  });
+  const byModel = modelCostSegments(data.cost_by_model, { unknown: t("unknownModel"), estimated });
+  const total = data.cost.total_usd;
 
   return (
-    <div>
-      <SectionLabel icon="DollarSign">{t("title")}</SectionLabel>
-      <div style={s.costGrid}>
-        <CostCard title={t("byAgent")} segments={byAgent} emptyText={t("none")} />
-        <CostCard title={t("byModel")} segments={byModel} emptyText={t("none")} />
+    <section>
+      <div style={s.costHeader}>
+        <SectionLabel icon="DollarSign">{t("title")}</SectionLabel>
+        <CostProvenance summary={data.cost} />
+        <RunsWithoutCost count={data.cost.runs_without_cost} />
       </div>
-      {data.cost_unknown_runs > 0 && (
-        <p style={s.note}>{t("unknownRuns", { count: data.cost_unknown_runs })}</p>
-      )}
-    </div>
+      <div style={s.costGrid}>
+        <CostCard title={t("byAgent")} segments={byAgent} total={total} />
+        <CostCard title={t("byModel")} segments={byModel} total={total} />
+      </div>
+    </section>
   );
 }
 
 function CostCard({
   title,
   segments,
-  emptyText,
+  total,
 }: {
   title: string;
   segments: DonutSegment[];
-  emptyText: string;
+  total: number | null;
 }) {
+  const t = useTranslations("agentPerformance.cost");
   return (
     <Card>
       <div style={s.costTitle}>{title}</div>
-      {segments.length === 0 ? (
-        <p style={s.muted}>{emptyText}</p>
+      {total === null || segments.length === 0 ? (
+        <p style={s.muted}>{t("noCost")}</p>
       ) : (
-        <Donut segments={segments} size={DONUT_SIZE} formatValue={formatUsd} />
+        <Donut
+          segments={segments}
+          size={DONUT_SIZE}
+          formatValue={formatUsd}
+          center={
+            <span className="mono tnum" style={s.donutTotal}>
+              <span className="dd-sr-only">{t("centre")} </span>
+              {formatUsd(total)}
+            </span>
+          }
+        />
       )}
     </Card>
   );

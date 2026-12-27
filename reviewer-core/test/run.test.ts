@@ -165,7 +165,13 @@ describe('reviewPullRequest — per-call usage tracking (MAR-AC22)', () => {
 
   // Deterministic provider: usage per call is fixed; the finding returned depends on
   // which file's diff slice the prompt carries. a.ts also yields one phantom line.
-  function fakeLlm(usage: { tokensIn: number; tokensOut: number; costUsd: number | null }[]): LLMProvider {
+  type FakeUsage = {
+    tokensIn: number;
+    tokensOut: number;
+    costUsd: number | null;
+    costSource?: 'provider' | 'estimate' | null;
+  };
+  function fakeLlm(usage: FakeUsage[]): LLMProvider {
     let i = 0;
     return {
       id: 'openrouter',
@@ -178,7 +184,8 @@ describe('reviewPullRequest — per-call usage tracking (MAR-AC22)', () => {
         }
         if (user.includes('a/src/b.ts')) findings.push(finding('b1', 'src/b.ts', 11));
         const data = { verdict: 'comment', summary: 's', score: 50, findings };
-        return { data: data as unknown as T, model: req.model, ...u, raw: 'raw', attempts: 1 };
+        const costSource = u.costSource !== undefined ? u.costSource : u.costUsd === null ? null : 'provider';
+        return { data: data as unknown as T, model: req.model, ...u, costSource, raw: 'raw', attempts: 1 };
       },
       async listModels() {
         return [];
@@ -276,5 +283,35 @@ describe('reviewPullRequest — per-call usage tracking (MAR-AC22)', () => {
     expect(outcome.calls[0]!.costUsd).toBe(0.5);
     expect(outcome.calls[1]!.costUsd).toBeNull();
     expect(outcome.costUsd).toBeNull();
+  });
+
+  it('run cost source: provider only when every call is provider, null when the cost is unknown', async () => {
+    const diff = await new MockGitClient({ diff: rawDiff }).diff();
+    const run = (usage: FakeUsage[]) =>
+      reviewPullRequest({ systemPrompt: 'sys', model: 'm', diff, llm: fakeLlm(usage), strategy: 'map-reduce' });
+
+    // every call reported the charge -> provider, and each call carries its own source
+    const allProvider = await run([
+      { tokensIn: 1, tokensOut: 1, costUsd: 0.5, costSource: 'provider' },
+      { tokensIn: 1, tokensOut: 1, costUsd: 0.25, costSource: 'provider' },
+    ]);
+    expect(allProvider.calls.map((c) => c.costSource)).toEqual(['provider', 'provider']);
+    expect(allProvider.costSource).toBe('provider');
+
+    // one call from the price book -> the run is an estimate
+    const mixed = await run([
+      { tokensIn: 1, tokensOut: 1, costUsd: 0.5, costSource: 'provider' },
+      { tokensIn: 1, tokensOut: 1, costUsd: 0.25, costSource: 'estimate' },
+    ]);
+    expect(mixed.costUsd).toBe(0.75);
+    expect(mixed.costSource).toBe('estimate');
+
+    // one unknown call -> unknown cost and no source
+    const unknown = await run([
+      { tokensIn: 1, tokensOut: 1, costUsd: 0.5, costSource: 'provider' },
+      { tokensIn: 1, tokensOut: 1, costUsd: null, costSource: null },
+    ]);
+    expect(unknown.costUsd).toBeNull();
+    expect(unknown.costSource).toBeNull();
   });
 });

@@ -1,70 +1,100 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { EmptyState, ErrorState, Skeleton } from "@devdigest/ui";
+import { EmptyState, ErrorState } from "@devdigest/ui";
 import { AppShell } from "@/components/app-shell/AppShell";
-import { parseStatsPeriod, type StatsPeriod } from "@/lib/agentStats";
+import { StatsEmptyWindow } from "@/components/StatsEmptyWindow/StatsEmptyWindow";
+import { StatsToolbar } from "@/components/StatsToolbar/StatsToolbar";
 import { useGetAgentPerformance } from "@/lib/hooks/useGetAgentPerformance";
+import { useRefetchAgentStats } from "@/lib/hooks/useRefetchAgentStats";
+import { useStatsWindowParam } from "@/lib/hooks/useStatsWindowParam";
 import { AgentPerfTable } from "./AgentPerfTable";
 import { ComparabilityCaveat } from "./ComparabilityCaveat";
-import { SKELETON_CARDS } from "./constants";
 import { CostBreakdown } from "./CostBreakdown";
+import { PerformanceSkeleton } from "./PerformanceSkeleton";
 import { PerformanceSummary } from "./PerformanceSummary";
-import { PeriodPicker } from "./PeriodPicker";
 import { s } from "./styles";
 
-/** /agent-performance: which agents earn their keep over 7 / 30 / 90 days (CI-AC30–33).
- *  The period lives in `?days=` so a reload or a shared link keeps it. */
+/** /agent-performance: which agents earn their keep over the chosen window. The window lives in the
+ *  page URL (`days` or `from`/`to`) so a reload or a shared link keeps it. Only GET requests leave this
+ *  screen apart from Sync CI's one POST; sorting and expanding a row never call the API (APD-AC28). */
 export function AgentPerformanceView() {
-  const t = useTranslations("agentPerformance.page");
-  const router = useRouter();
-  const search = useSearchParams();
-  const days = parseStatsPeriod(search.get("days"));
-  const { data, isLoading, isError, refetch } = useGetAgentPerformance(days);
+  const t = useTranslations("agentPerformance");
+  const { window: param, setWindow } = useStatsWindowParam();
+  const { data, error, isPending, isError, isFetching, refetch } = useGetAgentPerformance(param);
+  const refetchStats = useRefetchAgentStats();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerView, setPickerView] = useState<"presets" | "custom">("presets");
 
-  const setDays = (next: StatsPeriod) => {
-    const sp = new URLSearchParams(search.toString());
-    sp.set("days", String(next));
-    router.replace(`/agent-performance?${sp.toString()}`, { scroll: false });
+  const openCustomRange = () => {
+    setPickerView("custom");
+    setPickerOpen(true);
+  };
+  const onPickerOpenChange = (open: boolean) => {
+    setPickerOpen(open);
+    if (!open) setPickerView("presets");
   };
 
-  const active = data ? data.agents.filter((a) => a.runs > 0) : [];
-
   return (
-    <AppShell crumb={[{ label: t("crumb") }]}>
+    <AppShell crumb={[{ label: t("page.crumb") }]} onRefresh={() => void refetchStats()}>
       <div style={s.page}>
         <div style={s.header}>
           <div>
-            <h1 style={s.h1}>{t("title")}</h1>
-            <p style={s.subtitle}>{t("subtitle")}</p>
+            <h1 style={s.h1}>{t("page.title")}</h1>
+            <p style={s.subtitle}>{t("page.subtitle")}</p>
           </div>
           <div style={s.headerRight}>
-            <PeriodPicker days={days} onChange={setDays} />
+            <StatsToolbar
+              param={param}
+              onApply={setWindow}
+              window={isError || isPending ? undefined : data?.window}
+              dataSince={data?.data_since}
+              pickerOpen={pickerOpen}
+              onPickerOpenChange={onPickerOpenChange}
+              pickerInitialView={pickerView}
+            />
           </div>
         </div>
 
-        {isLoading && (
-          <div role="status" aria-label={t("loading")} style={s.skeletons}>
-            <div style={s.skeletonCards}>
-              {SKELETON_CARDS.map((key) => (
-                <Skeleton key={key} height={96} />
-              ))}
-            </div>
-            <Skeleton height={220} />
-          </div>
-        )}
-        {isError && <ErrorState body={t("loadError")} onRetry={() => refetch()} />}
-        {data && data.runs_total === 0 && (
-          <EmptyState icon="Activity" title={t("emptyTitle")} body={t("emptyBody")} />
-        )}
-        {data && data.runs_total > 0 && (
+        {isPending || (isError && isFetching) ? (
+          <PerformanceSkeleton />
+        ) : isError || !data ? (
+          <ErrorState
+            body={`${t("page.loadError")} ${error?.message ?? ""}`.trim()}
+            onRetry={() => void refetch()}
+          />
+        ) : data.agent_count === 0 ? (
+          <EmptyState
+            icon="Cpu"
+            title={t("empty.noAgentsTitle")}
+            body={
+              <>
+                {t("empty.noAgentsBody")}{" "}
+                <Link href="/agents" style={s.link}>
+                  {t("empty.createAgent")}
+                </Link>
+              </>
+            }
+          />
+        ) : data.runs_total === 0 ? (
+          <StatsEmptyWindow
+            window={data.window}
+            neverRan={data.data_since === null ? "all" : undefined}
+            onShow90={() => setWindow({ days: 90 })}
+            onCustomRange={openCustomRange}
+          />
+        ) : (
           <>
             <PerformanceSummary data={data} />
             {!data.comparable && (
-              <ComparabilityCaveat agents={active} sharedTaskCount={data.shared_task_count} />
+              <ComparabilityCaveat
+                agents={data.agents.filter((a) => a.runs > 0)}
+                sharedTaskCount={data.shared_task_count}
+              />
             )}
-            <AgentPerfTable rows={data.agents} days={data.window_days} />
+            <AgentPerfTable rows={data.agents} window={param} deletedRuns={data.deleted_agent_runs} />
             <CostBreakdown data={data} />
           </>
         )}

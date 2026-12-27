@@ -4,34 +4,33 @@
     "title": "Agent Performance",
     "subtitle": "Which agents earn their keep — accept rate is the quality signal",
     "loading": "Loading agent performance",
-    "loadError": "Could not load agent performance.",
-    "emptyTitle": "No agent runs yet",
-    "emptyBody": "Run an agent on a pull request, or add it to CI, to see how it performs in this period."
-  },
-  "period": {
-    "days": "{days} days",
-    "button": "Period: {days} days"
+    "loadError": "Could not load agent performance."
   },
   "summary": {
-    "totalRuns": "TOTAL RUNS ({days}D)",
-    "totalCost": "TOTAL COST ({days}D)",
+    "totalRuns": "TOTAL RUNS",
+    "totalCost": "TOTAL COST",
     "avgAcceptRate": "AVG ACCEPT RATE",
     "mostActive": "MOST-ACTIVE AGENT",
-    "runsByDay": "Runs per day over the last {days} days, oldest first: {values}",
-    "costDelta": "{delta} against the previous {days} days",
-    "noAgent": "No runs in this period"
+    "costDelta": "{delta} against the previous {days, plural, one {# day} other {# days}}",
+    "noAgent": "No runs in this period",
+    "noHistory": "Not enough history to compare",
+    "runsSeries": "Runs per {unit}: {values}",
+    "mostActiveRuns": "{count, plural, one {# run} other {# runs}}"
   },
   "table": {
     "agent": "Agent",
-    "runs": "Runs {days}d",
+    "runs": "RUNS",
     "avgCost": "Avg cost",
     "avgDuration": "Avg dur.",
-    "accept": "Accept ↓",
+    "accept": "Accept",
     "lastRun": "Last run",
     "view": "View",
     "viewLabel": "View {name} stats",
     "seconds": "{seconds}s",
-    "disabled": "disabled"
+    "disabled": "disabled",
+    "sortBy": "Sort by {column}",
+    "noRuns": "No runs in this period",
+    "deletedNote": "Totals include {count, plural, one {# run} other {# runs}} of deleted agents and their findings."
   },
   "trend": {
     "up": "up from {prev}% in the previous period",
@@ -41,9 +40,8 @@
   "expanded": {
     "lastRuns": "last {count, plural, one {run} other {# runs}}",
     "averages": "avg {duration} · {cost}",
-    "sources": "{local} local · {ci} CI",
-    "spark": "Duration of the last runs in seconds, oldest first: {values}",
-    "noRuns": "No runs in this period"
+    "sources": "{local, number} local · {ci, number} CI",
+    "spark": "Duration of the last runs in seconds, oldest first: {values}"
   },
   "caveat": {
     "title": "Accept rates are not directly comparable",
@@ -55,15 +53,19 @@
     "byAgent": "By agent",
     "byModel": "By model",
     "deletedAgent": "Deleted agent",
+    "otherAgents": "Other ({count, plural, one {# agent} other {# agents}})",
     "unknownModel": "Unknown model",
-    "none": "No cost recorded in this period.",
-    "unknownRuns": "{count, plural, one {# run} other {# runs}} of unknown cost, not counted as $0"
+    "noCost": "No cost recorded in this period",
+    "centre": "Total cost",
+    "sliceEstimated": "{label} · est."
   },
   "acceptRate": {
-    "denominator": "{accepted}/{triaged} triaged in studio",
-    "untriaged": "{count} untriaged",
-    "none": "no triaged findings",
-    "accept": "accept"
+    "value": "{percent}% ({accepted, number}/{decided, number})",
+    "percent": "{percent}%",
+    "fraction": "({accepted, number}/{decided, number})",
+    "smallSample": "small sample",
+    "basedOn": "based on {count, plural, one {# studio finding} other {# studio findings}}",
+    "undecided": "{count, number} undecided"
   },
   "agentCard": {
     "runs": "{count, plural, one {# run} other {# runs}}",
@@ -72,23 +74,15 @@
   "statsTab": {
     "loading": "Loading agent stats",
     "loadError": "Could not load this agent’s stats.",
-    "emptyTitle": "No agent runs yet",
-    "emptyBody": "Run this agent on a pull request, or add it to CI, to see its stats here.",
-    "totalRuns": "TOTAL RUNS (30D)",
-    "runsByDay": "Runs per day over the last 30 days, oldest first: {values}",
-    "runSources": "{local} local · {ci} CI",
+    "runSources": "{local, number} local · {ci, number} CI",
     "avgCost": "AVG COST / RUN",
-    "costDelta": "{delta} against the previous 30 days",
     "avgDuration": "AVG DURATION",
     "acceptRate": "ACCEPT RATE",
     "topSkills": "Most-used skills",
     "noSkills": "No skills recorded yet",
     "topMemory": "Most-pulled memory",
-    "noMemory": "No memory pulled yet",
     "bySeverity": "Findings by severity",
-    "bySeveritySummary": "Findings per week, oldest first: {values}",
-    "weekValues": "{week}: {critical} critical, {warning} warning, {suggestion} suggestion",
-    "segment": "{severity}: {count}",
+    "segment": "{severity}: {count, number}",
     "severity": {
       "CRITICAL": "Critical",
       "WARNING": "Warning",
@@ -112,6 +106,66 @@
       "ci": "CI"
     },
     "prNumber": "#{number}",
-    "viewTrace": "View trace"
+    "viewTrace": "View trace",
+    "skillsCaption": "Share of runs where the model applied the skill",
+    "memoryCaption": "Share of runs where this entry was pulled into the prompt",
+    "noMemoryInPeriod": "No memory pulled in this period",
+    "findingsInPeriod": "{count, plural, one {# finding} other {# findings}} in period",
+    "inProgress": "in progress",
+    "upcoming": "upcoming",
+    "bucketValues": "{label} {range}: {critical, number} critical, {warning, number} warning, {suggestion, number} suggestion",
+    "categoryCentre": "{count, plural, one {# finding} other {# findings}}",
+    "categoryLegend": "{count, number}\u00a0·\u00a0{percent}%",
+    "smallSample": "small sample"
+  },
+  "window": {
+    "preset": "{days, plural, one {# day} other {# days}}",
+    "custom": "Custom range",
+    "from": "From",
+    "to": "To",
+    "apply": "Apply",
+    "cancel": "Cancel",
+    "button": "Period: {label}",
+    "range": "{start} – {end}",
+    "now": "now",
+    "dayStart": "{date} 00:00 UTC",
+    "caption": "{label} · {range}",
+    "dataSince": "No data before {date}",
+    "invalid": {
+      "date": "Enter a real date as YYYY-MM-DD",
+      "order": "To is before From",
+      "future": "To is after today (UTC)",
+      "tooLong": "A range can cover at most 366 days"
+    }
+  },
+  "sync": {
+    "button": "Sync CI",
+    "busy": "Syncing CI…",
+    "result": "{count, plural, one {# new CI run} other {# new CI runs}}",
+    "skipped": "Skipped: {rejected, number} rejected · {missing, number} without artifact · {expired, number} expired · {github, plural, one {# GitHub error} other {# GitHub errors}}",
+    "degraded": "CI sync degraded: {message}",
+    "error": "Sync CI failed: {message}"
+  },
+  "provenance": {
+    "billed": "billed",
+    "estimated": "estimated",
+    "estimatedShort": "est.",
+    "split": "billed {billed} · estimated {estimated}",
+    "unrecorded": "{count, plural, one {# run} other {# runs}} · source not recorded",
+    "runUnrecorded": "est. · source not recorded",
+    "info": "About cost provenance",
+    "explain": "“billed” is the charge the provider reported at call time; DevDigest does not reconcile it with provider invoices. “estimated” comes from the DevDigest price book; runs stored before sources were recorded count as estimated.",
+    "withoutCost": "{count, plural, one {# run} other {# runs}} without cost"
+  },
+  "empty": {
+    "noAgentsTitle": "No agents yet",
+    "noAgentsBody": "Create a reviewer agent to compare how it performs.",
+    "createAgent": "Create an agent",
+    "noRunsTitle": "No runs in {caption}",
+    "noRunsBody": "Pick a longer period to see earlier runs.",
+    "show90": "Show 90 days",
+    "customRange": "Custom range",
+    "neverRanAgent": "This agent has not run yet.",
+    "neverRanAll": "No agent has run yet."
   }
 }

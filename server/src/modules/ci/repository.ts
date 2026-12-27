@@ -149,6 +149,7 @@ export class CiRepository implements CiStore {
             tokensIn: agentRun.tokensIn,
             tokensOut: agentRun.tokensOut,
             costUsd: agentRun.costUsd,
+            costSource: agentRun.costSource,
             findingsCount: agentRun.findingsCount,
             blockers: agentRun.blockers,
             grounding: agentRun.grounding,

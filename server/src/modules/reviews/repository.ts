@@ -160,6 +160,7 @@ export class ReviewRepository {
       tokensIn: number;
       tokensOut: number;
       costUsd?: number | null;
+      costSource?: 'provider' | 'estimate' | null;
       findingsCount: number;
       grounding: string;
       /** Review score (0-100); null on failed/cancelled runs. */

@@ -9,7 +9,7 @@ import type {
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 import { toJsonSchema, parseWithRepair } from '../../platform/structured.js';
-import { estimateCost } from './pricing.js';
+import { priceBookCost } from './pricing.js';
 import { ExternalServiceError } from '../../platform/errors.js';
 
 const DEFAULT_TIMEOUT = 60_000;
@@ -81,7 +81,7 @@ export class OpenAIProvider implements LLMProvider {
       model: req.model,
       tokensIn,
       tokensOut,
-      costUsd: estimateCost(req.model, tokensIn, tokensOut),
+      ...priceBookCost(req.model, tokensIn, tokensOut),
     };
   }
 
@@ -119,7 +119,7 @@ export class OpenAIProvider implements LLMProvider {
           model: req.model,
           tokensIn,
           tokensOut,
-          costUsd: estimateCost(req.model, tokensIn, tokensOut),
+          ...priceBookCost(req.model, tokensIn, tokensOut),
           raw: lastRaw,
           attempts: attempt,
         };

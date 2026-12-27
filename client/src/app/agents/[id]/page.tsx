@@ -14,6 +14,7 @@ import { AgentEditor } from "./_components/AgentEditor";
 import { TABS } from "./_components/AgentEditor/constants";
 import { useAgents, useAgent, useUpdateAgent } from "../../../lib/hooks/agents";
 import { ApiError } from "../../../lib/api";
+import { useRefetchAgentStats } from "@/lib/hooks/useRefetchAgentStats";
 import { TRACE_PARAM } from "@/lib/traceLink";
 
 const VALID_TABS = TABS.map((tb) => tb.key);
@@ -28,6 +29,7 @@ export default function AgentEditorPage() {
   const { data: agents } = useAgents();
   const { data: agent, isLoading, isError, error, refetch } = useAgent(id);
   const update = useUpdateAgent();
+  const refetchStats = useRefetchAgentStats();
 
   const requestedTab = search.get("tab") ?? "";
   const tab = VALID_TABS.includes(requestedTab) ? requestedTab : "config";
@@ -73,7 +75,7 @@ export default function AgentEditorPage() {
   }
 
   return (
-    <AppShell crumb={crumb}>
+    <AppShell crumb={crumb} onRefresh={tab === "stats" ? () => void refetchStats() : undefined}>
       <div style={{ display: "flex", height: "calc(100vh - 52px)" }}>
         {/* left: agent list */}
         <div

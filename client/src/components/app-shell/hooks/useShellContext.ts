@@ -12,6 +12,8 @@ import { activeKeyFor, toShellRepo } from "../helpers";
 
 interface ShellContextOptions {
   onOpenCommandPalette: () => void;
+  /** When set, the top bar shows Refresh and calls this. */
+  onRefresh?: () => void;
 }
 
 /**
@@ -19,7 +21,7 @@ interface ShellContextOptions {
  * list/active repo (mapped to the shell shape), theme, PR count, and the repo
  * selection / add / removal actions.
  */
-export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): ShellContext {
+export function useShellContext({ onOpenCommandPalette, onRefresh }: ShellContextOptions): ShellContext {
   const t = useTranslations("shell");
   const pathname = usePathname() ?? "/";
   const router = useRouter();
@@ -67,6 +69,7 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
       theme,
       onToggleTheme: toggle,
       onOpenCommandPalette,
+      onRefresh,
       onSelectRepo,
       onAddRepo,
       onRemoveRepo,
@@ -82,6 +85,7 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
       theme,
       toggle,
       onOpenCommandPalette,
+      onRefresh,
       onSelectRepo,
       onAddRepo,
       onRemoveRepo,

@@ -3,6 +3,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { AgentStats } from "@devdigest/shared";
 import { Badge } from "@devdigest/ui";
+import { RunCostSource } from "@/components/CostProvenance/RunCostSource";
 import { formatUsd } from "@/lib/agentStats";
 import { NO_VALUE } from "@/lib/format";
 import { traceHref } from "@/lib/traceLink";
@@ -16,7 +17,7 @@ const SOURCE_BADGE = {
   ci: { color: "var(--warn)", bg: "var(--warn-bg)" },
 } as const satisfies Record<RunRow["source"], { color: string; bg: string }>;
 
-/** The agent's 20 newest runs, local and CI, each with a link that opens its trace on this page
+/** The window's 20 newest runs, local and CI, each with a link that opens its trace on this page
  *  (`?trace=<runId>`, CI-AC29, Q24). */
 export function RunHistoryTable({ runs }: { runs: RunRow[] }) {
   const t = useTranslations("agentPerformance.statsTab");
@@ -68,7 +69,7 @@ export function RunHistoryTable({ runs }: { runs: RunRow[] }) {
                   {formatTokenTotal(run.tokens)}
                 </td>
                 <td className="mono tnum" style={s.td}>
-                  {formatUsd(run.cost_usd)}
+                  {formatUsd(run.cost_usd)} <RunCostSource source={run.cost_source} />
                 </td>
                 <td className="tnum" style={s.td}>
                   {run.findings_count ?? NO_VALUE}

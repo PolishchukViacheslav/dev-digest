@@ -2,14 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   acceptColor,
   acceptRateOf,
+  decidedOf,
+  isSmallSample,
   agentColor,
   costDelta,
   costDeltaColor,
   formatSeconds,
   formatUsd,
+  formatUsdColumn,
   formatUsdDelta,
   meanOfKnown,
-  parseStatsPeriod,
 } from "./agentStats";
 
 describe("agentStats helpers", () => {
@@ -43,13 +45,17 @@ describe("agentStats helpers", () => {
     expect(costDeltaColor(0)).toBe("var(--text-muted)");
   });
 
-  it("parses the period, averages known values only, formats seconds and keeps an agent's colour stable", () => {
-    expect(parseStatsPeriod("7")).toBe(7);
-    expect(parseStatsPeriod("90")).toBe(90);
-    // unknown or missing → the 30-day default (Q14)
-    expect(parseStatsPeriod("14")).toBe(30);
-    expect(parseStatsPeriod(null)).toBe(30);
+  it("counts decided findings and flags a small sample at 1-4 decided, not at 0 and not at 5 (APD-AC12)", () => {
+    expect(decidedOf(3, 2)).toBe(5);
+    // nothing decided: no rate, so nothing to mark
+    expect(isSmallSample(0)).toBe(false);
+    expect(isSmallSample(1)).toBe(true);
+    expect(isSmallSample(4)).toBe(true);
+    // exactly 5 decided is enough
+    expect(isSmallSample(5)).toBe(false);
+  });
 
+  it("averages known values only, formats seconds and keeps an agent's colour stable", () => {
     expect(meanOfKnown([0.05, null, 0.03])).toBeCloseTo(0.04);
     expect(meanOfKnown([null])).toBeNull();
     expect(formatSeconds(6200)).toBe("6.2");
@@ -57,5 +63,19 @@ describe("agentStats helpers", () => {
 
     // the same id always maps to the same colour (Q18)
     expect(agentColor("a-sec")).toBe(agentColor("a-sec"));
+  });
+});
+
+describe("formatUsdColumn", () => {
+  it("shows costs under $1 at three decimals so a column reads $0.020 next to $0.027, and leaves the rest as formatUsd", () => {
+    expect(formatUsdColumn(0.02)).toBe("$0.020");
+    expect(formatUsdColumn(0.027)).toBe("$0.027");
+    expect(formatUsdColumn(0.2)).toBe("$0.200");
+    // from $1 up, zero, below the smallest step and unknown: as everywhere else
+    expect(formatUsdColumn(1.5)).toBe("$1.50");
+    expect(formatUsdColumn(0.9996)).toBe("$1.00");
+    expect(formatUsdColumn(0)).toBe("$0.00");
+    expect(formatUsdColumn(0.0001)).toBe("<$0.001");
+    expect(formatUsdColumn(null)).toBe("—");
   });
 });

@@ -32,6 +32,8 @@ export interface IngestRecord {
     tokensIn: number | null;
     tokensOut: number | null;
     costUsd: number | null;
+    /** Stored only with a known cost; null for artifacts of older runners. */
+    costSource: 'provider' | 'estimate' | null;
     findingsCount: number;
     blockers: number | null;
     grounding: string | null;
@@ -160,6 +162,7 @@ export function buildIngestRecord(
       tokensIn: outcome.tokens_in,
       tokensOut: outcome.tokens_out,
       costUsd: outcome.cost_usd,
+      costSource: outcome.cost_usd === null ? null : (outcome.cost_source ?? null),
       findingsCount: counts.total,
       blockers,
       grounding,

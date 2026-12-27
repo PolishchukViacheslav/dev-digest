@@ -280,6 +280,7 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
       tokensIn: outcome.tokensIn ?? null,
       tokensOut: outcome.tokensOut ?? null,
       costUsd: outcome.costUsd,
+      costSource: outcome.costSource,
       durationMs,
       memoryPulled,
       logLines: log.shrink(256 * 1024), // Shrink to fit in 256 KB total artifact
@@ -374,6 +375,7 @@ export async function runCi(deps: RunCiDeps): Promise<RunCiResult> {
         tokensIn: null,
         tokensOut: null,
         costUsd: null,
+        costSource: null,
         durationMs: 0,
         memoryPulled: [],
         logLines: log.shrink(256 * 1024),

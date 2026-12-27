@@ -102,6 +102,19 @@ there is no `SecretsProvider` / DI graph to inject from (see `CLAUDE.md`).
 Secrets are never logged and never written to `devdigest-result.json` or any
 posted comment.
 
+## Cost source in the artifact
+
+`devdigest-result.json` carries the optional `outcome.cost_source` next to `outcome.cost_usd`:
+
+- `provider` — OpenRouter reported the amount charged (`usage.cost`) for every model call of the review, retries
+  included; the studio shows the cost as **billed**.
+- `null` — the cost is unknown (an attempt reported no charge). This runner has no price book, so it never writes
+  `estimate`.
+
+The field is optional and `schema_version` stays 2, so artifacts from older runners still validate. Repositories
+exported before the field existed keep reporting their CI costs as "estimated · source not recorded" in the studio
+until **Update CI config** ships the new runner bundle (rebuild `dist/` with `pnpm build` before exporting).
+
 ## Exit codes
 
 - `0` — review completed; the deterministic gate did **not** request changes.

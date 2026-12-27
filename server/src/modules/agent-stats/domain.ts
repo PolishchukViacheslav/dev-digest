@@ -10,8 +10,8 @@
  * - weeks and days are UTC buckets; a task is a (repository, PR number) pair (Q22).
  */
 
-import type { StatPoint } from '@devdigest/shared';
-import { DAY_MS, TOP_MEMORY_TEXT_MAX, WEEK_MS, WEEKLY_BARS } from './constants.js';
+import type { CostSource } from '@devdigest/shared';
+import { DAY_MS, TOP_MEMORY_TEXT_MAX } from './constants.js';
 
 // ---------------------------------------------------------------------------
 // Domain records (the stats store returns these; see ports.ts)
@@ -31,6 +31,8 @@ export interface StatsRun {
   prNumber: number | null;
   model: string | null;
   costUsd: number | null;
+  /** Where the run's cost came from; null when the run stored no source (or no cost). */
+  costSource: CostSource | null;
   durationMs: number | null;
   tokensIn: number | null;
   tokensOut: number | null;
@@ -66,17 +68,6 @@ export interface UsageCount {
 // Windows
 // ---------------------------------------------------------------------------
 
-export interface StatsWindow {
-  /** UTC midnight of the first day of the period (the period is `days` whole UTC days ending today). */
-  start: Date;
-  /** Start of the previous period of the same length (for deltas). */
-  prevStart: Date;
-  /** UTC Monday 00:00 of the oldest of the six weekly bars. */
-  weeksStart: Date;
-  /** Earliest instant any figure needs: min(prevStart, weeksStart). */
-  since: Date;
-}
-
 export function utcDayStart(d: Date): Date {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
@@ -86,14 +77,6 @@ export function utcWeekStart(d: Date): Date {
   const day = utcDayStart(d);
   const sinceMonday = (day.getUTCDay() + 6) % 7; // Mon=0 … Sun=6
   return new Date(day.getTime() - sinceMonday * DAY_MS);
-}
-
-export function statsWindow(now: Date, days: number): StatsWindow {
-  const start = new Date(utcDayStart(now).getTime() - (days - 1) * DAY_MS);
-  const prevStart = new Date(start.getTime() - days * DAY_MS);
-  const weeksStart = new Date(utcWeekStart(now).getTime() - (WEEKLY_BARS - 1) * WEEK_MS);
-  const since = prevStart < weeksStart ? prevStart : weeksStart;
-  return { start, prevStart, weeksStart, since };
 }
 
 /** Items at or after `from` (and before `to`, when given). */
@@ -212,91 +195,13 @@ export function checkComparability(
 }
 
 // ---------------------------------------------------------------------------
-// Series
+// Severity and category counts
 // ---------------------------------------------------------------------------
 
-/**
- * Zero-fill a day series over the `windowDays` UTC days ending on `now`'s day.
- * Returns array of { label (YYYY-MM-DD), value } from oldest to newest.
- */
-export function daySeriesFilled(
-  points: Array<{ label: string; value: number }>,
-  windowDays: number,
-  now: Date = new Date(),
-): StatPoint[] {
-  const startDate = new Date(utcDayStart(now).getTime() - (windowDays - 1) * DAY_MS);
-  const pointMap = new Map(points.map((p) => [p.label, p.value]));
-  const result: StatPoint[] = [];
-
-  for (let i = 0; i < windowDays; i++) {
-    const label = new Date(startDate.getTime() + i * DAY_MS).toISOString().substring(0, 10);
-    result.push({ label, value: pointMap.get(label) ?? 0 });
-  }
-
-  return result;
-}
-
-/** Runs per UTC day (YYYY-MM-DD), zero-filled over the period. */
-export function runsByDay(runs: Pick<StatsRun, 'ranAt'>[], windowDays: number, now: Date): StatPoint[] {
-  const perDay = new Map<string, number>();
-  for (const r of runs) {
-    const label = r.ranAt.toISOString().substring(0, 10);
-    perDay.set(label, (perDay.get(label) ?? 0) + 1);
-  }
-  return daySeriesFilled(Array.from(perDay, ([label, value]) => ({ label, value })), windowDays, now);
-}
-
-/**
- * Six UTC Monday-start weeks (w1 = oldest, w6 = current).
- * Returns [{ label: 'w1', CRITICAL: 0, WARNING: 0, SUGGESTION: 0 }, ...].
- */
-export function weekSeriesFilled(
-  byWeek: Array<{
-    weekNumber: number; // 0=w1, 1=w2, ..., 5=w6
-    CRITICAL: number;
-    WARNING: number;
-    SUGGESTION: number;
-  }>,
-): Array<{
-  label: string;
-  CRITICAL: number;
-  WARNING: number;
-  SUGGESTION: number;
-}> {
-  const weekMap = new Map(byWeek.map((w) => [w.weekNumber, w]));
-  const result = [];
-
-  for (let i = 0; i < WEEKLY_BARS; i++) {
-    const week = weekMap.get(i) ?? {
-      weekNumber: i,
-      CRITICAL: 0,
-      WARNING: 0,
-      SUGGESTION: 0,
-    };
-    result.push({
-      label: `w${i + 1}`,
-      CRITICAL: week.CRITICAL,
-      WARNING: week.WARNING,
-      SUGGESTION: week.SUGGESTION,
-    });
-  }
-
-  return result;
-}
-
-/**
- * UTC Monday-start week index (0-5) for a date, where week 5 = the current
- * week and week 0 = five weeks earlier. Older dates clamp to 0, future ones to 5.
- */
-export function getWeekNumber(date: Date, now: Date = new Date()): number {
-  const weeksBack = Math.floor((utcWeekStart(now).getTime() - utcWeekStart(date).getTime()) / WEEK_MS);
-  return Math.min(Math.max(WEEKLY_BARS - 1 - weeksBack, 0), WEEKLY_BARS - 1);
-}
-
-type Severity = 'CRITICAL' | 'WARNING' | 'SUGGESTION';
+export type Severity = 'CRITICAL' | 'WARNING' | 'SUGGESTION';
 const SEVERITIES: readonly Severity[] = ['CRITICAL', 'WARNING', 'SUGGESTION'];
 
-function severityOf(raw: string): Severity | null {
+export function severityOf(raw: string): Severity | null {
   const s = raw.toUpperCase();
   return (SEVERITIES as readonly string[]).includes(s) ? (s as Severity) : null;
 }
@@ -308,21 +213,6 @@ export function findingsBySeverity(findings: Pick<StatsFinding, 'severity'>[]): 
     if (s) out[s]++;
   }
   return out;
-}
-
-/** Findings per severity for the six weekly bars; findings older than w1 or in the future are left out. */
-export function findingsByWeek(findings: Pick<StatsFinding, 'severity' | 'at'>[], now: Date) {
-  const weeksStart = utcWeekStart(now).getTime() - (WEEKLY_BARS - 1) * WEEK_MS;
-  const buckets = new Map<number, { weekNumber: number } & Record<Severity, number>>();
-  for (const f of findings) {
-    const s = severityOf(f.severity);
-    if (!s || f.at.getTime() < weeksStart || f.at.getTime() > now.getTime()) continue;
-    const weekNumber = getWeekNumber(f.at, now);
-    const bucket = buckets.get(weekNumber) ?? { weekNumber, CRITICAL: 0, WARNING: 0, SUGGESTION: 0 };
-    bucket[s]++;
-    buckets.set(weekNumber, bucket);
-  }
-  return weekSeriesFilled([...buckets.values()]);
 }
 
 /** Finding counts per category, largest first (counts, never currency — CI-AC28). */
@@ -372,44 +262,6 @@ export function averageLatency(latencyValues: (number | null)[]): number | null 
 export function sumKnown(values: (number | null)[]): number | null {
   const known = values.filter((v): v is number => v !== null);
   return known.length === 0 ? null : known.reduce((a, b) => a + b, 0);
-}
-
-/**
- * Known cost per agent, with every run whose agent no longer exists merged into
- * one `deletedLabel` slice (CI-AC32). Runs of unknown cost are left out; sorted by USD, largest first,
- * then by label.
- */
-export function costByAgent(
-  runs: Pick<StatsRun, 'agentId' | 'costUsd'>[],
-  agentNames: ReadonlyMap<string, string>,
-  deletedLabel: string,
-): Array<{ label: string; usd: number }> {
-  const byLabel = new Map<string, number>();
-  for (const r of runs) {
-    if (r.costUsd === null) continue;
-    const name = r.agentId !== null ? agentNames.get(r.agentId) : undefined;
-    const label = name ?? deletedLabel;
-    byLabel.set(label, (byLabel.get(label) ?? 0) + r.costUsd);
-  }
-  return Array.from(byLabel, ([label, usd]) => ({ label, usd })).sort(
-    (a, b) => b.usd - a.usd || a.label.localeCompare(b.label),
-  );
-}
-
-/** Known cost per model; runs without a model go to `unknownLabel`. */
-export function costByModel(
-  runs: Pick<StatsRun, 'model' | 'costUsd'>[],
-  unknownLabel: string,
-): Array<{ label: string; usd: number }> {
-  const byLabel = new Map<string, number>();
-  for (const r of runs) {
-    if (r.costUsd === null) continue;
-    const label = r.model && r.model.trim() !== '' ? r.model : unknownLabel;
-    byLabel.set(label, (byLabel.get(label) ?? 0) + r.costUsd);
-  }
-  return Array.from(byLabel, ([label, usd]) => ({ label, usd })).sort(
-    (a, b) => b.usd - a.usd || a.label.localeCompare(b.label),
-  );
 }
 
 // ---------------------------------------------------------------------------

@@ -818,11 +818,37 @@ describe('buildIngestRecord (CI-AC18, CI-AC36)', () => {
       tokensIn: 100,
       tokensOut: 50,
       costUsd: 0.02,
+      // the fixture's artifact carries no cost_source (older runner) -> none stored
+      costSource: null,
       findingsCount: 2,
       blockers: 1,
       grounding: '2/3 passed',
       error: null,
     });
+  });
+
+  it("buildIngestRecord keeps the artifact's cost_source; none without the field or without a cost; an unknown cost_source fails CiResultArtifact", () => {
+    // provider and estimate pass through with a known cost
+    for (const source of ['provider', 'estimate'] as const) {
+      const a = artifactFixture();
+      a.outcome.cost_source = source;
+      expect(buildIngestRecord(a, runFixture(), ctx).agentRun.costSource).toBe(source);
+    }
+    // an artifact of an older runner (field absent) stores no source
+    expect(buildIngestRecord(artifactFixture(), runFixture(), ctx).agentRun.costSource).toBeNull();
+    // a source without a cost is dropped: nothing to attribute
+    const noCost = artifactFixture();
+    noCost.outcome.cost_usd = null;
+    noCost.outcome.cost_source = 'provider';
+    expect(buildIngestRecord(noCost, runFixture(), ctx).agentRun.costSource).toBeNull();
+    // an explicit null is accepted and stored as none
+    const explicitNull = artifactFixture();
+    explicitNull.outcome.cost_source = null;
+    expect(buildIngestRecord(explicitNull, runFixture(), ctx).agentRun.costSource).toBeNull();
+    // an unknown value is rejected like any artifact that fails the schema
+    const forged = JSON.parse(JSON.stringify(artifactFixture()));
+    forged.outcome.cost_source = 'invoice';
+    expect(CiResultArtifact.safeParse(forged).success).toBe(false);
   });
 
   it("names the installation's agent and the reviewed head SHA in a trace that validates as a RunTrace", () => {

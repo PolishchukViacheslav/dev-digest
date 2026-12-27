@@ -46,6 +46,8 @@ export interface CompletionResult {
   tokensIn: number;
   tokensOut: number;
   costUsd: number | null;
+  /** Where `costUsd` came from: the provider's charge, the price book, or null when unknown. */
+  costSource: 'provider' | 'estimate' | null;
 }
 
 /**
@@ -75,6 +77,7 @@ export interface StructuredResult<T> {
   tokensIn: number;
   tokensOut: number;
   costUsd: number | null;
+  costSource: 'provider' | 'estimate' | null;
   raw: string;
   attempts: number;
 }

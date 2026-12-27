@@ -134,6 +134,13 @@
       "when": 1797801336253,
       "tag": "0018_clammy_big_bertha",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798372983937,
+      "tag": "0019_tired_longshot",
+      "breakpoints": true
     }
   ]
 }

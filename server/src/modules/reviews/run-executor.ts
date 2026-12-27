@@ -356,7 +356,7 @@ export class ReviewRunExecutor {
       if (this.container.runBus.isCancelled(runId) || this.container.runBus.isComplete(runId)) {
         throw new RunCancelledError();
       }
-      const { tokensIn, tokensOut, grounding, costUsd } = outcome;
+      const { tokensIn, tokensOut, grounding, costUsd, costSource } = outcome;
 
       // Learned dismissals are suppressed AFTER the grounding gate; the score and the blockers
       // are then computed from what is stored.
@@ -408,6 +408,7 @@ export class ReviewRunExecutor {
         tokensIn,
         tokensOut,
         costUsd,
+        costSource,
         findingsCount: findingRows.length,
         grounding,
         score,
