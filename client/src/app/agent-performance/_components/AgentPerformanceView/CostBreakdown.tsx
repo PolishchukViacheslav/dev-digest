@@ -14,7 +14,11 @@ import { s } from "./styles";
 export function CostBreakdown({ data }: { data: AgentPerformance }) {
   const t = useTranslations("agentPerformance.cost");
   const estimated = (label: string) => t("sliceEstimated", { label });
-  const byAgent = agentCostSegments(data.cost_by_agent, { deleted: t("deletedAgent"), estimated });
+  const byAgent = agentCostSegments(data.cost_by_agent, {
+    deleted: t("deletedAgent"),
+    other: (agents) => t("otherAgents", { count: agents }),
+    estimated,
+  });
   const byModel = modelCostSegments(data.cost_by_model, { unknown: t("unknownModel"), estimated });
   const total = data.cost.total_usd;
 

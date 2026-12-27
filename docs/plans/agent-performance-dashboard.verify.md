@@ -9,10 +9,11 @@ plan-verifier on 2026-12-27 against `origin/main`, then closed with the follow-u
 |---|---|---|
 | server | `pnpm typecheck` · `pnpm arch:check` | clean · 0 errors (4 known circular-import warnings, 35 baseline entries) |
 | server | unit lane (`--exclude '**/*.it.test.ts'`) | 91 files, 769 tests pass |
-| server | integration lane (`.it.test`, testcontainers) | 35 files, 230 tests pass |
-| client | `pnpm typecheck` · `pnpm lint` · `pnpm test` | clean · 0 errors · 110 files, 474 tests pass |
+| server | integration lane (`.it.test`, testcontainers) | 30 files, 174 tests pass |
+| client | `pnpm typecheck` · `pnpm lint` · `pnpm test` | clean · 0 errors · 110 files, 478 tests pass |
 | reviewer-core | `npm run typecheck` · tests | clean · 8 files, 49 tests pass |
 | agent-runner | `pnpm typecheck` · tests · `pnpm build` | clean · 7 files, 103 tests pass · bundle built |
+| e2e | `./scripts/e2e.sh` (hermetic stack, agent-browser) | 7/7 flows pass |
 
 ## Matrix
 

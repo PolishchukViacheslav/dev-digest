@@ -339,6 +339,7 @@ describe("AgentPerformanceView", () => {
       byQuery({
         "days=30": { ...PERF, cost_total_prev_usd: null },
         "days=7": { ...PERF, cost_total_prev_usd: 8.53 },
+        "days=1": { ...PERF, window: windowOf(1), cost_total_prev_usd: 8.53 },
       }),
     );
     const user = userEvent.setup();
@@ -352,6 +353,12 @@ describe("AgentPerformanceView", () => {
     await user.click(screen.getByRole("menuitemradio", { name: "7 days" }));
     const rose = await screen.findByText("+$0.21");
     expect(rose).toHaveStyle({ color: "var(--crit)" });
+
+    // a one-day window reads "previous 1 day", never "1 days"
+    await user.click(screen.getByRole("button", { name: "Period: 7 days" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "1 day" }));
+    expect(await screen.findByText(/against the previous 1 day$/)).toBeInTheDocument();
+    expect(screen.queryByText(/previous 1 days/)).not.toBeInTheDocument();
   });
 
   it("each donut centre equals the TOTAL COST card; slices per agent id, Deleted agent, Unknown model; No cost recorded in this period", async () => {

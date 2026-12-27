@@ -5,6 +5,10 @@ export const SERVER_UNKNOWN_MODEL_LABEL = "Unknown model";
 /** Size of the cost-breakdown donuts (design §12). */
 export const DONUT_SIZE = 120;
 
+/** The "By agent" donut shows at most this many agent slices: the largest ones, the rest as "Other".
+ *  Equals the number of distinct palette colours, so no two slices share one. */
+export const MAX_AGENT_SLICES = 8;
+
 /** Expanded-row sparkline size (design §12). */
 export const ROW_SPARK = { w: 160, h: 34 } as const;
 

@@ -2,10 +2,11 @@ import type { AgentPerformance, AgentStatsRow } from "@devdigest/shared";
 import { SMALL_SAMPLE_MIN_DECIDED } from "@devdigest/shared";
 import type { DonutSegment } from "@devdigest/ui";
 import { provenanceOfAmounts } from "@/components/CostProvenance/helpers";
-import { agentColor, decidedOf, meanOfKnown, PALETTE_SIZE, paletteColor } from "@/lib/agentStats";
+import { decidedOf, meanOfKnown, paletteColor } from "@/lib/agentStats";
 import {
   DEFAULT_SORT,
   DIR_PARAM,
+  MAX_AGENT_SLICES,
   SERVER_UNKNOWN_MODEL_LABEL,
   SORT_DIRS,
   SORT_KEYS,
@@ -133,37 +134,52 @@ export function showsTrend(row: AgentStatsRow): boolean {
 type SliceLabels = {
   /** Text of the slice of deleted agents. */
   deleted: string;
+  /** Text of the slice that sums the smallest agents. */
+  other: (agents: number) => string;
   /** Legend text of a slice with any estimated cost ("<label> · est."). */
   estimated: (label: string) => string;
 };
 
+type AgentCost = AgentPerformance["cost_by_agent"][number];
+
 /**
- * "By agent" slices, one per agent id (agents sharing a name stay separate) in the agent's own
- * colour, labelled with the current name; the deleted-agent slice (`agent_id` null) gets the
- * translated label and a neutral colour. Slices without a known cost are absent (APD-AC10, E16).
+ * "By agent" slices. At most MAX_AGENT_SLICES agents are shown one by one; with more, the
+ * MAX_AGENT_SLICES - 1 largest stay and the rest are summed into one "Other (N agents)" slice (billed
+ * and estimated parts summed too), so the slices still add up to TOTAL COST. Every agent slice has its
+ * own colour from the palette (in order); the deleted-agent slice (`agent_id` null) is never grouped
+ * and keeps the neutral grey no agent uses. Slices without a known cost are absent (APD-AC10, E16).
  */
-export function agentCostSegments(
-  rows: AgentPerformance["cost_by_agent"],
-  labels: SliceLabels,
-): DonutSegment[] {
-  const used = new Set<string>();
-  // Two agents can hash to the same tile colour; in one donut every slice must stay distinguishable.
-  const distinct = (preferred: string) => {
-    let color = preferred;
-    for (let i = 0; used.has(color) && i < PALETTE_SIZE; i++) color = paletteColor(i);
-    used.add(color);
-    return color;
-  };
-  return rows
-    .filter((c) => c.usd > 0)
-    .map((c) => {
-      const name = c.agent_id === null ? labels.deleted : c.label;
-      return {
-        label: provenanceOfAmounts(c) === "estimated" ? labels.estimated(name) : name,
-        value: c.usd,
-        color: c.agent_id === null ? UNNAMED_SLICE_COLOR : distinct(agentColor(c.agent_id)),
-      };
-    });
+export function agentCostSegments(rows: AgentPerformance["cost_by_agent"], labels: SliceLabels): DonutSegment[] {
+  const costed = rows.filter((c) => c.usd > 0);
+  const agents = costed.filter((c) => c.agent_id !== null);
+  const deleted = costed.filter((c) => c.agent_id === null);
+
+  let shown = agents;
+  let other: AgentCost | null = null;
+  if (agents.length > MAX_AGENT_SLICES) {
+    const keep = new Set([...agents].sort((a, b) => b.usd - a.usd).slice(0, MAX_AGENT_SLICES - 1));
+    shown = agents.filter((c) => keep.has(c));
+    const rest = agents.filter((c) => !keep.has(c));
+    other = {
+      agent_id: null,
+      label: labels.other(rest.length),
+      usd: sum(rest.map((c) => c.usd)),
+      billed_usd: sum(rest.map((c) => c.billed_usd)),
+      estimated_usd: sum(rest.map((c) => c.estimated_usd)),
+    };
+  }
+
+  const slice = (c: AgentCost, name: string, color: string): DonutSegment => ({
+    label: provenanceOfAmounts(c) === "estimated" ? labels.estimated(name) : name,
+    value: c.usd,
+    color,
+  });
+  const coloured = (other ? [...shown, other] : shown).map((c, i) => slice(c, c.label, paletteColor(i)));
+  return [...coloured, ...deleted.map((c) => slice(c, labels.deleted, UNNAMED_SLICE_COLOR))];
+}
+
+function sum(values: number[]): number {
+  return values.reduce((a, b) => a + b, 0);
 }
 
 /** "By model" slices; runs without a recorded model show as `unknownLabel`. */

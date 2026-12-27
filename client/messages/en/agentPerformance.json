@@ -6,16 +6,12 @@
     "loading": "Loading agent performance",
     "loadError": "Could not load agent performance."
   },
-  "period": {
-    "days": "{days} days",
-    "button": "Period: {days} days"
-  },
   "summary": {
     "totalRuns": "TOTAL RUNS",
     "totalCost": "TOTAL COST",
     "avgAcceptRate": "AVG ACCEPT RATE",
     "mostActive": "MOST-ACTIVE AGENT",
-    "costDelta": "{delta} against the previous {days} days",
+    "costDelta": "{delta} against the previous {days, plural, one {# day} other {# days}}",
     "noAgent": "No runs in this period",
     "noHistory": "Not enough history to compare",
     "runsSeries": "Runs per {unit}: {values}",
@@ -45,8 +41,7 @@
     "lastRuns": "last {count, plural, one {run} other {# runs}}",
     "averages": "avg {duration} · {cost}",
     "sources": "{local} local · {ci} CI",
-    "spark": "Duration of the last runs in seconds, oldest first: {values}",
-    "noRuns": "No runs in this period"
+    "spark": "Duration of the last runs in seconds, oldest first: {values}"
   },
   "caveat": {
     "title": "Accept rates are not directly comparable",
@@ -58,15 +53,13 @@
     "byAgent": "By agent",
     "byModel": "By model",
     "deletedAgent": "Deleted agent",
+    "otherAgents": "Other ({count, plural, one {# agent} other {# agents}})",
     "unknownModel": "Unknown model",
-    "none": "No cost recorded in this period.",
     "noCost": "No cost recorded in this period",
     "centre": "Total cost",
     "sliceEstimated": "{label} · est."
   },
   "acceptRate": {
-    "none": "no triaged findings",
-    "accept": "accept",
     "value": "{percent}% ({accepted}/{decided})",
     "smallSample": "small sample",
     "basedOn": "based on {count, plural, one {# studio finding} other {# studio findings}}",
@@ -79,10 +72,8 @@
   "statsTab": {
     "loading": "Loading agent stats",
     "loadError": "Could not load this agent’s stats.",
-    "totalRuns": "TOTAL RUNS (30D)",
     "runSources": "{local} local · {ci} CI",
     "avgCost": "AVG COST / RUN",
-    "costDelta": "{delta} against the previous 30 days",
     "avgDuration": "AVG DURATION",
     "acceptRate": "ACCEPT RATE",
     "topSkills": "Most-used skills",

@@ -301,6 +301,13 @@ describe("StatsTab", () => {
     expect(screen.getAllByRole("row")).toHaveLength(1 + STATS.run_history.length);
   });
 
+  it("a one-day window reads previous 1 day, not 1 days", async () => {
+    stubApi(() => ({ ...STATS, window: { ...STATS.window, preset_days: 1, days: 1 } }));
+    renderWithProviders(<StatsTab agentId="ag1" />);
+    const cost = await screen.findByRole("article", { name: "AVG COST / RUN" });
+    expect(within(cost).getByText(/against the previous 1 day$/)).toBeInTheDocument();
+  });
+
   it("shows Not enough history to compare when the previous window has no known cost", async () => {
     stubApi(() => ({ ...STATS, avg_cost_prev_usd: null }));
     renderWithProviders(<StatsTab agentId="ag1" />);

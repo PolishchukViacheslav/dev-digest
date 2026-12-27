@@ -152,7 +152,7 @@ describe("cost slices", () => {
         { agent_id: null, label: "Deleted agent", usd: 0.5, billed_usd: 0.5, estimated_usd: 0 },
         { agent_id: "a-3", label: "Free", usd: 0, billed_usd: 0, estimated_usd: 0 },
       ],
-      { deleted: "Removed agent", estimated: (l) => `${l} (est)` },
+      { deleted: "Removed agent", other: (n) => `Other (${n})`, estimated: (l) => `${l} (est)` },
     );
     expect(slices.map((s) => s.label)).toEqual(["Reviewer", "Reviewer (est)", "Removed agent"]);
     expect(slices.map((s) => s.value)).toEqual([3, 2, 0.5]);
@@ -166,6 +166,54 @@ describe("cost slices", () => {
       { unknown: "No model recorded", estimated: (l) => `${l} (est)` },
     );
     expect(models.map((s) => s.label)).toEqual(["gpt-4.1", "No model recorded (est)"]);
+  });
+});
+
+describe("By agent slices with many agents", () => {
+  const agent = (n: number, usd: number, estimated = 0) => ({
+    agent_id: `a-${n}`,
+    label: `Agent ${n}`,
+    usd,
+    billed_usd: usd - estimated,
+    estimated_usd: estimated,
+  });
+  const labels = { deleted: "Deleted agent", other: (n: number) => `Other (${n})`, estimated: (l: string) => `${l} · est.` };
+  const GREY = "var(--text-muted)";
+  const deleted = { agent_id: null, label: "x", usd: 0.5, billed_usd: 0.5, estimated_usd: 0 };
+
+  it("gives 8 agents 8 distinct colours, none of them the deleted grey", () => {
+    const rows = [...Array.from({ length: 8 }, (_, i) => agent(i, 10 - i)), deleted];
+    const slices = agentCostSegments(rows, labels);
+    expect(slices).toHaveLength(9);
+    const agentColors = slices.slice(0, 8).map((s) => s.color);
+    expect(new Set(agentColors).size).toBe(8);
+    expect(agentColors).not.toContain(GREY);
+    expect(slices[8]).toMatchObject({ label: "Deleted agent", color: GREY });
+  });
+
+  it("with 20 agents shows the 7 largest and Other (13) with the exact sums; the deleted slice stays apart; the total is kept", () => {
+    // Agent 0..19 cost 20..1 USD; agent 15 (cost 5) is partly estimated and falls into Other
+    const rows = [...Array.from({ length: 20 }, (_, i) => agent(i, 20 - i, i === 15 ? 2 : 0)), deleted];
+    const slices = agentCostSegments(rows, labels);
+
+    expect(slices.map((s) => s.label)).toEqual([
+      "Agent 0", "Agent 1", "Agent 2", "Agent 3", "Agent 4", "Agent 5", "Agent 6",
+      "Other (13) · est.",
+      "Deleted agent",
+    ]);
+    // Agents 7..19 cost 13+12+...+1 = 91
+    expect(slices[7]?.value).toBe(91);
+    expect(slices[8]?.value).toBe(0.5);
+    expect(slices.reduce((a, s) => a + s.value, 0)).toBeCloseTo(rows.reduce((a, r) => a + r.usd, 0), 10);
+    expect(new Set(slices.map((s) => s.color)).size).toBe(9);
+    expect(slices[7]?.color).not.toBe(GREY);
+  });
+
+  it("splits Other into billed and estimated like its members and shows no est. marker without estimated cost", () => {
+    const rows = Array.from({ length: 9 }, (_, i) => agent(i, 9 - i));
+    const slices = agentCostSegments(rows, labels);
+    expect(slices).toHaveLength(8);
+    expect(slices[7]).toMatchObject({ label: "Other (2)", value: 3 });
   });
 });
 
