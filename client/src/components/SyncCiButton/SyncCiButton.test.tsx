@@ -47,6 +47,9 @@ describe("SyncCiButton", () => {
     ).toBeInTheDocument();
     expect(calls.filter((c) => c === "POST /ci/refresh")).toHaveLength(1);
 
+    // the full outcome is also the title, for when the line is cut with an ellipsis
+    expect(screen.getByText(/^3 new CI runs/)).toHaveAttribute("title", expect.stringContaining("2 expired"));
+
     // degraded message replaces the counts
     stubFetch(() => jsonResponse(result({ degraded: true, message: "GitHub is down" })));
     await user.click(screen.getByRole("button", { name: "Sync CI" }));
@@ -57,5 +60,25 @@ describe("SyncCiButton", () => {
     await user.click(screen.getByRole("button", { name: "Sync CI" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Sync CI failed: No token");
     expect(screen.queryByText(/new CI runs?/)).not.toBeInTheDocument();
+  });
+
+  it("words every count with its own plural, including 1 GitHub error and 1 new CI run", async () => {
+    const user = userEvent.setup();
+    stubFetch(() =>
+      jsonResponse(
+        result({
+          accepted: 1,
+          skipped: { rejected: 0, artifact_missing: 1, artifact_expired: 1, github_error: 1 },
+        }),
+      ),
+    );
+    renderWithProviders(<SyncCiButton />);
+
+    await user.click(screen.getByRole("button", { name: "Sync CI" }));
+    expect(
+      await screen.findByText(
+        "1 new CI run · Skipped: 0 rejected · 1 without artifact · 1 expired · 1 GitHub error",
+      ),
+    ).toBeInTheDocument();
   });
 });

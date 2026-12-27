@@ -1,4 +1,4 @@
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import type { AgentStats } from "@devdigest/shared";
 import { AcceptRate } from "@/components/AcceptRate/AcceptRate";
 import { AcceptRateBasedOn } from "@/components/AcceptRate/AcceptRateBasedOn";
@@ -22,6 +22,7 @@ import { s } from "./styles";
 export function StatsSummary({ stats }: { stats: AgentStats }) {
   const t = useTranslations("agentPerformance.statsTab");
   const tSummary = useTranslations("agentPerformance.summary");
+  const format = useFormatter();
   const delta = costDelta(stats.avg_cost_usd, stats.avg_cost_prev_usd);
   const rate = acceptRateOf(stats.accepted, stats.dismissed);
   const series = stats.runs_series.map((p) => p.value);
@@ -30,7 +31,7 @@ export function StatsSummary({ stats }: { stats: AgentStats }) {
     <div style={s.cards}>
       <StatCard
         label={tSummary("totalRuns")}
-        value={stats.runs}
+        value={format.number(stats.runs)}
         spark={{
           data: series,
           description: tSummary("runsSeries", { unit: stats.window.series_unit, values: series.join(", ") }),

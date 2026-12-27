@@ -1,4 +1,4 @@
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import type { AgentPerformance } from "@devdigest/shared";
 import { AcceptRate } from "@/components/AcceptRate/AcceptRate";
 import { AcceptRateBasedOn } from "@/components/AcceptRate/AcceptRateBasedOn";
@@ -13,6 +13,7 @@ import { s } from "./styles";
  *  is named by the caption above, so the card labels carry no suffix (E1). */
 export function PerformanceSummary({ data }: { data: AgentPerformance }) {
   const t = useTranslations("agentPerformance");
+  const format = useFormatter();
   const series = data.runs_series.map((p) => p.value);
   const delta = costDelta(data.cost.total_usd, data.cost_total_prev_usd);
   const { totals } = data;
@@ -22,7 +23,7 @@ export function PerformanceSummary({ data }: { data: AgentPerformance }) {
     <div style={s.cards}>
       <StatCard
         label={t("summary.totalRuns")}
-        value={data.runs_total}
+        value={format.number(data.runs_total)}
         spark={{
           data: series,
           description: t("summary.runsSeries", { unit: data.window.series_unit, values: series.join(", ") }),
@@ -50,7 +51,7 @@ export function PerformanceSummary({ data }: { data: AgentPerformance }) {
       </StatCard>
       <StatCard
         label={t("summary.avgAcceptRate")}
-        value={<AcceptRate accepted={totals.accepted} dismissed={totals.dismissed} />}
+        value={<AcceptRate large accepted={totals.accepted} dismissed={totals.dismissed} />}
         ring={totals.accept_rate === null ? null : toPercent(totals.accept_rate)}
       >
         <AcceptRateBasedOn decided={totals.decided} undecided={totals.undecided} />

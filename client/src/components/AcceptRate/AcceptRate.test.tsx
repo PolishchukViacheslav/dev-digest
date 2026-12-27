@@ -37,4 +37,15 @@ describe("AcceptRate (APD-AC12)", () => {
     expect(line).toHaveAttribute("title", "12 undecided");
     expect(line).toHaveTextContent("based on 50 studio findings · 12 undecided");
   });
+
+  it("in large mode keeps the percentage as the figure and shows the fraction as smaller muted text, thousands grouped, never broken", () => {
+    renderWithProviders(<AcceptRate large accepted={1720} dismissed={876} />);
+
+    expect(screen.getByText("66%")).toHaveStyle({ color: "var(--ok)", whiteSpace: "nowrap" });
+    // 1,720 of 2,596 decided
+    expect(screen.getByText("(1,720/2,596)")).toHaveStyle({
+      color: "var(--text-muted)",
+      whiteSpace: "nowrap",
+    });
+  });
 });

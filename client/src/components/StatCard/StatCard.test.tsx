@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { act, screen } from "@testing-library/react";
 import { renderWithProviders } from "@/test/utils";
 import { StatCard } from "./StatCard";
 
@@ -35,5 +35,34 @@ describe("StatCard", () => {
     const other = screen.getByRole("article", { name: "AVG COST" });
     expect(other).toHaveTextContent("-$0.01");
     expect(other).not.toHaveTextContent("Not enough history");
+  });
+
+  it("draws its sparkline as wide as the card (less room for the end dot) and follows a resize", () => {
+    let notify: (width: number) => void = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: (entries: Array<{ contentRect: { width: number } }>) => void) {
+          notify = (width) => cb([{ contentRect: { width } }]);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const { container } = renderWithProviders(
+      <StatCard
+        label="TOTAL RUNS"
+        value="235"
+        spark={{ data: [1, 3, 2], description: "Runs per day: 1, 3, 2" }}
+      />,
+    );
+    const svg = () => container.querySelector("svg");
+
+    act(() => notify(200));
+    expect(svg()).toHaveAttribute("width", "196");
+    // a narrower card: the line shrinks with it, never wider than the card
+    act(() => notify(120));
+    expect(svg()).toHaveAttribute("width", "116");
+    vi.unstubAllGlobals();
   });
 });

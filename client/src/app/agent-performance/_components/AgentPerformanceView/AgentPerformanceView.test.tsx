@@ -321,7 +321,12 @@ describe("AgentPerformanceView", () => {
 
     // AVG ACCEPT RATE: pooled over the decided studio findings, never a mean of the rows
     const avg = screen.getByRole("article", { name: "AVG ACCEPT RATE" });
-    expect(within(avg).getByText("73% (55/75)")).toHaveStyle({ color: "var(--ok)" });
+    // the percentage is the big figure, the fraction follows as smaller muted text
+    expect(within(avg).getByText("73%")).toHaveStyle({ color: "var(--ok)" });
+    expect(within(avg).getByText("(55/75)")).toHaveStyle({
+      color: "var(--text-muted)",
+      whiteSpace: "nowrap",
+    });
     expect(within(avg).getByText("based on 75 studio findings")).toHaveAttribute("title", "15 undecided");
 
     // MOST-ACTIVE AGENT: "<n> runs · <accept rate>"
@@ -439,7 +444,8 @@ describe("AgentPerformanceView", () => {
     const security = within(agentRow("Security Reviewer"));
     const cells = within(agentRow("Security Reviewer")).getAllByRole("cell");
     expect(cells[1]).toHaveTextContent("142");
-    expect(security.getByText("$0.04")).toBeInTheDocument();
+    // costs under $1 keep three decimals in this column, so $0.040 reads next to $0.027
+    expect(security.getByText("$0.040")).toBeInTheDocument();
     expect(security.getByText("billed")).toBeInTheDocument();
     expect(security.getByText("6.2s")).toBeInTheDocument();
     expect(security.getByText("78% (39/50)")).toHaveStyle({ color: "var(--ok)" });
@@ -456,7 +462,9 @@ describe("AgentPerformanceView", () => {
     expect(mentor.getByText("disabled")).toBeInTheDocument();
 
     // the deleted agents' runs have no row; a note under the table says so, the caveat names the agents that ran
-    expect(screen.getByText("Includes 6 runs of deleted agents")).toBeInTheDocument();
+    expect(
+      screen.getByText("Totals include 6 runs of deleted agents and their findings."),
+    ).toBeInTheDocument();
     expect(screen.getByText("Accept rates are not directly comparable")).toBeInTheDocument();
     expect(screen.getByText("Security Reviewer: 12 pull requests")).toBeInTheDocument();
     expect(screen.queryByText(/Custom Mentor: /)).not.toBeInTheDocument();
@@ -565,7 +573,7 @@ describe("AgentPerformanceView", () => {
     await user.click(security);
     expect(security).toHaveAttribute("aria-expanded", "true");
     const detail = document.getElementById(security.getAttribute("aria-controls") ?? "") as HTMLElement;
-    expect(detail).toHaveTextContent("last 5 runs · avg 6.2s · $0.04");
+    expect(detail).toHaveTextContent("last 5 runs · avg 6.2s · $0.040");
     expect(within(detail).getByText("billed")).toBeInTheDocument();
     expect(within(detail).getByText("100 local · 42 CI")).toBeInTheDocument();
     expect(
@@ -581,7 +589,7 @@ describe("AgentPerformanceView", () => {
     const perf = screen.getByRole("button", { name: "Performance Reviewer" });
     expect(perf).toHaveAttribute("aria-expanded", "true");
     const perfDetail = document.getElementById(perf.getAttribute("aria-controls") ?? "") as HTMLElement;
-    expect(perfDetail).toHaveTextContent("last 2 runs · avg 7.1s · $0.05");
+    expect(perfDetail).toHaveTextContent("last 2 runs · avg 7.1s · $0.050");
     expect(within(perfDetail).getByText("est.")).toBeInTheDocument();
     expect(within(perfDetail).getByText("87 local · 0 CI")).toBeInTheDocument();
 
@@ -769,6 +777,48 @@ describe("AgentPerformanceView", () => {
     await user.click(screen.getByRole("button", { name: "Custom range" }));
     expect(await screen.findByLabelText("From")).toBeInTheDocument();
     expect(screen.getByLabelText("To")).toBeInTheDocument();
+  });
+
+  it("with no run ever it says no agent has run yet instead of offering a longer period", async () => {
+    stubApi(
+      byQuery({
+        "days=30": { ...PERF, data_since: null, runs_total: 0, deleted_agent_runs: 0, agents: [MENTOR] },
+      }),
+    );
+    renderWithProviders(<AgentPerformanceView />);
+    expect(await screen.findByText("No agent has run yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show 90 days" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^No runs in/)).not.toBeInTheDocument();
+  });
+
+  it("groups thousands in the totals and the accept rate fraction, and keeps each part of the rate on one line", async () => {
+    stubApi(
+      byQuery({
+        "days=30": {
+          ...PERF,
+          runs_total: 2596,
+          totals: {
+            accepted: 1720,
+            dismissed: 876,
+            undecided: 1203,
+            decided: 2596,
+            accept_rate: 1720 / 2596,
+            small_sample: false,
+          },
+        },
+      }),
+    );
+    renderWithProviders(<AgentPerformanceView />);
+
+    const runs = await screen.findByRole("article", { name: "TOTAL RUNS" });
+    expect(within(runs).getByText("2,596")).toBeInTheDocument();
+    const avg = screen.getByRole("article", { name: "AVG ACCEPT RATE" });
+    expect(within(avg).getByText("66%")).toHaveStyle({ whiteSpace: "nowrap" });
+    expect(within(avg).getByText("(1,720/2,596)")).toHaveStyle({ whiteSpace: "nowrap" });
+    expect(within(avg).getByText("based on 2,596 studio findings")).toHaveAttribute(
+      "title",
+      "1,203 undecided",
+    );
   });
 
   it("no agents shows No agents yet with a link to create one", async () => {

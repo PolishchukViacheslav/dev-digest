@@ -30,7 +30,7 @@
     "disabled": "disabled",
     "sortBy": "Sort by {column}",
     "noRuns": "No runs in this period",
-    "deletedNote": "Includes {count, plural, one {# run} other {# runs}} of deleted agents"
+    "deletedNote": "Totals include {count, plural, one {# run} other {# runs}} of deleted agents and their findings."
   },
   "trend": {
     "up": "up from {prev}% in the previous period",
@@ -40,7 +40,7 @@
   "expanded": {
     "lastRuns": "last {count, plural, one {run} other {# runs}}",
     "averages": "avg {duration} · {cost}",
-    "sources": "{local} local · {ci} CI",
+    "sources": "{local, number} local · {ci, number} CI",
     "spark": "Duration of the last runs in seconds, oldest first: {values}"
   },
   "caveat": {
@@ -60,10 +60,12 @@
     "sliceEstimated": "{label} · est."
   },
   "acceptRate": {
-    "value": "{percent}% ({accepted}/{decided})",
+    "value": "{percent}% ({accepted, number}/{decided, number})",
+    "percent": "{percent}%",
+    "fraction": "({accepted, number}/{decided, number})",
     "smallSample": "small sample",
     "basedOn": "based on {count, plural, one {# studio finding} other {# studio findings}}",
-    "undecided": "{count} undecided"
+    "undecided": "{count, number} undecided"
   },
   "agentCard": {
     "runs": "{count, plural, one {# run} other {# runs}}",
@@ -72,7 +74,7 @@
   "statsTab": {
     "loading": "Loading agent stats",
     "loadError": "Could not load this agent’s stats.",
-    "runSources": "{local} local · {ci} CI",
+    "runSources": "{local, number} local · {ci, number} CI",
     "avgCost": "AVG COST / RUN",
     "avgDuration": "AVG DURATION",
     "acceptRate": "ACCEPT RATE",
@@ -80,7 +82,7 @@
     "noSkills": "No skills recorded yet",
     "topMemory": "Most-pulled memory",
     "bySeverity": "Findings by severity",
-    "segment": "{severity}: {count}",
+    "segment": "{severity}: {count, number}",
     "severity": {
       "CRITICAL": "Critical",
       "WARNING": "Warning",
@@ -111,9 +113,9 @@
     "findingsInPeriod": "{count, plural, one {# finding} other {# findings}} in period",
     "inProgress": "in progress",
     "upcoming": "upcoming",
-    "bucketValues": "{label} {range}: {critical} critical, {warning} warning, {suggestion} suggestion",
+    "bucketValues": "{label} {range}: {critical, number} critical, {warning, number} warning, {suggestion, number} suggestion",
     "categoryCentre": "{count, plural, one {# finding} other {# findings}}",
-    "categoryLegend": "{count} · {percent}%",
+    "categoryLegend": "{count, number}\u00a0·\u00a0{percent}%",
     "smallSample": "small sample"
   },
   "window": {
@@ -139,8 +141,8 @@
   "sync": {
     "button": "Sync CI",
     "busy": "Syncing CI…",
-    "result": "{count, plural, =0 {0 new CI runs} one {# new CI run} other {# new CI runs}}",
-    "skipped": "Skipped: {rejected} rejected · {missing} without artifact · {expired} expired · {github} GitHub errors",
+    "result": "{count, plural, one {# new CI run} other {# new CI runs}}",
+    "skipped": "Skipped: {rejected, number} rejected · {missing, number} without artifact · {expired, number} expired · {github, plural, one {# GitHub error} other {# GitHub errors}}",
     "degraded": "CI sync degraded: {message}",
     "error": "Sync CI failed: {message}"
   },
@@ -162,6 +164,8 @@
     "noRunsTitle": "No runs in {caption}",
     "noRunsBody": "Pick a longer period to see earlier runs.",
     "show90": "Show 90 days",
-    "customRange": "Custom range"
+    "customRange": "Custom range",
+    "neverRanAgent": "This agent has not run yet.",
+    "neverRanAll": "No agent has run yet."
   }
 }

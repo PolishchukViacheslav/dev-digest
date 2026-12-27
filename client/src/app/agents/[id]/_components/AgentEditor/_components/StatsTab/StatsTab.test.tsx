@@ -273,7 +273,7 @@ describe("StatsTab", () => {
 
     // ACCEPT RATE: x% (accepted/decided), based on the studio findings, undecided on hover
     const accept = screen.getByRole("article", { name: "ACCEPT RATE" });
-    expect(within(accept).getByText("78% (39/50)")).toHaveStyle({ color: "var(--ok)" });
+    expect(within(accept).getByText("78% (39/50)")).toHaveStyle({ color: "var(--ok)", whiteSpace: "nowrap" });
     const basedOn = within(accept).getByText("based on 50 studio findings");
     expect(basedOn).toHaveAttribute("title", "12 undecided");
 
@@ -340,6 +340,16 @@ describe("StatsTab", () => {
     renderWithProviders(<StatsTab agentId="ag1" />);
     await user.click(await screen.findByRole("button", { name: "Custom range" }));
     expect(await screen.findByLabelText("From")).toBeInTheDocument();
+  });
+
+  it("an agent that never ran says so and offers no longer period", async () => {
+    stubApi(() => ({ ...STATS, runs: 0, runs_local: 0, runs_ci: 0, run_history: [], data_since: null }));
+    renderWithProviders(<StatsTab agentId="ag1" />);
+
+    expect(await screen.findByText("This agent has not run yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show 90 days" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pick a longer period/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sync CI" })).toBeEnabled();
   });
 
   it("run history marks billed, est. and source not recorded per run", async () => {

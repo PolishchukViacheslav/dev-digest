@@ -81,6 +81,7 @@ export function AgentPerformanceView() {
         ) : data.runs_total === 0 ? (
           <StatsEmptyWindow
             window={data.window}
+            neverRan={data.data_since === null ? "all" : undefined}
             onShow90={() => setWindow({ days: 90 })}
             onCustomRange={openCustomRange}
           />

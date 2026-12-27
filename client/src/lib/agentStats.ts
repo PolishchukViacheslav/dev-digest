@@ -11,6 +11,9 @@ const PURPLE = "#8b5cf6";
 const PINK = "#ec4899";
 const TEAL = "#14b8a6";
 
+/** The grey tile colour: a donut never uses it for a named slice (grey means "unnamed"). */
+export const GREY_TILE_COLOR = "var(--info)";
+
 /** Tile colours for agents (decision Q18). Design tokens first, then three extra hues. */
 const AGENT_PALETTE = [
   "var(--crit)",
@@ -20,7 +23,7 @@ const AGENT_PALETTE = [
   PURPLE,
   PINK,
   TEAL,
-  "var(--info)",
+  GREY_TILE_COLOR,
 ] as const;
 
 /** Number of distinct agent colours. */
@@ -29,7 +32,7 @@ export const PALETTE_SIZE = AGENT_PALETTE.length;
 /** Colours for the slices of a breakdown donut: the agent palette without `--info`, which is a
  *  grey (#6b7280) next to the `--text-muted` of unnamed slices (deleted agent, unknown model), so
  *  grey always means "unnamed" in a donut. */
-const SLICE_PALETTE = AGENT_PALETTE.filter((c) => c !== "var(--info)");
+const SLICE_PALETTE = AGENT_PALETTE.filter((c) => c !== GREY_TILE_COLOR);
 
 /** Number of distinct, non-grey slice colours. */
 export const SLICE_PALETTE_SIZE = SLICE_PALETTE.length;
@@ -81,6 +84,18 @@ export function acceptColor(rate: number): string {
 /** A USD amount in the app-wide cost format (`formatCost`); null (unknown cost) → `—`, never `$0`. */
 export function formatUsd(usd: number | null | undefined): string {
   return formatCost(usd);
+}
+
+/** Decimals of a cost under $1 in a column of costs. */
+const COLUMN_COST_DECIMALS = 3;
+
+/** A USD amount for a column of costs: under $1 always three decimals (`$0.020`, `$0.027`), so the
+ *  figures line up and read at the same precision; otherwise as `formatUsd` (`$1.50`, `<$0.001`, `—`). */
+export function formatUsdColumn(usd: number | null | undefined): string {
+  const plain = formatUsd(usd);
+  if (usd == null || !Number.isFinite(usd) || usd <= 0 || usd >= 1 || plain.startsWith("<")) return plain;
+  const fixed = usd.toFixed(COLUMN_COST_DECIMALS);
+  return fixed.startsWith("1") ? plain : `$${fixed}`;
 }
 
 /** Signed change of a cost: `-$0.01`, `+$1.20`, `$0.00`. */

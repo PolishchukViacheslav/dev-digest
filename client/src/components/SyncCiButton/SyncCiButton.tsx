@@ -13,6 +13,8 @@ export function SyncCiButton() {
   const t = useTranslations("agentPerformance.sync");
   const refresh = useRefreshCi();
   const { data, error, isPending } = refresh;
+  const errorText = error ? t("error", { message: error.message }) : undefined;
+  const outcome = data ? outcomeText(data, t) : undefined;
 
   return (
     <span style={s.root}>
@@ -29,12 +31,12 @@ export function SyncCiButton() {
         {isPending ? t("busy") : t("button")}
       </Button>
       {isPending ? null : error ? (
-        <span role="alert" style={s.error}>
-          {t("error", { message: error.message })}
+        <span role="alert" style={s.error} title={errorText}>
+          {errorText}
         </span>
       ) : data ? (
-        <span role="status" style={s.outcome}>
-          {outcomeText(data, t)}
+        <span role="status" style={s.outcome} title={outcome}>
+          {outcome}
         </span>
       ) : null}
     </span>

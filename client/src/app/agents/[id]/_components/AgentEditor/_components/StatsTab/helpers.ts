@@ -1,6 +1,6 @@
 import type { AgentStats, SeverityBucket, StatsWindow } from "@devdigest/shared";
 import type { DonutSegment } from "@devdigest/ui";
-import { CATEGORY_COLOR, paletteColor } from "@/lib/agentStats";
+import { CATEGORY_COLOR, SLICE_PALETTE_SIZE, sliceColor } from "@/lib/agentStats";
 import { NO_VALUE } from "@/lib/format";
 import { formatUtcDay } from "@/lib/statsWindow";
 
@@ -28,13 +28,26 @@ export function categoryTotal(rows: AgentStats["findings_by_category"]): number 
 }
 
 /** "Findings by category" donut slices, coloured per category (design §9), in the order served.
+ *  Categories without a design colour take the first palette colour no other slice of this donut uses
+ *  (never grey), so two slices share a colour only when there are more categories than colours.
  *  Categories without a finding stay in the legend with 0. */
 export function categorySegments(rows: AgentStats["findings_by_category"]): DonutSegment[] {
+  const used = new Set(rows.flatMap((r) => CATEGORY_COLOR[r.category] ?? []));
   let extra = 0;
+  const nextFree = (): string => {
+    for (let i = 0; i < SLICE_PALETTE_SIZE; i++) {
+      const color = sliceColor(i);
+      if (!used.has(color)) {
+        used.add(color);
+        return color;
+      }
+    }
+    return sliceColor(extra++); // every colour is taken: repeat, in order
+  };
   return rows.map((r) => ({
     label: r.category,
     value: r.count,
-    color: CATEGORY_COLOR[r.category] ?? paletteColor(extra++),
+    color: CATEGORY_COLOR[r.category] ?? nextFree(),
   }));
 }
 

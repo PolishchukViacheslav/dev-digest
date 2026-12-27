@@ -83,6 +83,7 @@ function StatsContent({ agentId }: { agentId: string }) {
         {toolbar}
         <StatsEmptyWindow
           window={stats.window}
+          neverRan={stats.data_since === null ? "agent" : undefined}
           onShow90={() => setWindow({ days: 90 })}
           onCustomRange={() => {
             setPickerView("custom");

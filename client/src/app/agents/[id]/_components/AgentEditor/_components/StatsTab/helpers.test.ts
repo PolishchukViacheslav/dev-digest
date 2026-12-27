@@ -35,6 +35,26 @@ describe("StatsTab helpers", () => {
     expect(percentOf(0, 0)).toBe(0);
   });
 
+  it("gives categories without a designed colour colours no other slice of the donut uses, and never grey", () => {
+    const rows = [
+      { category: "security", count: 20 },
+      { category: "performance", count: 12 },
+      { category: "bug", count: 9 },
+      { category: "tests", count: 6 },
+      { category: "style", count: 4 },
+      { category: "docs", count: 2 },
+    ];
+    const colors = categorySegments(rows).map((seg) => seg.color);
+    // designed colours stay as they are
+    expect(colors[0]).toBe("var(--crit)");
+    expect(colors[2]).toBe("var(--warn)");
+    expect(colors[4]).toBe("var(--accent)");
+    // every slice of this donut has its own colour, none of them grey
+    expect(new Set(colors).size).toBe(rows.length);
+    expect(colors).not.toContain("var(--info)");
+    expect(colors).not.toContain("var(--text-muted)");
+  });
+
   it("labels the six parts h/d/w by the series unit and words their range in UTC, the end being exclusive", () => {
     expect(bucketLabel("hour", 0)).toBe("h1");
     expect(bucketLabel("day", 5)).toBe("d6");

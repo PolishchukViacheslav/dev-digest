@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentStatsRow, CostSummary } from "@devdigest/shared";
+import { agentColor } from "@/lib/agentStats";
 import {
   acceptTrend,
   agentCostSegments,
@@ -177,7 +178,11 @@ describe("By agent slices with many agents", () => {
     billed_usd: usd - estimated,
     estimated_usd: estimated,
   });
-  const labels = { deleted: "Deleted agent", other: (n: number) => `Other (${n})`, estimated: (l: string) => `${l} · est.` };
+  const labels = {
+    deleted: "Deleted agent",
+    other: (n: number) => `Other (${n})`,
+    estimated: (l: string) => `${l} · est.`,
+  };
   const GREY = "var(--text-muted)";
   const GREYS = [GREY, "var(--info)"];
   const deleted = { agent_id: null, label: "x", usd: 0.5, billed_usd: 0.5, estimated_usd: 0 };
@@ -209,17 +214,50 @@ describe("By agent slices with many agents", () => {
     const slices = agentCostSegments(rows, labels);
 
     expect(slices.map((s) => s.label)).toEqual([
-      "Agent 0", "Agent 1", "Agent 2", "Agent 3", "Agent 4", "Agent 5",
+      "Agent 0",
+      "Agent 1",
+      "Agent 2",
+      "Agent 3",
+      "Agent 4",
+      "Agent 5",
       "Other (14) · est.",
       "Deleted agent",
     ]);
     // Agents 6..19 cost 14+13+...+1 = 105
     expect(slices[6]?.value).toBe(105);
     expect(slices[7]?.value).toBe(0.5);
-    expect(slices.reduce((a, s) => a + s.value, 0)).toBeCloseTo(rows.reduce((a, r) => a + r.usd, 0), 10);
+    expect(slices.reduce((a, s) => a + s.value, 0)).toBeCloseTo(
+      rows.reduce((a, r) => a + r.usd, 0),
+      10,
+    );
     // every slice has its own colour, and only the deleted-agent slice is grey
     expect(new Set(slices.map((s) => s.color)).size).toBe(8);
     for (const grey of GREYS) expect(slices.slice(0, 7).map((s) => s.color)).not.toContain(grey);
+  });
+
+  it("gives a slice its agent's tile colour when that colour is free, else the first unused slice colour", () => {
+    // tile colours (hash of the id): a-3 red, a-1 teal, a-2 green; a-0 and a-8 both amber; a-6 grey (--info)
+    const free = agentCostSegments([agent(3, 5), agent(1, 4), agent(2, 3)], labels);
+    expect(free.map((x) => x.color)).toEqual([agentColor("a-3"), agentColor("a-1"), agentColor("a-2")]);
+    expect(free.map((x) => x.color)).toEqual(["var(--crit)", "#14b8a6", "var(--ok)"]);
+
+    // a-8 finds amber taken by a-0 and a-6 has a grey tile: both take the first colours nobody has
+    const clash = agentCostSegments([agent(0, 5), agent(8, 4), agent(6, 3)], labels);
+    expect(clash.map((x) => x.color)).toEqual(["var(--warn)", "var(--crit)", "var(--accent)"]);
+  });
+
+  it("gives Other the first unused non-grey colour, after every agent slice has claimed its tile colour", () => {
+    // 8 agents (a-0..a-7): the 6 largest are a-0..a-5, Other sums a-6 and a-7
+    const rows = Array.from({ length: 8 }, (_, i) => agent(i, 8 - i));
+    const slices = agentCostSegments(rows, labels);
+    const colours = slices.map((x) => x.color);
+    // a-0 amber, a-1 teal, a-2 green, a-3 red, a-4 pink, a-5 blue accent: all free, all kept
+    expect(colours.slice(0, 6)).toEqual(
+      ["a-0", "a-1", "a-2", "a-3", "a-4", "a-5"].map((id) => agentColor(id)),
+    );
+    // the only colour of the slice palette left is purple
+    expect(colours[6]).toBe("#8b5cf6");
+    expect(slices.reduce((sum, x) => sum + x.value, 0)).toBe(36);
   });
 
   it("shows no est. marker on Other when none of its agents has estimated cost", () => {
@@ -233,7 +271,12 @@ describe("By agent slices with many agents", () => {
   it("never gives a named model the grey of the Unknown model slice", () => {
     const models = modelCostSegments(
       [
-        ...Array.from({ length: 8 }, (_, i) => ({ label: `model-${i}`, usd: 8 - i, billed_usd: 8 - i, estimated_usd: 0 })),
+        ...Array.from({ length: 8 }, (_, i) => ({
+          label: `model-${i}`,
+          usd: 8 - i,
+          billed_usd: 8 - i,
+          estimated_usd: 0,
+        })),
         { label: "Unknown model", usd: 0.2, billed_usd: 0.2, estimated_usd: 0 },
       ],
       { unknown: "Unknown model", estimated: (l) => `${l} · est.` },

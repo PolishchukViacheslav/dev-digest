@@ -1,9 +1,21 @@
 import type { CSSProperties } from "react";
 
 export const s = {
-  row: { display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: 6 } satisfies CSSProperties,
-  value: (color: string): CSSProperties => ({ color, fontWeight: 600 }),
-  none: { color: "var(--text-muted)", fontWeight: 600 } satisfies CSSProperties,
+  row: {
+    display: "inline-flex",
+    alignItems: "baseline",
+    flexWrap: "wrap",
+    columnGap: 6,
+  } satisfies CSSProperties,
+  value: (color: string): CSSProperties => ({ color, fontWeight: 600, whiteSpace: "nowrap" }),
+  fraction: {
+    fontSize: 12,
+    fontWeight: 400,
+    letterSpacing: 0,
+    color: "var(--text-muted)",
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties,
+  none: { color: "var(--text-muted)", fontWeight: 600, whiteSpace: "nowrap" } satisfies CSSProperties,
   badge: {
     fontSize: 10.5,
     fontWeight: 600,

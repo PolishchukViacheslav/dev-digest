@@ -42,4 +42,17 @@ describe("StatsEmptyWindow", () => {
     await user.click(screen.getByRole("button", { name: "Custom range" }));
     expect(onCustomRange).toHaveBeenCalledTimes(1);
   });
+
+  it("says the agent has not run yet, without a longer-period action, when no run exists at all", () => {
+    const { rerender } = renderWithProviders(
+      <StatsEmptyWindow window={win({})} neverRan="agent" onShow90={vi.fn()} onCustomRange={vi.fn()} />,
+    );
+    expect(screen.getByText("This agent has not run yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText(/longer period/)).not.toBeInTheDocument();
+
+    rerender(<StatsEmptyWindow window={win({})} neverRan="all" onShow90={vi.fn()} onCustomRange={vi.fn()} />);
+    expect(screen.getByText("No agent has run yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
 });

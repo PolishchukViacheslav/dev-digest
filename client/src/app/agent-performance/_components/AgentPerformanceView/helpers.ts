@@ -2,7 +2,14 @@ import type { AgentPerformance, AgentStatsRow } from "@devdigest/shared";
 import { SMALL_SAMPLE_MIN_DECIDED } from "@devdigest/shared";
 import type { DonutSegment } from "@devdigest/ui";
 import { provenanceOfAmounts } from "@/components/CostProvenance/helpers";
-import { decidedOf, meanOfKnown, sliceColor } from "@/lib/agentStats";
+import {
+  agentColor,
+  decidedOf,
+  GREY_TILE_COLOR,
+  meanOfKnown,
+  SLICE_PALETTE_SIZE,
+  sliceColor,
+} from "@/lib/agentStats";
 import {
   DEFAULT_SORT,
   DIR_PARAM,
@@ -146,10 +153,13 @@ type AgentCost = AgentPerformance["cost_by_agent"][number];
  * "By agent" slices. At most MAX_AGENT_SLICES agents are shown one by one; with more, the
  * MAX_AGENT_SLICES - 1 largest stay and the rest are summed into one "Other (N agents)" slice (billed
  * and estimated parts summed too), so the slices still add up to TOTAL COST. Every agent slice has its
- * own non-grey colour (in order); the deleted-agent slice (`agent_id` null) is never grouped and
+ * own non-grey colour, its table tile colour when that is free (see `pickSliceColours`); the deleted-agent slice (`agent_id` null) is never grouped and
  * keeps the grey that no other slice uses. Slices without a known cost are absent (APD-AC10, E16).
  */
-export function agentCostSegments(rows: AgentPerformance["cost_by_agent"], labels: SliceLabels): DonutSegment[] {
+export function agentCostSegments(
+  rows: AgentPerformance["cost_by_agent"],
+  labels: SliceLabels,
+): DonutSegment[] {
   const costed = rows.filter((c) => c.usd > 0);
   const agents = costed.filter((c) => c.agent_id !== null);
   const deleted = costed.filter((c) => c.agent_id === null);
@@ -174,8 +184,40 @@ export function agentCostSegments(rows: AgentPerformance["cost_by_agent"], label
     value: c.usd,
     color,
   });
-  const coloured = (other ? [...shown, other] : shown).map((c, i) => slice(c, c.label, sliceColor(i)));
+  const slices = other ? [...shown, other] : shown;
+  const colours = pickSliceColours(
+    slices.map((c, i) => (other && i === slices.length - 1 ? null : c.agent_id)),
+  );
+  const coloured = slices.map((c, i) => slice(c, c.label, colours[i] ?? sliceColor(i)));
   return [...coloured, ...deleted.map((c) => slice(c, labels.deleted, UNNAMED_SLICE_COLOR))];
+}
+
+/**
+ * One colour per slice. An agent's slice takes the colour of its tile in the table (`agentColor`) when
+ * that is not the grey `--info` and no earlier slice has it; the others (and "Other", `null`) take the
+ * first colour of the slice palette nobody has. Tile colours are claimed first, so a fallback never
+ * takes the tile colour of an agent further down.
+ */
+function pickSliceColours(agentIds: Array<string | null>): string[] {
+  const used = new Set<string>();
+  const own = agentIds.map((id) => {
+    if (id === null) return null;
+    const tile = agentColor(id);
+    if (tile === GREY_TILE_COLOR || used.has(tile)) return null;
+    used.add(tile);
+    return tile;
+  });
+  return own.map((tile) => {
+    if (tile !== null) return tile;
+    for (let i = 0; i < SLICE_PALETTE_SIZE; i++) {
+      const free = sliceColor(i);
+      if (!used.has(free)) {
+        used.add(free);
+        return free;
+      }
+    }
+    return UNNAMED_SLICE_COLOR; // more slices than colours: cannot happen with MAX_AGENT_SLICES
+  });
 }
 
 function sum(values: number[]): number {

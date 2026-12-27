@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { useId, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import type { AgentStatsRow } from "@devdigest/shared";
 import { Badge, Sparkline } from "@devdigest/ui";
 import { AcceptRate } from "@/components/AcceptRate/AcceptRate";
 import { CostProvenance } from "@/components/CostProvenance/CostProvenance";
 import { provenanceOfRuns } from "@/components/CostProvenance/helpers";
 import { ProvenanceBadge } from "@/components/CostProvenance/ProvenanceBadge";
-import { agentColor, formatSeconds, formatUsd } from "@/lib/agentStats";
+import { agentColor, formatSeconds, formatUsdColumn } from "@/lib/agentStats";
 import { NO_VALUE } from "@/lib/format";
 import { formatLocaleDateTime, formatRelativeTime } from "@/lib/formatters";
 import { type StatsWindowParam, windowSearchParams } from "@/lib/statsWindow";
@@ -35,6 +35,7 @@ function statsHref(agentId: string, window: StatsWindowParam): string {
  *  reads "No runs in this period" with "—" in every figure column (APD-AC14). */
 export function AgentPerfRow({ row, window, expanded, onToggle }: AgentPerfRowProps) {
   const t = useTranslations("agentPerformance");
+  const format = useFormatter();
   const detailId = useId();
   const [hover, setHover] = useState(false);
   const ran = row.runs > 0;
@@ -66,12 +67,12 @@ export function AgentPerfRow({ row, window, expanded, onToggle }: AgentPerfRowPr
           </div>
         </td>
         <td className="tnum" style={s.td}>
-          {ran ? row.runs : NO_VALUE}
+          {ran ? format.number(row.runs) : NO_VALUE}
         </td>
         <td style={s.td}>
           {ran ? (
             <span style={s.costCell}>
-              <span className="mono tnum">{formatUsd(row.avg_cost_usd)}</span>
+              <span className="mono tnum">{formatUsdColumn(row.avg_cost_usd)}</span>
               <CostProvenance summary={row.cost} variant="compact" />
             </span>
           ) : (
@@ -154,7 +155,7 @@ function RowDetail({ id, row }: { id: string; row: AgentStatsRow }) {
       <span style={s.detailLine}>
         {t("expanded.lastRuns", { count: recent.count })} ·{" "}
         <span className="mono">
-          {t("expanded.averages", { duration, cost: formatUsd(recent.avgCostUsd) })}
+          {t("expanded.averages", { duration, cost: formatUsdColumn(recent.avgCostUsd) })}
         </span>
         {provenance && <ProvenanceBadge provenance={provenance} variant="compact" />}
       </span>
