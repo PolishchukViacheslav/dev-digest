@@ -13,7 +13,7 @@ plan-verifier on 2026-12-27 against `origin/main`, then closed with the follow-u
 | client | `pnpm typecheck` · `pnpm lint` · `pnpm test` | clean · 0 errors · 110 files, 491 tests pass |
 | reviewer-core | `npm run typecheck` · tests | clean · 8 files, 49 tests pass |
 | agent-runner | `pnpm typecheck` · tests · `pnpm build` | clean · 7 files, 103 tests pass · bundle built |
-| e2e | `./scripts/e2e.sh` (hermetic stack, agent-browser) | 7/7 flows pass on `e72f146` |
+| e2e | `./scripts/e2e.sh` (hermetic stack, agent-browser) | 7/7 flows pass on `526195c` |
 
 ## Matrix
 
