@@ -4,89 +4,133 @@ import { useTranslations } from "next-intl";
 import type { AgentStatsRow } from "@devdigest/shared";
 import { Badge, Sparkline } from "@devdigest/ui";
 import { AcceptRate } from "@/components/AcceptRate/AcceptRate";
+import { CostProvenance } from "@/components/CostProvenance/CostProvenance";
+import { provenanceOfRuns } from "@/components/CostProvenance/helpers";
+import { ProvenanceBadge } from "@/components/CostProvenance/ProvenanceBadge";
 import { agentColor, formatSeconds, formatUsd } from "@/lib/agentStats";
 import { NO_VALUE } from "@/lib/format";
 import { formatLocaleDateTime, formatRelativeTime } from "@/lib/formatters";
+import { type StatsWindowParam, windowSearchParams } from "@/lib/statsWindow";
 import { AgentTile } from "./AgentTile";
 import { ROW_SPARK } from "./constants";
-import { recentSummary } from "./helpers";
+import { recentSummary, showsTrend } from "./helpers";
 import { TrendArrow } from "./TrendArrow";
 import { s } from "./styles";
 
 type AgentPerfRowProps = {
   row: AgentStatsRow;
+  window: StatsWindowParam;
   expanded: boolean;
   onToggle: () => void;
 };
 
-/** One agent in the Agent Performance table. The name button covers the row, so a click anywhere
- *  or Enter toggles the detail line (CI-AC31); "View" opens the agent's Stats tab (CI-AC30). */
-export function AgentPerfRow({ row, expanded, onToggle }: AgentPerfRowProps) {
+/** The agent's Stats tab on the same window (APD-AC17). */
+function statsHref(agentId: string, window: StatsWindowParam): string {
+  const params = windowSearchParams(window, new URLSearchParams({ tab: "stats" }));
+  return `/agents/${encodeURIComponent(agentId)}?${params.toString()}`;
+}
+
+/** One agent in the table. The name button covers the row, so a click anywhere or Enter toggles the
+ *  detail line without a request (APD-AC16); "View" opens the agent's Stats tab. An agent without runs
+ *  reads "No runs in this period" with "—" in every figure column (APD-AC14). */
+export function AgentPerfRow({ row, window, expanded, onToggle }: AgentPerfRowProps) {
   const t = useTranslations("agentPerformance");
   const detailId = useId();
   const [hover, setHover] = useState(false);
-  const seconds = formatSeconds(row.avg_duration_ms);
+  const ran = row.runs > 0;
 
   return (
-    <li style={s.row}>
-      <div
-        style={s.rowGrid(hover)}
-        onPointerEnter={() => setHover(true)}
-        onPointerLeave={() => setHover(false)}
-      >
-        <div style={s.agentCell}>
-          <AgentTile agentId={row.agent_id} />
-          <button
-            type="button"
-            className="dd-stretch"
-            aria-expanded={expanded}
-            aria-controls={expanded ? detailId : undefined}
-            onClick={onToggle}
-            style={s.nameBtn}
-          >
-            {row.name}
-          </button>
-          {!row.enabled && <Badge color="var(--text-muted)">{t("table.disabled")}</Badge>}
-        </div>
-        <span className="tnum" style={s.cell}>
-          {row.runs}
-        </span>
-        <span className="mono tnum" style={s.cell}>
-          {formatUsd(row.avg_cost_usd)}
-        </span>
-        <span className="tnum" style={s.cell}>
-          {row.avg_duration_ms == null ? NO_VALUE : t("table.seconds", { seconds })}
-        </span>
-        <span style={s.cell}>
-          <AcceptRate
-            accepted={row.accepted}
-            dismissed={row.dismissed}
-            untriaged={row.pending}
-            layout="stacked"
-            trailing={<TrendArrow rate={row.accept_rate} prev={row.accept_rate_prev} />}
-          />
-        </span>
-        <span style={s.lastRun} title={row.last_run_at ? formatLocaleDateTime(row.last_run_at) : undefined}>
-          {row.last_run_at ? formatRelativeTime(row.last_run_at) : NO_VALUE}
-        </span>
-        <Link
-          href={`/agents/${row.agent_id}?tab=stats`}
-          className="mono"
-          aria-label={t("table.viewLabel", { name: row.name })}
-          style={s.viewLink}
+    <>
+      <tr style={s.row(hover)} onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
+        <td style={s.td}>
+          <div style={s.agentCell}>
+            <AgentTile agentId={row.agent_id} />
+            <div style={s.agentText}>
+              {ran ? (
+                <button
+                  type="button"
+                  className="dd-stretch"
+                  aria-expanded={expanded}
+                  aria-controls={expanded ? detailId : undefined}
+                  onClick={onToggle}
+                  style={s.nameBtn}
+                >
+                  {row.name}
+                </button>
+              ) : (
+                <span style={s.nameBtn}>{row.name}</span>
+              )}
+              {!ran && <span style={s.lastRun}>{t("table.noRuns")}</span>}
+            </div>
+            {!row.enabled && <Badge color="var(--text-muted)">{t("table.disabled")}</Badge>}
+          </div>
+        </td>
+        <td className="tnum" style={s.td}>
+          {ran ? row.runs : NO_VALUE}
+        </td>
+        <td style={s.td}>
+          {ran ? (
+            <span style={s.costCell}>
+              <span className="mono tnum">{formatUsd(row.avg_cost_usd)}</span>
+              <CostProvenance summary={row.cost} variant="compact" />
+            </span>
+          ) : (
+            NO_VALUE
+          )}
+        </td>
+        <td className="tnum" style={s.td}>
+          {ran && row.avg_duration_ms != null
+            ? t("table.seconds", { seconds: formatSeconds(row.avg_duration_ms) })
+            : NO_VALUE}
+        </td>
+        <td style={s.td}>
+          {ran ? (
+            <AcceptRate
+              accepted={row.accepted}
+              dismissed={row.dismissed}
+              trailing={
+                showsTrend(row) ? (
+                  <TrendArrow rate={row.accept_rate} prev={row.accept_rate_prev} />
+                ) : undefined
+              }
+            />
+          ) : (
+            NO_VALUE
+          )}
+        </td>
+        <td
+          style={{ ...s.td, ...s.lastRun }}
+          title={row.last_run_at ? formatLocaleDateTime(row.last_run_at) : undefined}
         >
-          {t("table.view")}
-        </Link>
-      </div>
-      {expanded && <RowDetail id={detailId} row={row} />}
-    </li>
+          {ran && row.last_run_at ? formatRelativeTime(row.last_run_at) : NO_VALUE}
+        </td>
+        <td style={s.td}>
+          <Link
+            href={statsHref(row.agent_id, window)}
+            aria-label={t("table.viewLabel", { name: row.name })}
+            style={s.viewLink}
+          >
+            {t("table.view")}
+          </Link>
+        </td>
+      </tr>
+      {expanded && ran && (
+        <tr>
+          <td colSpan={7} style={s.detailCell}>
+            <RowDetail id={detailId} row={row} />
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 
-/** "last 5 runs · avg 6.2s · $0.04", the duration sparkline and the local / CI split. */
+/** "last 5 runs · avg 6.2s · $0.04 (billed)", the duration sparkline and the local / CI split, all from
+ *  the response already on screen. */
 function RowDetail({ id, row }: { id: string; row: AgentStatsRow }) {
   const t = useTranslations("agentPerformance");
   const recent = recentSummary(row.recent);
+  const provenance = provenanceOfRuns(row.recent);
   const duration =
     recent.avgDurationMs == null
       ? NO_VALUE
@@ -107,16 +151,13 @@ function RowDetail({ id, row }: { id: string; row: AgentStatsRow }) {
           </figcaption>
         </figure>
       )}
-      {recent.count === 0 ? (
-        <span>{t("expanded.noRuns")}</span>
-      ) : (
-        <span>
-          {t("expanded.lastRuns", { count: recent.count })} ·{" "}
-          <span className="mono">
-            {t("expanded.averages", { duration, cost: formatUsd(recent.avgCostUsd) })}
-          </span>
+      <span style={s.detailLine}>
+        {t("expanded.lastRuns", { count: recent.count })} ·{" "}
+        <span className="mono">
+          {t("expanded.averages", { duration, cost: formatUsd(recent.avgCostUsd) })}
         </span>
-      )}
+        {provenance && <ProvenanceBadge provenance={provenance} variant="compact" />}
+      </span>
       <span>{t("expanded.sources", { local: row.runs_local, ci: row.runs_ci })}</span>
     </div>
   );

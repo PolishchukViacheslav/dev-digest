@@ -1,24 +1,100 @@
 import type { AgentPerformance, AgentStatsRow } from "@devdigest/shared";
+import { SMALL_SAMPLE_MIN_DECIDED } from "@devdigest/shared";
 import type { DonutSegment } from "@devdigest/ui";
-import { agentColor, meanOfKnown, PALETTE_SIZE, paletteColor } from "@/lib/agentStats";
-import { SERVER_DELETED_AGENT_LABEL, SERVER_UNKNOWN_MODEL_LABEL } from "./constants";
+import { provenanceOfAmounts } from "@/components/CostProvenance/helpers";
+import { agentColor, decidedOf, meanOfKnown, PALETTE_SIZE, paletteColor } from "@/lib/agentStats";
+import {
+  DEFAULT_SORT,
+  DIR_PARAM,
+  SERVER_UNKNOWN_MODEL_LABEL,
+  SORT_DIRS,
+  SORT_KEYS,
+  SORT_PARAM,
+  type SortDir,
+  type SortKey,
+  type TableSort,
+} from "./constants";
 
 const UNNAMED_SLICE_COLOR = "var(--text-muted)";
 
-/** Pooled triage over every agent row: the AVG ACCEPT RATE card's numerator and denominator. */
-export function pooledTriage(rows: AgentStatsRow[]): {
-  accepted: number;
-  dismissed: number;
-  untriaged: number;
-} {
-  return rows.reduce(
-    (acc, r) => ({
-      accepted: acc.accepted + r.accepted,
-      dismissed: acc.dismissed + r.dismissed,
-      untriaged: acc.untriaged + r.pending,
-    }),
-    { accepted: 0, dismissed: 0, untriaged: 0 },
+/** The sort state of a page URL; anything unusable falls back to accept rate descending. */
+export function parseSort(search: { get(name: string): string | null }): TableSort {
+  const sort = SORT_KEYS.find((k) => k === search.get(SORT_PARAM));
+  const dir = SORT_DIRS.find((d) => d === search.get(DIR_PARAM));
+  if (!sort) return DEFAULT_SORT;
+  return { sort, dir: dir ?? DEFAULT_SORT.dir };
+}
+
+/** `base` with the sort written into it; every other parameter (window, tab) is kept. */
+export function sortSearchParams(next: TableSort, base: URLSearchParams): URLSearchParams {
+  const params = new URLSearchParams(base);
+  params.set(SORT_PARAM, next.sort);
+  params.set(DIR_PARAM, next.dir);
+  return params;
+}
+
+/** 0: at least 5 decided findings, 1: a small sample (1–4), 2: nothing decided (no rate). */
+function acceptTier(row: AgentStatsRow): 0 | 1 | 2 {
+  const decided = decidedOf(row.accepted, row.dismissed);
+  if (decided >= SMALL_SAMPLE_MIN_DECIDED) return 0;
+  return decided > 0 ? 1 : 2;
+}
+
+/** The figure a column sorts by; null = unknown (sorts after every known value). */
+function figureOf(row: AgentStatsRow, key: Exclude<SortKey, "accept">): number | string | null {
+  switch (key) {
+    case "agent":
+      return row.name;
+    case "runs":
+      return row.runs;
+    case "cost":
+      return row.avg_cost_usd;
+    case "duration":
+      return row.avg_duration_ms;
+    case "last":
+      return row.last_run_at ? Date.parse(row.last_run_at) : null;
+  }
+}
+
+/** E14 ties: more decided findings first, then more runs, then name A–Z. */
+function byTies(a: AgentStatsRow, b: AgentStatsRow): number {
+  return (
+    decidedOf(b.accepted, b.dismissed) - decidedOf(a.accepted, a.dismissed) ||
+    b.runs - a.runs ||
+    a.name.localeCompare(b.name)
   );
+}
+
+function compareRows(a: AgentStatsRow, b: AgentStatsRow, { sort, dir }: TableSort): number {
+  // Agents without runs come last in both directions.
+  if ((a.runs === 0) !== (b.runs === 0)) return a.runs === 0 ? 1 : -1;
+  if (a.runs === 0) return a.name.localeCompare(b.name);
+
+  const sign = dir === "asc" ? 1 : -1;
+  if (sort === "accept") {
+    // The tiers keep their order in both directions; the direction only orders the rates inside a tier.
+    const tier = acceptTier(a) - acceptTier(b);
+    if (tier !== 0) return tier;
+    if (a.accept_rate != null && b.accept_rate != null && a.accept_rate !== b.accept_rate) {
+      return (a.accept_rate - b.accept_rate) * sign;
+    }
+    return byTies(a, b);
+  }
+
+  const va = figureOf(a, sort);
+  const vb = figureOf(b, sort);
+  if (va === null || vb === null) {
+    if (va !== vb) return va === null ? 1 : -1;
+    return byTies(a, b);
+  }
+  if (va === vb) return byTies(a, b);
+  if (typeof va === "string" && typeof vb === "string") return va.localeCompare(vb) * sign;
+  return (Number(va) - Number(vb)) * sign;
+}
+
+/** The table's rows in the chosen order (the input is not changed). */
+export function sortRows(rows: AgentStatsRow[], sort: SortKey, dir: SortDir): AgentStatsRow[] {
+  return [...rows].sort((a, b) => compareRows(a, b, { sort, dir }));
 }
 
 /** The row expansion's figures over the agent's newest runs (≤ 5, served newest first). */
@@ -43,15 +119,33 @@ export function acceptTrend(rate: number | null, prev: number | null): number | 
   return rate == null || prev == null ? null : Math.round(rate * 100) - Math.round(prev * 100);
 }
 
+/** The trend arrow needs a real rate in both periods: it is hidden when either is a small sample or
+ *  has nothing decided (E13). */
+export function showsTrend(row: AgentStatsRow): boolean {
+  return (
+    row.accept_rate != null &&
+    row.accept_rate_prev != null &&
+    !row.small_sample &&
+    row.decided_prev >= SMALL_SAMPLE_MIN_DECIDED
+  );
+}
+
+type SliceLabels = {
+  /** Text of the slice of deleted agents. */
+  deleted: string;
+  /** Legend text of a slice with any estimated cost ("<label> · est."). */
+  estimated: (label: string) => string;
+};
+
 /**
- * "By agent" slices in each agent's own colour; the server's deleted-agent slice gets the
- * translated `deletedLabel` and a neutral colour (CI-AC32). Slices without a known cost are absent.
+ * "By agent" slices, one per agent id (agents sharing a name stay separate) in the agent's own
+ * colour, labelled with the current name; the deleted-agent slice (`agent_id` null) gets the
+ * translated label and a neutral colour. Slices without a known cost are absent (APD-AC10, E16).
  */
 export function agentCostSegments(
-  data: Pick<AgentPerformance, "cost_by_agent" | "agents">,
-  deletedLabel: string,
+  rows: AgentPerformance["cost_by_agent"],
+  labels: SliceLabels,
 ): DonutSegment[] {
-  const idByName = new Map(data.agents.map((a) => [a.name, a.agent_id]));
   const used = new Set<string>();
   // Two agents can hash to the same tile colour; in one donut every slice must stay distinguishable.
   const distinct = (preferred: string) => {
@@ -60,27 +154,32 @@ export function agentCostSegments(
     used.add(color);
     return color;
   };
-  return data.cost_by_agent
+  return rows
     .filter((c) => c.usd > 0)
-    .map((c, i) => {
-      if (c.label === SERVER_DELETED_AGENT_LABEL && !idByName.has(c.label)) {
-        return { label: deletedLabel, value: c.usd, color: UNNAMED_SLICE_COLOR };
-      }
-      const id = idByName.get(c.label);
-      return { label: c.label, value: c.usd, color: distinct(id ? agentColor(id) : paletteColor(i)) };
+    .map((c) => {
+      const name = c.agent_id === null ? labels.deleted : c.label;
+      return {
+        label: provenanceOfAmounts(c) === "estimated" ? labels.estimated(name) : name,
+        value: c.usd,
+        color: c.agent_id === null ? UNNAMED_SLICE_COLOR : distinct(agentColor(c.agent_id)),
+      };
     });
 }
 
 /** "By model" slices; runs without a recorded model show as `unknownLabel`. */
 export function modelCostSegments(
   rows: AgentPerformance["cost_by_model"],
-  unknownLabel: string,
+  labels: { unknown: string; estimated: (label: string) => string },
 ): DonutSegment[] {
   return rows
     .filter((c) => c.usd > 0)
-    .map((c, i) =>
-      c.label === SERVER_UNKNOWN_MODEL_LABEL
-        ? { label: unknownLabel, value: c.usd, color: UNNAMED_SLICE_COLOR }
-        : { label: c.label, value: c.usd, color: paletteColor(i) },
-    );
+    .map((c, i) => {
+      const unknown = c.label === SERVER_UNKNOWN_MODEL_LABEL;
+      const name = unknown ? labels.unknown : c.label;
+      return {
+        label: provenanceOfAmounts(c) === "estimated" ? labels.estimated(name) : name,
+        value: c.usd,
+        color: unknown ? UNNAMED_SLICE_COLOR : paletteColor(i),
+      };
+    });
 }

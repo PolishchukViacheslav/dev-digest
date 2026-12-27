@@ -1,59 +1,59 @@
 import { useTranslations } from "next-intl";
 import type { AgentPerformance } from "@devdigest/shared";
-import { AcceptRateDenominator } from "@/components/AcceptRate/AcceptRateDenominator";
-import { AcceptRateValue } from "@/components/AcceptRate/AcceptRateValue";
+import { AcceptRate } from "@/components/AcceptRate/AcceptRate";
+import { AcceptRateBasedOn } from "@/components/AcceptRate/AcceptRateBasedOn";
+import { CostProvenance } from "@/components/CostProvenance/CostProvenance";
+import { RunsWithoutCost } from "@/components/CostProvenance/RunsWithoutCost";
 import { StatCard } from "@/components/StatCard/StatCard";
-import {
-  acceptRateOf,
-  costDelta,
-  costDeltaColor,
-  formatUsd,
-  formatUsdDelta,
-  toPercent,
-} from "@/lib/agentStats";
-import { NO_VALUE } from "@/lib/format";
+import { costDelta, costDeltaColor, decidedOf, formatUsd, formatUsdDelta, toPercent } from "@/lib/agentStats";
 import { AgentTile } from "./AgentTile";
-import { pooledTriage } from "./helpers";
 import { s } from "./styles";
 
-/** TOTAL RUNS, TOTAL COST, AVG ACCEPT RATE and MOST-ACTIVE AGENT for the period (CI-AC30). */
+/** TOTAL RUNS, TOTAL COST, AVG ACCEPT RATE and MOST-ACTIVE AGENT for the window (APD-AC7). The window
+ *  is named by the caption above, so the card labels carry no suffix (E1). */
 export function PerformanceSummary({ data }: { data: AgentPerformance }) {
   const t = useTranslations("agentPerformance");
-  const days = data.window_days;
-  const daily = data.runs_by_day.map((p) => p.value);
-  const delta = costDelta(data.cost_total_usd, data.cost_total_prev_usd);
-  const pooled = pooledTriage(data.agents);
-  const rate = acceptRateOf(pooled.accepted, pooled.dismissed);
+  const series = data.runs_series.map((p) => p.value);
+  const delta = costDelta(data.cost.total_usd, data.cost_total_prev_usd);
+  const { totals } = data;
   const most = data.most_active_agent;
-  const mostRow = most ? data.agents.find((a) => a.agent_id === most.agent_id) : undefined;
 
   return (
     <div style={s.cards}>
       <StatCard
-        label={t("summary.totalRuns", { days })}
+        label={t("summary.totalRuns")}
         value={data.runs_total}
-        spark={{ data: daily, description: t("summary.runsByDay", { days, values: daily.join(", ") }) }}
+        spark={{
+          data: series,
+          description: t("summary.runsSeries", { unit: data.window.series_unit, values: series.join(", ") }),
+        }}
       />
       <StatCard
-        label={t("summary.totalCost", { days })}
-        value={formatUsd(data.cost_total_usd)}
+        label={t("summary.totalCost")}
+        value={formatUsd(data.cost.total_usd)}
         delta={
           delta === null
             ? null
             : {
                 text: formatUsdDelta(delta),
                 color: costDeltaColor(delta),
-                description: t("summary.costDelta", { delta: formatUsdDelta(delta), days }),
+                description: t("summary.costDelta", {
+                  delta: formatUsdDelta(delta),
+                  days: data.window.days,
+                }),
               }
         }
-      />
+        deltaUnavailable={delta === null && data.cost.total_usd !== null ? t("summary.noHistory") : undefined}
+      >
+        <CostProvenance summary={data.cost} />
+        <RunsWithoutCost count={data.cost.runs_without_cost} />
+      </StatCard>
       <StatCard
         label={t("summary.avgAcceptRate")}
-        value={rate === null ? NO_VALUE : toPercent(rate)}
-        suffix={rate === null ? undefined : "%"}
-        ring={rate === null ? null : toPercent(rate)}
+        value={<AcceptRate accepted={totals.accepted} dismissed={totals.dismissed} />}
+        ring={totals.accept_rate === null ? null : toPercent(totals.accept_rate)}
       >
-        <AcceptRateDenominator {...pooled} />
+        <AcceptRateBasedOn decided={totals.decided} undecided={totals.undecided} />
       </StatCard>
       <StatCard label={t("summary.mostActive")}>
         {most ? (
@@ -62,20 +62,14 @@ export function PerformanceSummary({ data }: { data: AgentPerformance }) {
             <div>
               <div style={s.agentName}>{most.name}</div>
               <div style={s.agentSub}>
-                {t("agentCard.runs", { count: most.runs })} ·{" "}
-                <AcceptRateValue
-                  accepted={mostRow?.accepted ?? 0}
-                  dismissed={mostRow?.dismissed ?? 0}
-                  suffix={t("acceptRate.accept")}
-                />
+                {t("summary.mostActiveRuns", { count: most.runs })}
+                {decidedOf(most.accepted, most.dismissed) > 0 && (
+                  <>
+                    {" · "}
+                    <AcceptRate accepted={most.accepted} dismissed={most.dismissed} />
+                  </>
+                )}
               </div>
-              {mostRow && (
-                <AcceptRateDenominator
-                  accepted={mostRow.accepted}
-                  dismissed={mostRow.dismissed}
-                  untriaged={mostRow.pending}
-                />
-              )}
             </div>
           </div>
         ) : (

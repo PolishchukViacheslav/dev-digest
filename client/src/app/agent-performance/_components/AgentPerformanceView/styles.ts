@@ -1,8 +1,5 @@
 import type { CSSProperties } from "react";
 
-/** Agent, runs, avg cost, avg duration, accept, last run, view (design §12, accept widened for its denominator). */
-const COLUMNS = "minmax(0, 1fr) 80px 90px 90px 170px 90px 60px";
-
 /** Styles of the Agent Performance page (design §12, screen_agentperf.jsx). */
 export const s = {
   page: { padding: "20px 28px 40px", maxWidth: 1040, margin: "0 auto" } satisfies CSSProperties,
@@ -13,6 +10,7 @@ export const s = {
   cards: { display: "flex", gap: 14, marginBottom: 22 } satisfies CSSProperties,
   skeletons: { display: "flex", flexDirection: "column", gap: 16 } satisfies CSSProperties,
   skeletonCards: { display: "flex", gap: 14 } satisfies CSSProperties,
+  skeletonRows: { display: "flex", flexDirection: "column", gap: 8 } satisfies CSSProperties,
   muted: { fontSize: 12.5, color: "var(--text-muted)", margin: 0 } satisfies CSSProperties,
 
   /* Most-active agent card */
@@ -53,34 +51,45 @@ export const s = {
     borderRadius: 10,
     overflow: "hidden",
     background: "var(--bg-elevated)",
-    marginBottom: 24,
   } satisfies CSSProperties,
-  headRow: {
-    display: "grid",
-    gridTemplateColumns: COLUMNS,
-    gap: 12,
+  tableWrap: { marginBottom: 24 } satisfies CSSProperties,
+  grid: { width: "100%", borderCollapse: "collapse", tableLayout: "auto" } satisfies CSSProperties,
+  th: {
     padding: "10px 18px",
     background: "var(--bg-surface)",
     borderBottom: "1px solid var(--border)",
+    textAlign: "left",
+    fontWeight: 700,
+  } satisfies CSSProperties,
+  sortButton: (active: boolean): CSSProperties => ({
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+    padding: 0,
+    background: "none",
+    border: "none",
+    cursor: "pointer",
+    font: "inherit",
     fontSize: 10.5,
     fontWeight: 700,
     letterSpacing: "0.04em",
-    color: "var(--text-muted)",
     textTransform: "uppercase",
-  } satisfies CSSProperties,
-  list: { listStyle: "none", margin: 0, padding: 0 } satisfies CSSProperties,
-  row: { borderBottom: "1px solid var(--border)" } satisfies CSSProperties,
-  rowGrid: (hover: boolean): CSSProperties => ({
+    color: active ? "var(--text-primary)" : "var(--text-muted)",
+  }),
+  row: (hover: boolean): CSSProperties => ({
     // The name button (.dd-stretch) covers the row from here.
     position: "relative",
-    display: "grid",
-    gridTemplateColumns: COLUMNS,
-    gap: 12,
-    padding: "12px 18px",
-    alignItems: "center",
     background: hover ? "var(--bg-surface)" : "transparent",
+    borderBottom: "1px solid var(--border)",
   }),
+  td: {
+    padding: "12px 18px",
+    fontSize: 13,
+    borderBottom: "1px solid var(--border)",
+    verticalAlign: "middle",
+  } satisfies CSSProperties,
   agentCell: { display: "flex", alignItems: "center", gap: 10, minWidth: 0 } satisfies CSSProperties,
+  agentText: { display: "flex", flexDirection: "column", minWidth: 0 } satisfies CSSProperties,
   nameBtn: {
     background: "none",
     border: "none",
@@ -95,35 +104,45 @@ export const s = {
     overflow: "hidden",
     textOverflow: "ellipsis",
   } satisfies CSSProperties,
-  cell: { fontSize: 13 } satisfies CSSProperties,
+  costCell: { display: "inline-flex", alignItems: "center", gap: 6 } satisfies CSSProperties,
   lastRun: { fontSize: 11.5, color: "var(--text-muted)" } satisfies CSSProperties,
   /** Above the stretched name button (its overlay has z-index 1). */
   viewLink: {
     position: "relative",
     zIndex: 2,
     fontSize: 12.5,
-    color: "var(--text-secondary)",
+    color: "var(--accent)",
     textUnderlineOffset: 2,
   } satisfies CSSProperties,
   trend: (color: string): CSSProperties => ({ display: "inline-flex", color }),
+  detailCell: { padding: 0, borderBottom: "1px solid var(--border)" } satisfies CSSProperties,
   detail: {
     display: "flex",
     alignItems: "center",
     gap: 20,
-    padding: "0 18px 14px 56px",
+    padding: "4px 18px 14px 56px",
     fontSize: 11.5,
     color: "var(--text-muted)",
     animation: "ddpop .15s ease",
   } satisfies CSSProperties,
+  detailLine: { display: "inline-flex", alignItems: "center", gap: 6 } satisfies CSSProperties,
   figure: { margin: 0 } satisfies CSSProperties,
 
   /* Cost breakdown */
+  costHeader: {
+    display: "flex",
+    alignItems: "flex-start",
+    flexWrap: "wrap",
+    gap: 10,
+  } satisfies CSSProperties,
   costGrid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 } satisfies CSSProperties,
+  donutTotal: { fontSize: 13, fontWeight: 700, color: "var(--text-primary)" } satisfies CSSProperties,
   costTitle: {
     fontSize: 12,
     fontWeight: 600,
     color: "var(--text-muted)",
     marginBottom: 14,
   } satisfies CSSProperties,
-  note: { fontSize: 12, color: "var(--text-muted)", margin: "10px 0 0" } satisfies CSSProperties,
+  note: { fontSize: 12, color: "var(--text-muted)", margin: "8px 0 0" } satisfies CSSProperties,
+  link: { color: "var(--accent)", textUnderlineOffset: 2 } satisfies CSSProperties,
 } as const;

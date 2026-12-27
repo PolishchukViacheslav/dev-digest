@@ -4,7 +4,8 @@ import { toPercent } from "@/lib/agentStats";
 import { acceptTrend } from "./helpers";
 import { s } from "./styles";
 
-/** Accept-rate direction against the previous period: green up, red down, read out with the old rate. */
+/** Accept-rate direction against the previous period: green up, red down, read out with the old rate.
+ *  The caller decides whether both periods are trustworthy enough to show it (E13). */
 export function TrendArrow({ rate, prev }: { rate: number | null; prev: number | null }) {
   const t = useTranslations("agentPerformance.trend");
   const diff = acceptTrend(rate, prev);

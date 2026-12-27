@@ -1,55 +1,191 @@
 import { describe, expect, it } from "vitest";
-import type { AgentStatsRow } from "@devdigest/shared";
-import { agentCostSegments, modelCostSegments, pooledTriage, recentSummary } from "./helpers";
+import type { AgentStatsRow, CostSummary } from "@devdigest/shared";
+import {
+  acceptTrend,
+  agentCostSegments,
+  modelCostSegments,
+  parseSort,
+  recentSummary,
+  showsTrend,
+  sortRows,
+  sortSearchParams,
+} from "./helpers";
 
-const agentRow = (agent_id: string, name: string, over: Partial<AgentStatsRow> = {}) =>
-  ({ agent_id, name, accepted: 0, dismissed: 0, pending: 0, recent: [], ...over }) as AgentStatsRow;
+const COST: CostSummary = {
+  total_usd: null,
+  avg_usd: null,
+  billed_usd: 0,
+  estimated_usd: 0,
+  runs_with_cost: 0,
+  runs_billed: 0,
+  runs_estimated: 0,
+  runs_source_unrecorded: 0,
+  runs_without_cost: 0,
+  basis: "none",
+};
 
-describe("Agent Performance helpers", () => {
-  it("gives every 'By agent' slice its own colour and names the deleted agent's runs (CI-AC32)", () => {
-    // ids chosen so both agents would get the same tile colour without the de-duplication
-    const agents = [agentRow("a-sec", "Security Reviewer"), agentRow("a-perf", "Performance Reviewer")];
-    const segments = agentCostSegments(
-      {
-        agents,
-        cost_by_agent: [
-          { label: "Security Reviewer", usd: 5.68 },
-          { label: "Performance Reviewer", usd: 2.34 },
-          { label: "Deleted agent", usd: 0.72 },
-          { label: "Free agent", usd: 0 },
-        ],
-      },
-      "Removed agent",
-    );
-    expect(segments.map((s) => s.label)).toEqual([
-      "Security Reviewer",
-      "Performance Reviewer",
-      "Removed agent",
+const row = (name: string, over: Partial<AgentStatsRow> = {}): AgentStatsRow => ({
+  agent_id: `id-${name}`,
+  name,
+  enabled: true,
+  runs: 10,
+  runs_local: 10,
+  runs_ci: 0,
+  avg_cost_usd: 0.05,
+  avg_duration_ms: 5000,
+  cost: COST,
+  accepted: 0,
+  dismissed: 0,
+  pending: 0,
+  accept_rate: null,
+  accept_rate_prev: null,
+  decided_prev: 0,
+  small_sample: true,
+  cost_usd_prev: null,
+  task_count: 0,
+  last_run_at: "2026-12-20T09:00:00Z",
+  recent: [],
+  ...over,
+});
+
+/** accepted + dismissed = decided, rate derived. */
+const decided = (name: string, accepted: number, dismissed: number, over: Partial<AgentStatsRow> = {}) =>
+  row(name, {
+    accepted,
+    dismissed,
+    accept_rate: accepted / (accepted + dismissed),
+    small_sample: accepted + dismissed < 5,
+    ...over,
+  });
+
+const names = (rows: AgentStatsRow[]) => rows.map((r) => r.name);
+
+describe("sortRows", () => {
+  it("accept-rate sort: ≥ 5 decided, then small sample, then none decided, then no runs, in both directions, ties by decided, runs, name", () => {
+    const rows = [
+      row("None-B"),
+      decided("Small-90", 9, 1, { runs: 10 }), // 10 decided → big sample, 90 %
+      decided("Tiny-100", 4, 0), // small sample, 100 %
+      row("NoRuns", { runs: 0, last_run_at: null, avg_cost_usd: null, avg_duration_ms: null }),
+      decided("Big-50-few", 5, 5, { runs: 3 }),
+      decided("Big-50-many", 10, 10, { runs: 3 }), // same 50 %, more decided
+      decided("Big-50-runs", 5, 5, { runs: 9 }), // same rate and decided, more runs
+      decided("Tiny-25", 1, 3),
+      row("None-A"),
+    ];
+
+    // desc: the tiers stay in order, the rate descends inside a tier
+    expect(names(sortRows(rows, "accept", "desc"))).toEqual([
+      "Small-90",
+      "Big-50-many",
+      "Big-50-runs",
+      "Big-50-few",
+      "Tiny-100",
+      "Tiny-25",
+      "None-A",
+      "None-B",
+      "NoRuns",
     ]);
-    expect(new Set(segments.map((s) => s.color)).size).toBe(3);
+    // asc: the tiers do NOT flip; only the rates inside a tier reverse (ties keep the same rule)
+    expect(names(sortRows(rows, "accept", "asc"))).toEqual([
+      "Big-50-many",
+      "Big-50-runs",
+      "Big-50-few",
+      "Small-90",
+      "Tiny-25",
+      "Tiny-100",
+      "None-A",
+      "None-B",
+      "NoRuns",
+    ]);
+  });
+
+  it("every column sorts unknown after known and no-run agents last", () => {
+    const rows = [
+      row("B", { runs: 4, avg_cost_usd: null, avg_duration_ms: 9000, last_run_at: "2026-12-01T00:00:00Z" }),
+      row("A", { runs: 9, avg_cost_usd: 0.2, avg_duration_ms: null, last_run_at: null }),
+      row("C", { runs: 6, avg_cost_usd: 0.1, avg_duration_ms: 3000, last_run_at: "2026-12-10T00:00:00Z" }),
+      row("Idle", { runs: 0, avg_cost_usd: null, avg_duration_ms: null, last_run_at: null }),
+    ];
+    const order = (key: Parameters<typeof sortRows>[1], dir: "asc" | "desc") =>
+      names(sortRows(rows, key, dir));
+
+    expect(order("agent", "asc")).toEqual(["A", "B", "C", "Idle"]);
+    expect(order("agent", "desc")).toEqual(["C", "B", "A", "Idle"]);
+    expect(order("runs", "desc")).toEqual(["A", "C", "B", "Idle"]);
+    expect(order("runs", "asc")).toEqual(["B", "C", "A", "Idle"]);
+    // unknown average cost (B) after the known ones, in both directions
+    expect(order("cost", "asc")).toEqual(["C", "A", "B", "Idle"]);
+    expect(order("cost", "desc")).toEqual(["A", "C", "B", "Idle"]);
+    // unknown duration (A) last
+    expect(order("duration", "asc")).toEqual(["C", "B", "A", "Idle"]);
+    expect(order("duration", "desc")).toEqual(["B", "C", "A", "Idle"]);
+    // newest run first on desc; A has no last run
+    expect(order("last", "desc")).toEqual(["C", "B", "A", "Idle"]);
+    expect(order("last", "asc")).toEqual(["B", "C", "A", "Idle"]);
+    // the input order is untouched
+    expect(names(rows)).toEqual(["B", "A", "C", "Idle"]);
+  });
+});
+
+describe("sort URL state", () => {
+  it("reads sort and dir, falls back to accept rate descending, and keeps the window when writing", () => {
+    expect(parseSort(new URLSearchParams(""))).toEqual({ sort: "accept", dir: "desc" });
+    expect(parseSort(new URLSearchParams("sort=cost&dir=asc"))).toEqual({ sort: "cost", dir: "asc" });
+    expect(parseSort(new URLSearchParams("sort=bogus&dir=asc"))).toEqual({ sort: "accept", dir: "desc" });
+    expect(parseSort(new URLSearchParams("sort=runs&dir=sideways"))).toEqual({ sort: "runs", dir: "desc" });
+
+    const next = sortSearchParams(
+      { sort: "agent", dir: "asc" },
+      new URLSearchParams("from=2026-12-01&to=2026-12-10"),
+    );
+    expect(next.toString()).toBe("from=2026-12-01&to=2026-12-10&sort=agent&dir=asc");
+  });
+});
+
+describe("cost slices", () => {
+  it("one slice per agent id (same names stay apart), a Deleted agent slice, est. only with estimated cost, Unknown model", () => {
+    const slices = agentCostSegments(
+      [
+        { agent_id: "a-1", label: "Reviewer", usd: 3, billed_usd: 3, estimated_usd: 0 },
+        { agent_id: "a-2", label: "Reviewer", usd: 2, billed_usd: 1, estimated_usd: 1 },
+        { agent_id: null, label: "Deleted agent", usd: 0.5, billed_usd: 0.5, estimated_usd: 0 },
+        { agent_id: "a-3", label: "Free", usd: 0, billed_usd: 0, estimated_usd: 0 },
+      ],
+      { deleted: "Removed agent", estimated: (l) => `${l} (est)` },
+    );
+    expect(slices.map((s) => s.label)).toEqual(["Reviewer", "Reviewer (est)", "Removed agent"]);
+    expect(slices.map((s) => s.value)).toEqual([3, 2, 0.5]);
+    expect(new Set(slices.map((s) => s.color)).size).toBe(3);
 
     const models = modelCostSegments(
       [
-        { label: "gpt-4.1", usd: 6.1 },
-        { label: "Unknown model", usd: 0.2 },
+        { label: "gpt-4.1", usd: 6.1, billed_usd: 6.1, estimated_usd: 0 },
+        { label: "Unknown model", usd: 0.2, billed_usd: 0, estimated_usd: 0.2 },
       ],
-      "No model recorded",
+      { unknown: "No model recorded", estimated: (l) => `${l} (est)` },
     );
-    expect(models.map((s) => s.label)).toEqual(["gpt-4.1", "No model recorded"]);
+    expect(models.map((s) => s.label)).toEqual(["gpt-4.1", "No model recorded (est)"]);
   });
+});
 
-  it("pools triage over agents and averages the last runs over known values only (CI-AC30, CI-AC31)", () => {
-    expect(
-      pooledTriage([
-        agentRow("a", "A", { accepted: 39, dismissed: 11, pending: 12 }),
-        agentRow("b", "B", { accepted: 16, dismissed: 9, pending: 3 }),
-      ]),
-    ).toEqual({ accepted: 55, dismissed: 20, untriaged: 15 });
-
+describe("row figures", () => {
+  it("averages the last runs over known values only", () => {
     const summary = recentSummary([
-      { ran_at: "2026-12-20T10:00:00Z", duration_ms: 7200, cost_usd: null },
-      { ran_at: "2026-12-19T10:00:00Z", duration_ms: 7000, cost_usd: 0.05 },
+      { ran_at: "2026-12-20T10:00:00Z", duration_ms: 7200, cost_usd: null, cost_source: null },
+      { ran_at: "2026-12-19T10:00:00Z", duration_ms: 7000, cost_usd: 0.05, cost_source: "provider" },
     ]);
     expect(summary).toEqual({ count: 2, avgDurationMs: 7100, avgCostUsd: 0.05, durationsSec: [7, 7.2] });
+    expect(acceptTrend(0.78, 0.7)).toBe(8);
+    expect(acceptTrend(null, 0.7)).toBeNull();
+  });
+
+  it("shows the trend arrow only when both periods have at least 5 decided findings", () => {
+    const base = decided("T", 8, 2, { accept_rate_prev: 0.5, decided_prev: 6 });
+    expect(showsTrend(base)).toBe(true);
+    expect(showsTrend({ ...base, decided_prev: 4 })).toBe(false);
+    expect(showsTrend({ ...base, small_sample: true })).toBe(false);
+    expect(showsTrend({ ...base, accept_rate_prev: null })).toBe(false);
+    expect(showsTrend({ ...base, accept_rate: null })).toBe(false);
   });
 });
