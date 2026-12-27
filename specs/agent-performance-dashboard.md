@@ -629,40 +629,39 @@ the delegated approval).
 
 ## Traceability
 
-Filled after implementation from the plan-verifier's final matrix; the live copy until then is the AC coverage table in
-`docs/plans/agent-performance-dashboard.md`.
+Filled from the plan-verifier's matrix (`docs/plans/agent-performance-dashboard.verify.md`).
 
 | AC-ID | Plan task | Test / check | Commit |
 |---|---|---|---|
-| APD-AC1 | | | |
-| APD-AC2 | | | |
-| APD-AC3 | | | |
-| APD-AC4 | | | |
-| APD-AC5 | | | |
-| APD-AC6 | | | |
-| APD-AC7 | | | |
-| APD-AC8 | | | |
-| APD-AC9 | | | |
-| APD-AC10 | | | |
-| APD-AC11 | | | |
-| APD-AC12 | | | |
-| APD-AC13 | | | |
-| APD-AC14 | | | |
-| APD-AC15 | | | |
-| APD-AC16 | | | |
-| APD-AC17 | | | |
-| APD-AC18 | | | |
-| APD-AC19 | | | |
-| APD-AC20 | | | |
-| APD-AC21 | | | |
-| APD-AC22 | | | |
-| APD-AC23 | | | |
-| APD-AC24 | | | |
-| APD-AC25 | | | |
-| APD-AC26 | | | |
-| APD-AC27 | | | |
-| APD-AC28 | | | |
-| APD-AC29 | | | |
+| APD-AC1 | T5 | `Sidebar.test.tsx` › Agent Performance listed in GLOBAL, active with window params | e6bc050 |
+| APD-AC2 | T5, T7, T8 | `StatsWindowPicker.test.tsx`; `AgentPerformanceView.test.tsx` custom range; `StatsTab.test.tsx` shared picker; screen `dashboard-picker-custom.png` | e6bc050, c54f25c, b87ed60 |
+| APD-AC3 | T5 | `statsWindow.test.ts` URL round trip; `useStatsWindowParam.test.tsx` | e6bc050 |
+| APD-AC4 | T5 | `statsWindow.test.ts` rules + invalid URL → 30 days; `StatsWindowPicker.test.tsx` inline rule | e6bc050 |
+| APD-AC5 | T4, T9 | `agent-stats-window.test.ts`; `agent-stats-route.test.ts`; `agent-stats-routes.it.test.ts` echo + 400s | 1d72415, 11c8954 |
+| APD-AC6 | T4, T5, T8 | `statsWindow.test.ts` captions; `StatsWindowCaption.test.tsx` No data before | e6bc050, 1d72415 |
+| APD-AC7 | T4, T6, T7 | `AgentPerformanceView.test.tsx` cards + no-history; `StatCard.test.tsx`; screen `dashboard-30-days.png` | c54f25c, e6bc050 |
+| APD-AC8 | T4, T9 | `agent-stats-domain.test.ts` most-active; `agent-stats.it.test.ts` | 1d72415, 11c8954 |
+| APD-AC9 | T4, T7, T9 | `agent-stats.it.test.ts` SQL sum = total = Σ slices (1e-9); view donut centres = TOTAL COST | 1d72415, 11c8954, c54f25c |
+| APD-AC10 | T4, T7 | `agent-stats-cost.test.ts` slices by agent id; view slices + no cost | 1d72415, c54f25c |
+| APD-AC11 | T7 | `AgentPerformanceView.test.tsx` table columns | c54f25c |
+| APD-AC12 | T4, T6, T9 | `AcceptRate.test.tsx` 0/4/5; `agent-stats.it.test.ts` small_sample 4/5 | e6bc050, 1d72415, 11c8954 |
+| APD-AC13 | T7 | `helpers.test.ts` accept-rate order both directions | c54f25c |
+| APD-AC14 | T7, T8 | view row 'No runs in this period'; `StatsTab.test.tsx` empty window | c54f25c, b87ed60 |
+| APD-AC15 | T7 | `helpers.test.ts`; view header sort by mouse and keyboard, aria-sort, URL | c54f25c |
+| APD-AC16 | T7 | view row expansion without a request | c54f25c |
+| APD-AC17 | T7, T8 | view View link carries the window; `StatsTab.test.tsx` | c54f25c, b87ed60 |
+| APD-AC18 | T4, T10 | `agent-stats-parity.it.test.ts` every row = Stats tab, 6 windows | 11c8954, 1d72415 |
+| APD-AC19 | T4, T8, T9 | `agent-stats.it.test.ts` past range leaves later data out; `StatsTab.test.tsx` | 1d72415, 11c8954, b87ed60 |
+| APD-AC20 | T1, T9 | reviewer-core `cost`/`openrouter`/`run` tests; `adapters.test.ts`; `ci-domain.test.ts`; runner `artifact.test.ts`; `cost-source.it.test.ts` | 3131f98, 11c8954 |
+| APD-AC21 | T4, T6, T7, T8, T9 | `agent-stats-cost.test.ts`; `CostProvenance.test.tsx`; view and Stats tab provenance; `agent-stats.it.test.ts` invariants | 1d72415, e6bc050, c54f25c, b87ed60, 11c8954 |
+| APD-AC22 | T4, T6, T7, T8, T9 | `agent-stats-cost.test.ts`; `CostProvenance.test.tsx`; `StatsTab.test.tsx`; `agent-stats.it.test.ts` runs_without_cost | 1d72415, e6bc050, 11c8954 |
+| APD-AC23 | T7, T8 | view and Stats tab skeletons, also after a window change and Retry; screens `*-loading.png` | c54f25c, b87ed60 |
+| APD-AC24 | T7, T8 | view and Stats tab error + Retry; screens `*-error.png` | c54f25c, b87ed60 |
+| APD-AC25 | T5, T7 | `StatsEmptyWindow.test.tsx`; view no-runs state; screen `dashboard-no-runs-in-window.png` | e6bc050, c54f25c |
+| APD-AC26 | T7 | view 'No agents yet'; screen `dashboard-no-agents.png` | c54f25c |
+| APD-AC27 | T4, T9 | `agent-stats-routes.it.test.ts` throwing LLM/GitHub/fetch doubles, all presets + custom range | 11c8954 |
+| APD-AC28 | T5, T7, T8 | view and Stats tab fetch spies; browser network check in `docs/plans/agent-performance-dashboard.verify.md` | c54f25c, b87ed60 |
+| APD-AC29 | T5, T7, T8 | `SyncCiButton.test.tsx`; view and Stats tab POST then GET; `ciMutations.ts:88` invalidates stats | e6bc050, c54f25c, b87ed60 |
 
 ## Self-check
 
