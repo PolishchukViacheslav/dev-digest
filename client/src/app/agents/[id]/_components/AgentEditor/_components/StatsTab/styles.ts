@@ -16,6 +16,7 @@ export const s = {
     gap: 16,
     marginBottom: 16,
   } satisfies CSSProperties,
+  caption: { fontSize: 12, color: "var(--text-muted)", margin: "0 0 8px" } satisfies CSSProperties,
   muted: { fontSize: 12.5, color: "var(--text-muted)", margin: 0 } satisfies CSSProperties,
   skeletons: { display: "flex", flexDirection: "column", gap: 16, maxWidth: 1000 } satisfies CSSProperties,
   skeletonCards: { display: "flex", gap: 12 } satisfies CSSProperties,
@@ -38,6 +39,26 @@ export const s = {
     gap: 2,
     height: "100%",
   } satisfies CSSProperties,
+  barStack: {
+    flex: 1,
+    minHeight: 0,
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "flex-end",
+    gap: 2,
+  } satisfies CSSProperties,
+  barUpcoming: {
+    height: 4,
+    borderRadius: 2,
+    border: "1px dashed var(--border-strong)",
+  } satisfies CSSProperties,
+  barState: {
+    fontSize: 10,
+    color: "var(--text-muted)",
+    textAlign: "center",
+    minHeight: 12,
+    whiteSpace: "nowrap",
+  } satisfies CSSProperties,
   barSeg: (heightPct: number, color: string): CSSProperties => ({
     height: `${heightPct}%`,
     background: color,
@@ -57,7 +78,25 @@ export const s = {
     color: "var(--text-secondary)",
   } satisfies CSSProperties,
   swatch: (color: string): CSSProperties => ({ width: 9, height: 9, borderRadius: 2, background: color }),
-  donutWrap: { display: "grid", placeItems: "center", paddingTop: 6 } satisfies CSSProperties,
+  donutWrap: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: 8,
+    paddingTop: 6,
+  } satisfies CSSProperties,
+  donutCentre: { fontSize: 22, fontWeight: 700 } satisfies CSSProperties,
+  smallSample: {
+    fontSize: 10.5,
+    fontWeight: 600,
+    lineHeight: 1.4,
+    padding: "0 6px",
+    borderRadius: 999,
+    border: "1px solid var(--border)",
+    color: "var(--text-secondary)",
+    background: "var(--bg-hover)",
+  } satisfies CSSProperties,
+  toolbar: { maxWidth: 1000, marginBottom: 16 } satisfies CSSProperties,
 
   /* Run history */
   tableWrap: {

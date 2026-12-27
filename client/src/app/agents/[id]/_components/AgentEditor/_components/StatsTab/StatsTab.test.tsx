@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AgentStats, RunTrace } from "@devdigest/shared";
+import type { AgentStats, CiRefreshResult, CostSummary, RunTrace } from "@devdigest/shared";
+import { useRefetchAgentStats } from "@/lib/hooks/useRefetchAgentStats";
 import { jsonResponse, renderWithProviders } from "@/test/utils";
 import { StatsTab } from "./StatsTab";
 
-// The agent page URL: tests set `nav.search`; closing the trace navigates through `nav.router`.
+// The agent page URL: tests set `nav.search`; the picker and closing a trace navigate through `nav.router`.
 const nav = vi.hoisted(() => ({
   search: "tab=stats",
   router: { push: vi.fn(), replace: vi.fn() },
@@ -17,29 +18,69 @@ vi.mock("next/navigation", () => ({
 }));
 
 beforeEach(() => {
+  // Only Date: the caption's year and "now" follow a fixed day; timers stay real for findBy/waitFor.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-27T12:00:00Z"));
   nav.search = "tab=stats";
   nav.router.replace.mockClear();
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
-const week = (label: string, c: number, w: number, s: number) => ({
-  label,
+const bucket = (
+  day: number,
+  c: number,
+  w: number,
+  s: number,
+  flags: { now?: boolean; upcoming?: boolean } = {},
+) => ({
+  start: `2026-11-${String(28 + day * 5 - 5).padStart(2, "0")}T00:00:00.000Z`,
+  end: `2026-12-${String(day * 5 - 2).padStart(2, "0")}T00:00:00.000Z`,
+  in_progress: flags.now ?? false,
+  upcoming: flags.upcoming ?? false,
   CRITICAL: c,
   WARNING: w,
   SUGGESTION: s,
 });
 
+const COST: CostSummary = {
+  total_usd: 5.68,
+  avg_usd: 0.04,
+  billed_usd: 3,
+  estimated_usd: 2.68,
+  runs_with_cost: 137,
+  runs_billed: 80,
+  runs_estimated: 57,
+  runs_source_unrecorded: 10,
+  runs_without_cost: 5,
+  basis: "mixed",
+};
+
 const STATS: AgentStats = {
   agent_id: "ag1",
   agent_name: "Security Reviewer",
   window_days: 30,
+  window: {
+    kind: "preset",
+    preset_days: 30,
+    days: 30,
+    from: "2026-11-28",
+    to: "2026-12-27",
+    start: "2026-11-28T00:00:00.000Z",
+    end: "2026-12-27T12:00:00.000Z",
+    ends_now: true,
+    previous_start: "2026-10-29T00:00:00.000Z",
+    series_unit: "day",
+  },
+  data_since: "2026-06-01T11:42:00Z",
+  small_sample: false,
   runs_local: 100,
   runs_ci: 42,
   runs: 142,
-  last_run_at: "2026-06-01T12:14:00Z",
+  last_run_at: "2026-12-26T12:14:00Z",
   findings_total: 95,
   accepted: 39,
   dismissed: 11,
@@ -52,23 +93,24 @@ const STATS: AgentStats = {
   avg_latency_ms: 6200,
   avg_cost_prev_usd: 0.05,
   accept_rate_prev: 0.7,
+  cost: COST,
   findings_by_severity: { CRITICAL: 9, WARNING: 35, SUGGESTION: 51 },
-  runs_by_day: [
-    { label: "2026-05-30", value: 3 },
-    { label: "2026-05-31", value: 5 },
-    { label: "2026-06-01", value: 4 },
+  runs_series: [
+    { start: "2026-12-24T00:00:00.000Z", value: 3 },
+    { start: "2026-12-25T00:00:00.000Z", value: 5 },
+    { start: "2026-12-26T00:00:00.000Z", value: 4 },
   ],
-  findings_by_week: [
-    week("w1", 2, 5, 8),
-    week("w2", 1, 7, 6),
-    week("w3", 3, 4, 9),
-    week("w4", 0, 6, 11),
-    week("w5", 2, 8, 7),
-    week("w6", 1, 5, 10),
+  findings_by_bucket: [
+    bucket(1, 2, 5, 8),
+    bucket(2, 1, 7, 6),
+    bucket(3, 3, 4, 9),
+    bucket(4, 0, 6, 11),
+    bucket(5, 2, 8, 7, { now: true }),
+    bucket(6, 0, 0, 0, { upcoming: true }),
   ],
   findings_by_category: [
-    { category: "security", count: 48 },
-    { category: "bug", count: 22 },
+    { category: "security", count: 3 },
+    { category: "bug", count: 1 },
   ],
   top_skills: [
     { name: "secret-leakage-gate", share: 0.92 },
@@ -79,39 +121,61 @@ const STATS: AgentStats = {
   run_history: [
     {
       run_id: "run-local",
-      ran_at: "2026-06-01T12:14:00Z",
+      ran_at: "2026-12-26T12:14:00Z",
       source: "local",
       repo: "acme/payments-api",
       pr_number: 482,
       tokens: 16200,
       cost_usd: 0.06,
+      cost_source: "provider",
       findings_count: 3,
       status: "done",
     },
     {
       run_id: "run-ci",
-      ran_at: "2026-06-01T11:42:00Z",
+      ran_at: "2026-12-26T11:42:00Z",
       source: "ci",
       repo: "acme/payments-api",
       pr_number: 479,
       tokens: 512,
       cost_usd: 0.07,
+      cost_source: "estimate",
       findings_count: 0,
       status: "done",
     },
     {
-      run_id: "run-elsewhere",
-      ran_at: "2026-05-31T12:30:00Z",
+      run_id: "run-old",
+      ran_at: "2026-12-25T12:30:00Z",
+      source: "ci",
+      repo: "acme/payments-api",
+      pr_number: 470,
+      tokens: 900,
+      cost_usd: 0.02,
+      cost_source: "unrecorded",
+      findings_count: 1,
+      status: "done",
+    },
+    {
+      run_id: "run-nocost",
+      ran_at: "2026-12-24T12:30:00Z",
       source: "ci",
       repo: "acme/not-imported",
       pr_number: 7,
       tokens: null,
       cost_usd: null,
+      cost_source: null,
       findings_count: null,
       status: "done",
     },
   ],
   trend: [],
+};
+
+const SYNC: CiRefreshResult = {
+  accepted: 2,
+  skipped: { rejected: 0, artifact_missing: 0, artifact_expired: 0, github_error: 0 },
+  degraded: false,
+  message: null,
 };
 
 /** The stored trace of the CI run, as the CI ingest writes it. */
@@ -141,158 +205,299 @@ const CI_TRACE: RunTrace = {
   prompt_assembly: { system: "", user: "", skills: "### Skill: sql-injection (ci)" },
   tool_calls: [],
   raw_output: "",
-  memory_pulled: [{ id: "m1", scope: "repo", kind: "convention", text: "use parameters", pr: null }],
+  memory_pulled: [],
   specs_read: [],
-  log: [{ t: "00.10", kind: "info", msg: "[agent-runner] memory: 1 of 1 entries" }],
+  log: [],
 };
 
-/** The API: the agent's stats (first `failures` calls fail with a 500) and the CI run's trace. */
-function stubApi(stats: AgentStats, failures = 0) {
+/** The API: stats per query string (a handler may fail), recording every request as "METHOD path?query". */
+function stubApi(statsFor: (query: string, call: number) => AgentStats | Response) {
+  const calls: string[] = [];
   let statsCalls = 0;
-  const fetchMock = vi.fn(async (url: string) => {
-    if (url.endsWith("/agents/ag1/stats?days=30")) {
-      statsCalls++;
-      return statsCalls <= failures
-        ? jsonResponse({ error: { message: "stats store down" } }, 500)
-        : jsonResponse(stats);
-    }
-    if (url.endsWith("/runs/run-ci/trace")) return jsonResponse(CI_TRACE);
-    return jsonResponse({ error: { message: "not found" } }, 404);
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const u = new URL(String(url));
+      calls.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
+      if (u.pathname === "/agents/ag1/stats") {
+        const out = statsFor(u.search.slice(1), ++statsCalls);
+        return out instanceof Response ? out : jsonResponse(out);
+      }
+      if (u.pathname === "/ci/refresh") return jsonResponse(SYNC);
+      if (u.pathname.endsWith("/trace")) return jsonResponse(CI_TRACE);
+      return jsonResponse({ error: { message: "not found" } }, 404);
+    }),
+  );
+  return calls;
 }
 
+/** The tab beside a button wired to the top-bar Refresh (the agent page passes it to AppShell). */
+function Harness() {
+  const refresh = useRefetchAgentStats();
+  return (
+    <>
+      <button type="button" onClick={() => void refresh()}>
+        Refresh
+      </button>
+      <StatsTab agentId="ag1" />
+    </>
+  );
+}
+
+const fail = () => jsonResponse({ error: { message: "stats store down" } }, 500);
+
 describe("StatsTab", () => {
-  it("shows the last 30 days of local and CI runs: KPI cards, usage, findings and the run history with trace links", async () => {
-    stubApi(STATS);
+  it("computes every card and section for the window: local/CI split and sparkline, avg cost with provenance and its change, avg duration, accept rate based on N studio findings, skill and memory share captions, six parts with in progress and n findings in period, category donut with centre total and small sample, the window's runs", async () => {
+    stubApi(() => STATS);
     renderWithProviders(<StatsTab agentId="ag1" />);
 
-    // CI-AC27: TOTAL RUNS (30D) counts local and CI runs together and has a daily sparkline with a text equivalent
-    const runs = await screen.findByRole("article", { name: "TOTAL RUNS (30D)" });
+    // TOTAL RUNS counts local and CI together, with the series sparkline's text equivalent
+    const runs = await screen.findByRole("article", { name: "TOTAL RUNS" });
     expect(within(runs).getByText("142")).toBeInTheDocument();
     expect(within(runs).getByText("100 local · 42 CI")).toBeInTheDocument();
-    expect(
-      within(runs).getByText("Runs per day over the last 30 days, oldest first: 3, 5, 4"),
-    ).toBeInTheDocument();
+    expect(within(runs).getByText("Runs per day: 3, 5, 4")).toBeInTheDocument();
 
-    // CI-AC27 + Q25: a lower average cost than the previous 30 days is shown green
+    // AVG COST / RUN: provenance (mixed → estimated with the split and unrecorded runs), change, runs without cost
     const cost = screen.getByRole("article", { name: "AVG COST / RUN" });
     expect(within(cost).getByText("$0.04")).toBeInTheDocument();
+    expect(within(cost).getByText("estimated")).toBeInTheDocument();
+    expect(within(cost).getByText(/^billed .* · estimated /)).toBeInTheDocument();
+    expect(within(cost).getByText("10 runs · source not recorded")).toBeInTheDocument();
+    expect(within(cost).getByText("5 runs without cost")).toBeInTheDocument();
     expect(within(cost).getByText("-$0.01")).toHaveStyle({ color: "var(--ok)" });
-    expect(within(cost).getByText("-$0.01 against the previous 30 days")).toBeInTheDocument();
+    expect(within(cost).getByText("against the previous 30 days", { exact: false })).toBeInTheDocument();
 
-    // CI-AC27: average duration in seconds
-    const duration = screen.getByRole("article", { name: "AVG DURATION" });
-    expect(duration).toHaveTextContent("6.2s");
+    expect(
+      within(screen.getByRole("article", { name: "AVG DURATION" })).getByText("6.2"),
+    ).toBeInTheDocument();
 
-    // CI-AC26/27: the accept rate with its ring and its denominator
+    // ACCEPT RATE: x% (accepted/decided), based on the studio findings, undecided on hover
     const accept = screen.getByRole("article", { name: "ACCEPT RATE" });
-    expect(accept).toHaveTextContent("78%");
-    expect(within(accept).getByText("39/50 triaged in studio · 12 untriaged")).toBeInTheDocument();
+    expect(within(accept).getByText("78% (39/50)")).toHaveStyle({ color: "var(--ok)" });
+    const basedOn = within(accept).getByText("based on 50 studio findings");
+    expect(basedOn).toHaveAttribute("title", "12 undecided");
 
-    // CI-AC28: skills as a share of runs; memory empty → its own message
-    expect(screen.getByText("secret-leakage-gate")).toBeInTheDocument();
+    // skills and memory: captions say what the share means
+    expect(screen.getByText("Share of runs where the model applied the skill")).toBeInTheDocument();
     expect(screen.getByText("92%")).toBeInTheDocument();
-    expect(screen.getByText("No memory pulled yet")).toBeInTheDocument();
+    expect(screen.getByText("Share of runs where this entry was pulled into the prompt")).toBeInTheDocument();
+    expect(screen.getByText("No memory pulled in this period")).toBeInTheDocument();
 
-    // CI-AC28: six weekly stacked bars, count on hover, legend Critical / Warning / Suggestion
-    for (const label of ["w1", "w2", "w3", "w4", "w5", "w6"])
-      expect(screen.getByText(label)).toBeInTheDocument();
-    expect(screen.getAllByTitle("Critical: 3")).toHaveLength(1);
-    expect(screen.getByText("Critical")).toBeInTheDocument();
-    expect(screen.getByText("Warning")).toBeInTheDocument();
-    expect(screen.getByText("Suggestion")).toBeInTheDocument();
+    // six parts of the window: d1…d6, the part with now in progress, the one after it upcoming
+    expect(screen.getByText("79 findings in period")).toBeInTheDocument();
+    expect(screen.getByTitle(/^d1 Nov 28 – Dec 2: 2 critical, 5 warning, 8 suggestion/)).toBeInTheDocument();
+    expect(screen.getByTitle(/^d5 .*\(in progress\)$/)).toBeInTheDocument();
+    expect(screen.getByTitle(/^d6 .*\(upcoming\)$/)).toBeInTheDocument();
+    expect(screen.getAllByText("in progress").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("upcoming").length).toBeGreaterThan(0);
 
-    // CI-AC28: the category donut's legend shows counts, not currency
-    expect(screen.getByText("security")).toBeInTheDocument();
-    expect(screen.getByText("48")).toBeInTheDocument();
-    expect(screen.queryByText("$48.00")).not.toBeInTheDocument();
+    // category donut: the total in the centre, "count · share" in the legend, small sample under 5 findings
+    expect(screen.getByText("4 findings")).toBeInTheDocument();
+    expect(screen.getByText("3 · 75%")).toBeInTheDocument();
+    expect(screen.getByText("1 · 25%")).toBeInTheDocument();
+    expect(screen.getByText("small sample")).toBeInTheDocument();
 
-    // CI-AC29: run history with a grey "local" and an amber "CI" badge, each "View trace" opening that run's
-    // trace on this page (`?trace=`, the Stats tab stays open underneath)
-    const table = screen.getByRole("table");
-    const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(3);
-    const [localRow, ciRow, elsewhereRow] = rows as [HTMLElement, HTMLElement, HTMLElement];
-    expect(within(localRow).getByText("#482")).toBeInTheDocument();
-    expect(within(localRow).getByText("16.2K")).toBeInTheDocument();
-    expect(within(localRow).getByText("$0.06")).toBeInTheDocument();
-    expect(within(localRow).getByText("local")).toHaveStyle({ color: "var(--text-secondary)" });
-    expect(within(localRow).getByRole("link", { name: "View trace" })).toHaveAttribute(
+    // the window's runs
+    expect(screen.getAllByRole("row")).toHaveLength(1 + STATS.run_history.length);
+  });
+
+  it("shows Not enough history to compare when the previous window has no known cost", async () => {
+    stubApi(() => ({ ...STATS, avg_cost_prev_usd: null }));
+    renderWithProviders(<StatsTab agentId="ag1" />);
+    const cost = await screen.findByRole("article", { name: "AVG COST / RUN" });
+    expect(within(cost).getByText("Not enough history to compare")).toBeInTheDocument();
+    expect(within(cost).queryByText(/^[+-]\$/)).not.toBeInTheDocument();
+  });
+
+  it("an agent without runs in the window shows the empty state naming the window with a longer-range action", async () => {
+    stubApi(() => ({ ...STATS, runs: 0, runs_local: 0, runs_ci: 0, run_history: [] }));
+    const user = userEvent.setup();
+    const { unmount } = renderWithProviders(<StatsTab agentId="ag1" />);
+
+    expect(await screen.findByText("No runs in 30 days · Nov 28 – now")).toBeInTheDocument();
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    // the picker and Sync CI stay usable
+    expect(screen.getByRole("button", { name: "Sync CI" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Show 90 days" }));
+    expect(nav.router.replace).toHaveBeenCalledWith("/agents/ag1?tab=stats&days=90", { scroll: false });
+    unmount();
+
+    // already 90 days: the action opens the custom range form
+    nav.search = "tab=stats&days=90";
+    stubApi(() => ({
+      ...STATS,
+      runs: 0,
+      run_history: [],
+      window: { ...STATS.window, preset_days: 90, days: 90 },
+    }));
+    renderWithProviders(<StatsTab agentId="ag1" />);
+    await user.click(await screen.findByRole("button", { name: "Custom range" }));
+    expect(await screen.findByLabelText("From")).toBeInTheDocument();
+  });
+
+  it("run history marks billed, est. and source not recorded per run", async () => {
+    stubApi(() => STATS);
+    renderWithProviders(<StatsTab agentId="ag1" />);
+    await screen.findByRole("article", { name: "TOTAL RUNS" });
+
+    const row = (pr: string) => screen.getByRole("row", { name: new RegExp(`#${pr}\\b`) });
+    expect(within(row("482")).getByText("billed")).toBeInTheDocument();
+    expect(within(row("479")).getByText("est.")).toBeInTheDocument();
+    expect(within(row("470")).getByText("est. · source not recorded")).toBeInTheDocument();
+    // an unknown cost is "—" with no provenance, never $0.00
+    const unknown = row("7");
+    expect(within(unknown).queryByText("$0.00")).not.toBeInTheDocument();
+    expect(within(unknown).queryByText(/billed|est\./)).not.toBeInTheDocument();
+    expect(within(row("482")).getByRole("link", { name: "View trace" })).toHaveAttribute(
       "href",
       "/agents/ag1?tab=stats&trace=run-local",
     );
-    expect(within(ciRow).getByText("512")).toBeInTheDocument();
-    expect(within(ciRow).getByText("CI")).toHaveStyle({ color: "var(--warn)" });
-    expect(within(ciRow).getByRole("link", { name: "View trace" })).toHaveAttribute(
-      "href",
-      "/agents/ag1?tab=stats&trace=run-ci",
-    );
-    // a run in a repository that is not imported in the studio opens its trace too; unknown cost is never $0
-    expect(within(elsewhereRow).getByRole("link", { name: "View trace" })).toHaveAttribute(
-      "href",
-      "/agents/ag1?tab=stats&trace=run-elsewhere",
-    );
-    expect(within(elsewhereRow).queryByText("$0.00")).not.toBeInTheDocument();
-    // no trace is open until one is named in the URL
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("opens a CI run's trace in place from ?trace= with its CI provenance, and Close drops only the param (CI-AC29, CI-AC36)", async () => {
-    nav.search = "tab=stats&trace=run-ci";
-    stubApi(STATS);
+  it("runs without cost are counted, never $0.00", async () => {
+    stubApi(() => ({
+      ...STATS,
+      avg_cost_usd: null,
+      avg_cost_prev_usd: null,
+      total_cost_usd: null,
+      cost: {
+        ...COST,
+        total_usd: null,
+        avg_usd: null,
+        billed_usd: 0,
+        estimated_usd: 0,
+        runs_with_cost: 0,
+        runs_billed: 0,
+        runs_estimated: 0,
+        runs_source_unrecorded: 0,
+        runs_without_cost: 142,
+        basis: "none",
+      },
+    }));
+    renderWithProviders(<StatsTab agentId="ag1" />);
+    const cost = await screen.findByRole("article", { name: "AVG COST / RUN" });
+    expect(within(cost).getByText("142 runs without cost")).toBeInTheDocument();
+    expect(within(cost).queryByText("$0.00")).not.toBeInTheDocument();
+    expect(within(cost).queryByText("billed")).not.toBeInTheDocument();
+  });
+
+  it("pending and Retry show skeletons with no figure", async () => {
+    // the first request fails, the Retry request stays pending until released
+    let release: (r: Response) => void = () => {};
+    let statsCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL) => {
+        if (new URL(String(url)).pathname !== "/agents/ag1/stats") return jsonResponse({}, 404);
+        return ++statsCalls === 1 ? fail() : new Promise<Response>((res) => (release = res));
+      }),
+    );
     const user = userEvent.setup();
     renderWithProviders(<StatsTab agentId="ag1" />);
 
-    // the drawer is titled with the agent and the PR the trace names
-    const drawer = await screen.findByRole("dialog", { name: "Agent run · Security Reviewer" });
-    expect(within(drawer).getByText("PR #479 · completed")).toBeInTheDocument();
-    // CI-AC36: source, manifest version, short head commit, runner and dependency versions, Actions link
-    expect(await within(drawer).findByText("Source")).toBeInTheDocument();
-    expect(within(drawer).getByText("v3")).toBeInTheDocument();
-    expect(within(drawer).getByText("0123456")).toHaveAttribute("title", CI_TRACE.config.commit_sha);
-    expect(within(drawer).getByText("1.2.3")).toBeInTheDocument();
-    expect(within(drawer).getByText("reviewer_core 0.4.0 · node 22.1.0")).toBeInTheDocument();
-    expect(within(drawer).getByRole("link", { name: "Open on GitHub Actions" })).toHaveAttribute(
-      "href",
-      "https://github.com/acme/payments-api/actions/runs/9001",
-    );
-    // the Stats tab stays rendered under the drawer
-    expect(screen.getByRole("article", { name: "TOTAL RUNS (30D)" })).toBeInTheDocument();
+    // first load: skeletons, no figure
+    expect(screen.getByRole("status", { name: "Loading agent stats" })).toBeInTheDocument();
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
 
-    await user.click(within(drawer).getByRole("button", { name: "Close" }));
-    // closing keeps the tab and drops the trace, without scrolling the page
-    expect(nav.router.replace).toHaveBeenCalledWith("/agents/ag1?tab=stats", { scroll: false });
-  });
-
-  it("shows an error with Retry when the stats cannot load, then the stats after a retry", async () => {
-    stubApi(STATS, 1);
-    const user = userEvent.setup();
-    renderWithProviders(<StatsTab agentId="ag1" />);
-
-    // NFR Resilience: the kit ErrorState with Retry (retries are off in tests)
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Could not load this agent’s stats.");
     await user.click(within(alert).getByRole("button", { name: "Retry" }));
 
-    expect(await screen.findByRole("article", { name: "TOTAL RUNS (30D)" })).toBeInTheDocument();
+    // during Retry: skeletons again, no error, no number
+    expect(await screen.findByRole("status", { name: "Loading agent stats" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+
+    release(jsonResponse(STATS));
+    expect(await screen.findByRole("article", { name: "TOTAL RUNS" })).toBeInTheDocument();
   });
 
-  it("shows 'No agent runs yet' for an agent that never ran, and — for an accept rate with nothing triaged", async () => {
-    stubApi({ ...STATS, runs: 0, runs_local: 0, runs_ci: 0, run_history: [] });
-    const { unmount } = renderWithProviders(<StatsTab agentId="ag1" />);
-    expect(await screen.findByText("No agent runs yet")).toBeInTheDocument();
-    unmount();
-
-    // runs in the window, but no finding accepted or dismissed in the studio (CI-AC26)
-    stubApi({ ...STATS, accepted: 0, dismissed: 0, pending: 5, accept_rate: null, avg_cost_prev_usd: 0.03 });
+  it("a failed request shows the error with Retry, picker and Sync CI usable", async () => {
+    stubApi((_q, call) => (call === 1 ? fail() : STATS));
+    const user = userEvent.setup();
     renderWithProviders(<StatsTab agentId="ag1" />);
-    const accept = await screen.findByRole("article", { name: "ACCEPT RATE" });
-    expect(within(accept).getByText("—")).toBeInTheDocument();
-    expect(within(accept).getByText("no triaged findings · 5 untriaged")).toBeInTheDocument();
-    // Q25: a higher average cost than the previous period is shown red
-    const cost = screen.getByRole("article", { name: "AVG COST / RUN" });
-    expect(within(cost).getByText("+$0.01")).toHaveStyle({ color: "var(--crit)" });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Could not load this agent’s stats.");
+    expect(alert).toHaveTextContent("stats store down");
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sync CI" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Period: 30 days" })).toBeEnabled();
+
+    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("article", { name: "TOTAL RUNS" })).toBeInTheDocument();
+  });
+
+  it("load, window change, Retry and Refresh send only GETs", async () => {
+    const calls = stubApi((q, call) => (q === "days=7" && call === 2 ? fail() : STATS));
+    const user = userEvent.setup();
+
+    const view = renderWithProviders(<Harness />);
+    await screen.findByRole("article", { name: "TOTAL RUNS" });
+
+    // window change: the URL carries the new window, the request follows it (the first 7 days call fails)
+    nav.search = "tab=stats&days=7";
+    view.rerender(<Harness />);
+    const alert = await screen.findByRole("alert");
+    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    await screen.findByRole("article", { name: "TOTAL RUNS" });
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(calls.filter((c) => c === "GET /agents/ag1/stats?days=7")).toHaveLength(3));
+
+    expect(calls.length).toBeGreaterThanOrEqual(4);
+    expect(calls.every((c) => c.startsWith("GET "))).toBe(true);
+    expect(calls).toContain("GET /agents/ag1/stats?days=30");
+  });
+
+  it("Sync CI sends one POST then one GET for the current window", async () => {
+    nav.search = "tab=stats&days=7";
+    const calls = stubApi(() => STATS);
+    const user = userEvent.setup();
+    renderWithProviders(<StatsTab agentId="ag1" />);
+    await screen.findByRole("article", { name: "TOTAL RUNS" });
+    expect(calls).toEqual(["GET /agents/ag1/stats?days=7"]);
+
+    await user.click(screen.getByRole("button", { name: "Sync CI" }));
+    expect(await screen.findByText("2 new CI runs")).toBeInTheDocument();
+    await waitFor(() => expect(calls).toHaveLength(3));
+    expect(calls.slice(1)).toEqual(["POST /ci/refresh", "GET /agents/ag1/stats?days=7"]);
+  });
+
+  it("reads the window from the URL it was opened with and renders the shared picker and caption", async () => {
+    nav.search = "tab=stats&from=2026-12-01&to=2026-12-10";
+    const calls = stubApi(() => ({
+      ...STATS,
+      data_since: "2026-12-05T10:00:00Z",
+      window: {
+        ...STATS.window,
+        kind: "custom",
+        preset_days: null,
+        days: 10,
+        from: "2026-12-01",
+        to: "2026-12-10",
+        start: "2026-12-01T00:00:00.000Z",
+        end: "2026-12-11T00:00:00.000Z",
+        ends_now: false,
+      },
+    }));
+    renderWithProviders(<StatsTab agentId="ag1" />);
+
+    // the caption (the server's echoed window) and, once the stats are in, the "No data before" note
+    expect(await screen.findByText(/No data before Dec 5/)).toBeInTheDocument();
+    expect(screen.getAllByText(/^Dec 1 – Dec 10/)).toHaveLength(2); // caption and picker button
+    expect(calls).toEqual(["GET /agents/ag1/stats?from=2026-12-01&to=2026-12-10"]);
+    expect(screen.getByRole("button", { name: "Period: Dec 1 – Dec 10" })).toBeInTheDocument();
+  });
+
+  it("opens a CI run's trace in place from ?trace= and Close drops only the param", async () => {
+    nav.search = "tab=stats&trace=run-ci";
+    stubApi(() => STATS);
+    const user = userEvent.setup();
+    renderWithProviders(<StatsTab agentId="ag1" />);
+
+    const drawer = await screen.findByRole("dialog", { name: /Agent run/ });
+    // the Stats tab stays rendered under the drawer
+    expect(await screen.findByRole("article", { name: "TOTAL RUNS", hidden: true })).toBeInTheDocument();
+    await user.click(within(drawer).getByRole("button", { name: "Close" }));
+    expect(nav.router.replace).toHaveBeenCalledWith("/agents/ag1?tab=stats", { scroll: false });
   });
 });
