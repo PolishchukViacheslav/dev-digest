@@ -10,10 +10,10 @@ plan-verifier on 2026-12-27 against `origin/main`, then closed with the follow-u
 | server | `pnpm typecheck` · `pnpm arch:check` | clean · 0 errors (4 known circular-import warnings, 35 baseline entries) |
 | server | unit lane (`--exclude '**/*.it.test.ts'`) | 91 files, 769 tests pass |
 | server | integration lane (`.it.test`, testcontainers) | 30 files, 174 tests pass |
-| client | `pnpm typecheck` · `pnpm lint` · `pnpm test` | clean · 0 errors · 110 files, 480 tests pass |
+| client | `pnpm typecheck` · `pnpm lint` · `pnpm test` | clean · 0 errors · 110 files, 491 tests pass |
 | reviewer-core | `npm run typecheck` · tests | clean · 8 files, 49 tests pass |
 | agent-runner | `pnpm typecheck` · tests · `pnpm build` | clean · 7 files, 103 tests pass · bundle built |
-| e2e | `./scripts/e2e.sh` (hermetic stack, agent-browser) | 7/7 flows pass |
+| e2e | `./scripts/e2e.sh` (hermetic stack, agent-browser) | 7/7 flows pass on `e72f146` |
 
 ## Matrix
 
@@ -54,7 +54,7 @@ Sync CI against GitHub was not exercised live (no CI installation in the scratch
 | DC-4 | closed | suites above; the 27 `IntlError: ENVIRONMENT_FALLBACK` lines in a full client run come from unrelated existing suites (PR brief, onboarding tour, settings), none from this feature |
 | DC-5 | closed | screenshots show the unchanged shell (sidebar, crumb, ⌘K, theme toggle, notifications, avatar) and agent editor |
 | DC-6 | closed | title/subtitle, comparability caveat, disabled badge in the screenshots; agent cards at 30 days (`AgentCard.test.tsx`); Skill Stats tab renders (checked in the browser during the screenshot run) |
-| DC-7 | closed | 27 screens in `specs/assets/agent-performance-dashboard/screens/` (`dashboard-small-sample` and `dashboard-agent-without-runs` are the 1-day and 30-day captures, which show those states) |
+| DC-7 | closed | 28 screens in `specs/assets/agent-performance-dashboard/screens/` (`dashboard-small-sample` and `dashboard-agent-without-runs` are the 1-day and 30-day captures, which show those states) |
 | DC-8 | closed | this file; spec Traceability table filled |
 | DC-9 | closed | no programme vocabulary or milestone codes in names, commits, spec, plan or code |
 | DC-10 | — | the branch is pushed once, after local verification |
