@@ -88,6 +88,22 @@ These are intentionally **not** in the starter — each milestone adds one back:
 | M7 | Multi-agent review · Run Trace / Live Log · Persistent memory · per-agent stats |
 | M8 | Plugin export/import · Agent performance dashboard · weekly digest |
 
+## Harness distribution
+
+The spec-driven workflow agents of this repository's harness (spec-creator, implementation-planner, implementer,
+plan-verifier, run-plan, workflow-retro, the researcher, the architecture reviewer and the shared technical skills)
+are published, generalized for any repository, as Claude Code plugins in a separate marketplace:
+[`PolishchukViacheslav/dev-digest-ai-marketplace`](https://github.com/PolishchukViacheslav/dev-digest-ai-marketplace)
+(catalog: https://polishchukviacheslav.github.io/dev-digest-ai-marketplace/). Install them in another project with
+
+```sh
+claude plugin marketplace add PolishchukViacheslav/dev-digest-ai-marketplace --scope project
+claude plugin install sdd-engineering@dev-digest-ai-marketplace --scope project
+```
+
+The copies under `.claude/` here stay the product-specific versions (they know this repository's packages and
+paths); the marketplace versions discover a repository's layout from its own docs.
+
 ## Prerequisites
 
 - **Node** ≥ 22 · **pnpm** ≥ 10 (`npm i -g pnpm`) · **Docker** (for Postgres)
