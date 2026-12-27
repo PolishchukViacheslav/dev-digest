@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Approved (2026-12-27, by the implementing engineer under the product owner's delegation, relayed by the main session — same delegation as the spec) |
-| Spec | `specs/agent-performance-dashboard.md` (Approved 2026-12-27; decisions D1–D8, defaults E1–E24; 29 criteria, 18 P1 / 11 P2) |
+| Spec | `specs/agent-performance-dashboard.md` (Approved 2026-12-27; decisions D1–D9 (D9 added after review), defaults E1–E24; 29 criteria, 18 P1 / 11 P2) |
 | Execution mode | multi-agent — chosen by the implementing engineer (relayed by the main session) on 2026-12-27: at most 3 `implementer`s at the same time, all in this one working tree; contracts first, then parallel strands with non-overlapping owned paths |
 | Date | 2026-12-27 |
 

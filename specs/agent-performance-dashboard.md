@@ -1,12 +1,12 @@
 # Spec: Agent Performance dashboard
 
 <!-- Written by the spec-creator agent. WHAT and WHY only. Approval of this feature was delegated by the product
-     owner; decisions D1–D8 were made by the implementing engineer, E1–E24 are defaults set by spec-creator under the
+     owner; decisions D1–D9 were made by the implementing engineer, E1–E24 are defaults set by spec-creator under the
      same delegation. No clarification marker remains. -->
 
 | Field | Value |
 |---|---|
-| Status | Approved (2026-12-27; the product owner delegated approval of this feature to the implementing engineer, who made decisions D1–D8; E1–E24 were set by spec-creator under the same delegation) |
+| Status | Approved (2026-12-27; the product owner delegated approval of this feature to the implementing engineer, who made decisions D1–D9; E1–E24 were set by spec-creator under the same delegation) |
 | Owner | Implementing engineer (approval delegated by the product owner) |
 | Date | 2026-12-27 |
 | Packages | server · client · reviewer-core (LLM result carries the cost source) · agent-runner (optional artifact field) · shared contracts (`@devdigest/shared`: server source + client manual copy) · root `README.md` (Delivery check only). mcp-server and e2e are not touched. |
@@ -393,7 +393,7 @@ flowchart LR
 | APD-AC7 | P1 | WHEN Agent Performance shows a window with runs, the system SHALL show the summary cards TOTAL RUNS (runs in the window, sparkline over the window), TOTAL COST (with its change against the previous period, green when lower and red when higher, or "Not enough history to compare" when the previous period has no known cost), AVG ACCEPT RATE (pooled over the window's decided studio findings, with the score ring and "based on <N> studio findings") and MOST-ACTIVE AGENT (colour tile, name, "<n> runs · <accept rate>"). | unit test: view with a fixture · UI check against the design image |
 | APD-AC8 | P1 | The system SHALL name as most-active agent the existing agent with the most runs in the selected window, breaking ties by name A–Z, and SHALL name none when no existing agent has a run in the window. | unit test: ties; a deleted agent with more runs is never named · integration test |
 | APD-AC9 | P1 | The system SHALL compute TOTAL RUNS, TOTAL COST and both cost breakdowns over one set of counted runs (every run in the window that is not running, local and CI, deleted agents included), so that TOTAL COST equals the sum of those runs' known costs, the "By agent" slices and the "By model" slices each add up to TOTAL COST, and TOTAL RUNS equals the table's Runs column plus the runs of deleted agents, which a note under the table states when there are any. | integration test: SQL sum of known costs = `cost.total_usd` = Σ `cost_by_agent` = Σ `cost_by_model` (within 1e-9 USD); `runs_total` = Σ rows + `deleted_agent_runs` · UI check: each donut centre equals the TOTAL COST card |
-| APD-AC10 | P2 | WHEN Agent Performance shows a window with runs, the system SHALL show "Cost breakdown" with a "By agent" and a "By model" donut, each with the window's total cost in its centre and a legend of names and amounts — one slice per agent id (agents sharing a name stay separate), one "Deleted agent" slice for runs of deleted agents, one "Unknown model" slice for runs without a recorded model — or "No cost recorded in this period" when no run has a known cost. | unit test: two agents with one name, deleted agent, unknown model · UI check |
+| APD-AC10 | P2 | WHEN Agent Performance shows a window with runs, the system SHALL show "Cost breakdown" with a "By agent" and a "By model" donut, each with the window's total cost in its centre and a legend of names and amounts — one slice per agent id (agents sharing a name stay separate) when at most seven agents have a known cost, otherwise the six largest as their own slices and one "Other (N agents)" slice with the sum of the rest (D9); one "Deleted agent" slice for runs of deleted agents and one "Unknown model" slice for runs without a recorded model, these two in grey and every other slice in its own colour — or "No cost recorded in this period" when no run has a known cost. | unit test: two agents with one name, deleted agent, unknown model, 8 and 20 agents grouped into Other with exact sums, distinct non-grey colours · UI check |
 | APD-AC11 | P1 | WHEN Agent Performance shows a window with runs, the system SHALL list every agent of the workspace in a table with the columns Agent (colour tile, name, "disabled" badge when disabled), Runs, Avg cost, Avg duration, Accept rate (with its denominator and a trend arrow against the previous period), Last run (relative time of the agent's newest run in the window, full date on hover) and View. | unit test · UI check against the design image |
 | APD-AC12 | P1 | The system SHALL display every accept rate — on both screens and on the agent cards — as "<x>% (<accepted>/<decided>)", where decided = accepted + dismissed studio findings, green at ≥ 60% and amber below, or "—" when nothing is decided, and SHALL add the marker "small sample" when fewer than 5 findings are decided. | unit test: shared display at 0, 4 and 5 decided · integration test: `small_sample` false at 5, true at 4 |
 | APD-AC13 | P1 | WHEN the table is sorted by Accept rate in either direction, the system SHALL order rows with at least 5 decided findings first (by rate), then small-sample rows (by rate), then rows with no decided finding, then agents without runs in the window. | unit test: sort order in both directions, with ties |
@@ -441,6 +441,7 @@ Count: 29 criteria (18 P1, 11 P2).
 | Agent deleted | Its runs stay in the totals, form the "Deleted agent" slice and the note under the table; never most-active | APD-AC8, APD-AC9, APD-AC10 |
 | Disabled agent | Listed with the "disabled" badge; counted like any agent | APD-AC11 |
 | Two agents with the same name | Separate rows and separate slices | APD-AC10 |
+| More than seven agents with a known cost | Six largest slices plus "Other (N agents)"; every row stays in the table | APD-AC10, D9 |
 | No run in the window has a known cost | TOTAL COST and averages "—", "No cost recorded in this period", "<n> runs without cost" | APD-AC22, APD-AC10 |
 | Billed and estimated runs mixed | "estimated" with the billed / estimated split | APD-AC21 |
 | Runs stored before cost sources were recorded | Counted as estimated, "source not recorded" | APD-AC21 |
@@ -513,7 +514,7 @@ Process items. They are not EARS criteria; the plan-verifier checks them as a li
 
 ## Decisions
 
-**Made by the implementing engineer (D1–D8, owner's delegation).**
+**Made by the implementing engineer (D1–D9, owner's delegation).**
 
 - **D1 Periods.** Presets 1 day, 7 days, 30 days (default), 90 days, plus a custom range (from/to calendar dates,
   inclusive, UTC; to ≥ from; to ≤ today; length ≤ 366 days). Both endpoints accept the same window (`?days=` preset or
@@ -546,6 +547,11 @@ Process items. They are not EARS criteria; the plan-verifier checks them as a li
   test compares `GET /agent-performance` row values with `GET /agents/:id/stats` for every agent and several windows.
 - **D8 Harness distribution.** The README gets a short "Harness distribution" note pointing to
   `PolishchukViacheslav/dev-digest-ai-marketplace` (Delivery check DC-2, not a criterion).
+- **D9 Many agents in "By agent".** Added after review (the first version gave each of 20 agents its own slice, so
+  colours repeated and slices looked like the grey deleted-agent slice). The donut has seven distinct non-grey colours;
+  with more than seven costed agents it shows the six largest and "Other (N agents)", whose billed and estimated parts
+  are the sums of its agents, so the slices still add up to TOTAL COST. An agent slice uses the agent's tile colour when
+  that colour is free in the donut. Grey means "unnamed" only (deleted agent, unknown model).
 
 **Defaults set by spec-creator under the same delegation (E1–E24).** Each settles a gap the brief left open; the
 implementing engineer may override any of them by updating this spec.
@@ -594,7 +600,7 @@ implementing engineer may override any of them by updating this spec.
 
 ## Open questions
 
-None. Every gap found was settled by a decision above (D1–D8 by the implementing engineer, E1–E24 by spec-creator under
+None. Every gap found was settled by a decision above (D1–D9 by the implementing engineer, E1–E24 by spec-creator under
 the delegated approval).
 
 ## Requirement traceability
@@ -626,6 +632,7 @@ the delegated approval).
 | D6 | APD-AC28, APD-AC29 |
 | D7 | APD-AC18 |
 | D8 | DC-2 |
+| D9 | APD-AC10 |
 
 ## Traceability
 
@@ -642,7 +649,7 @@ Filled from the plan-verifier's matrix (`docs/plans/agent-performance-dashboard.
 | APD-AC7 | T4, T6, T7 | `AgentPerformanceView.test.tsx` cards + no-history; `StatCard.test.tsx`; screen `dashboard-30-days.png` | c54f25c, e6bc050 |
 | APD-AC8 | T4, T9 | `agent-stats-domain.test.ts` most-active; `agent-stats.it.test.ts` | 1d72415, 11c8954 |
 | APD-AC9 | T4, T7, T9 | `agent-stats.it.test.ts` SQL sum = total = Σ slices (1e-9); view donut centres = TOTAL COST | 1d72415, 11c8954, c54f25c |
-| APD-AC10 | T4, T7 | `agent-stats-cost.test.ts` slices by agent id; view slices + no cost | 1d72415, c54f25c |
+| APD-AC10 | T4, T7 | `agent-stats-cost.test.ts` slices by agent id; view slices + no cost; `AgentPerformanceView/helpers.test.ts` Other grouping, sums, colours | 1d72415, c54f25c, 5f5cc0d, 9e6889e |
 | APD-AC11 | T7 | `AgentPerformanceView.test.tsx` table columns | c54f25c |
 | APD-AC12 | T4, T6, T9 | `AcceptRate.test.tsx` 0/4/5; `agent-stats.it.test.ts` small_sample 4/5 | e6bc050, 1d72415, 11c8954 |
 | APD-AC13 | T7 | `helpers.test.ts` accept-rate order both directions | c54f25c |
